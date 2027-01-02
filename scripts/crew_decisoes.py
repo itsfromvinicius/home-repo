@@ -116,7 +116,7 @@ def worker_fechado(d):
 def por_que_fora(d, lavish):
     if d.get("nao_sei_at"):
         return "o dono tocou em Não sei"
-    if d.get("reaberta_at") or d.get("seguida"):
+    if d.get("reaberta_at") or d.get("seguida") or d.get("destrava"):
         return None
     if worker_fechado(d):
         return "o agente que perguntou já fechou"
@@ -172,7 +172,7 @@ def confirma(d, opcao):
 
 def pede_o_dono(ident):
     d = achar(ident)
-    return bool(d.get("tipo")) or any(confirma(d, o) for o in opcoes_de(d))
+    return bool(d.get("tipo") or d.get("destrava")) or any(confirma(d, o) for o in opcoes_de(d))
 
 
 def titulo_de(d):
@@ -183,7 +183,7 @@ def cartao(d, lavish):
     sessao = sessao_de(d, lavish)
     viva = lavish is None or (sessao or {}).get("status", "ended") != "ended"
     solto = "" if d.get("opcoes") else " ".join(filter(None, (d["question"], d.get("recommend"))))
-    dados = {campo: d.get(campo) or "" for campo in ("motivo", "se_errar", "trava", "tipo", "efeito")}
+    dados = {campo: d.get(campo) or "" for campo in ("motivo", "se_errar", "trava", "tipo", "efeito", "link", "destrava")}
     return dict(dados, id=d["id"], versao=d.get("reaberta_at") or d["at"], titulo=titulo_de(d), saber=d.get("saber") or solto, opcoes=[dict(o, confirma=confirma(d, o)) for o in opcoes_de(d)], visual=d.get("visual"),
                 recomendada=d.get("recomendada") or (None if d.get("opcoes") else RECOMENDADO), pagina=d.get("pagina") if viva else None, prazo=d.get("prazo"))
 
@@ -219,7 +219,7 @@ def marcadas_de(d, pedido):
     marcadas = pedido.get("marcadas")
     if marcadas is None:
         return None
-    nomes = [] if d.get("tipo") else [o["nome"] for o in opcoes_de(d) if not confirma(d, o)]
+    nomes = [] if d.get("tipo") or d.get("destrava") else [o["nome"] for o in opcoes_de(d) if not confirma(d, o)]
     valem = [n for n in nomes if n in marcadas] if isinstance(marcadas, list) else []
     if pedido.get("opcao") is not None or len(valem) < 2 or len(valem) != len(marcadas):
         raise Fail("responder", "marque duas ou mais alternativas desta pergunta; aprovação não se combina")
@@ -284,7 +284,7 @@ def pular(pedido):
 def pode_trocar(d, pedido):
     substitui = pedido.get("substitui")
     da_fila = isinstance(substitui, list) and d.get("evento") in substitui
-    return d.get("status") == "answered" and (da_fila or (pedido.get("trocar") is True and pedido.get("versao") == d["answered_at"]))
+    return not d.get("comecou_at") and d.get("status") == "answered" and (da_fila or (pedido.get("trocar") is True and pedido.get("versao") == d["answered_at"]))
 
 
 def confirmar(ident):
@@ -315,8 +315,8 @@ def desfazer(pedido):
     with trancado():
         d = achar(pedido.get("id"))
         respondida = d.get("status") == "answered"
-        if not respondida and not d.get("nao_sei_at"):
-            raise Fail("desfazer", "essa pergunta já está aberta")
+        if d.get("comecou_at") or not respondida and not d.get("nao_sei_at"):
+            raise Fail("desfazer", "não há o que desfazer")
         if respondida and pedido.get("versao") != d["answered_at"]:
             raise Fail("desfazer", "a resposta mudou; confira a que vale agora")
         avisado = respondida and d.get("entrega") != "pendente"
@@ -447,7 +447,7 @@ def resumo_da_rodada(desde):
 
 def pronta(d):
     esperou = d.get("da_pagina") or segundos_desde(d.get("answered_at") or crew.now()) >= GRACA_S
-    return d.get("status") == "answered" and d.get("via") == "pagina" and d.get("entrega") in ("pendente", "indo", "agente") and esperou
+    return not d.get("destrava") and d.get("status") == "answered" and d.get("via") == "pagina" and d.get("entrega") in ("pendente", "indo", "agente") and esperou
 
 
 def rodada():

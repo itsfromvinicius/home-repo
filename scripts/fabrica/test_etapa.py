@@ -136,6 +136,13 @@ class Etapa(unittest.TestCase):
         self.mudar.assert_called_once_with("issue", "12", "needs-a-human")
         self.assertFalse(self.github.em("issues/12"))
 
+    def test_escolha_do_prototipo_vai_em_bloco_lido_por_codigo(self):
+        escolha = dict(pergunta="Qual tela?", opcoes=["A", "B"], recomendada="A", motivo="cabe", se_errar="volta")
+        item = dict(exemplo("prototype"), material={"html": "<button>Ver</button>", "escolha": escolha})
+        etapa.publicar(item, REPO, BASE)
+        [_, bloco] = self.github.em("issues/12/comments")
+        self.assertEqual(escolha, etapa.pergunta_do_dono.ler(bloco["body"]))
+
     def test_pedido_de_mudanca_fora_do_contrato_nao_sobe(self):
         for tipo, aprendido in (
             ("benchmark", {"kind": "technical", "change": "Duas\nlinhas."}),

@@ -6,7 +6,7 @@
   let pintar = () => {};
 
   function combina(d) {
-    return !d.pagina && !d.tipo && d.opcoes.length > 1 && !d.opcoes.some((o) => o.confirma);
+    return !d.pagina && !d.tipo && !d.destrava && d.opcoes.length > 1 && !d.opcoes.some((o) => o.confirma);
   }
 
   function marcadas(d) {

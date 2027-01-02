@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts.fabrica import estado, passo_do_mapa
+from scripts.fabrica import estado, passo_do_mapa, pergunta_do_dono
 from scripts.fabrica.contexto_mapa import rodape
 from scripts.fabrica.entrega import Recusa, conferir_texto, exigir_sem_segredo
 
@@ -42,7 +42,8 @@ def aprendizado(item):
 
 def arquivos(item):
     tipo = item["kind"]
-    material = {c: v for c, v in item["material"].items() if c != "learning" or tipo == "prototype"}
+    fora = "escolha" if tipo == "prototype" else "learning"
+    material = {c: v for c, v in item["material"].items() if c != fora}
     if tipo == "research" and set(material) == {"texto"}:
         return {"ETAPA.md": texto(material["texto"])}
     if tipo == "prototype" and set(material) == {"html"}:
@@ -53,6 +54,15 @@ def arquivos(item):
         partes = [f"## {titulo}\n\n{texto(material[chave])}" for chave, titulo in MEDICAO.items()]
         return {"ETAPA.md": "\n\n".join(partes) + "\n"}
     raise Recusa("campos inesperados ou ausentes na etapa")
+
+
+def pergunta_da_escolha(item):
+    dados = item["material"].get("escolha")
+    if item["kind"] != "prototype" or dados is None:
+        return ""
+    if not pergunta_do_dono.valida(dados):
+        raise Recusa("escolha inválida")
+    return f"Escolha que espera o dono: {dados['pergunta']}\n\n{pergunta_do_dono.escrever(dados)}"
 
 
 def resposta(item, fonte):
@@ -110,6 +120,11 @@ def comentar(n, comentario, versao):
         api(f"issues/{n}/comments", body=f"Etapa não fechada: {motivo}.")
 
 
+def comentar_escolha(n, escolha):
+    if escolha:
+        comentar(n, escolha, None)
+
+
 def pedido_tecnico(repo, n, fonte, aprendido):
     tipo, linha = aprendido
     if tipo != "technical":
@@ -145,12 +160,14 @@ def publicar(item, repo, base):
         comentario += f"\n\n<!-- mapa:{versao} -->"
     if tipo == "product":
         comentario += f"\n\nPergunta ao dono: {linha}"
-    privacidade([titulo, *material, *material.values(), comentario, pedido, corpo])
+    escolha = pergunta_da_escolha(item)
+    privacidade([titulo, *material, *material.values(), comentario, pedido, corpo, escolha])
     if not guardar(ramo, base, titulo, material):
         print(f"::warning::Já existe {ramo}. Confira o comentário antes de retomar.")
         estado.main("issue", str(n), estado.BLOQUEIO)
         return
     comentar(n, comentario, versao)
+    comentar_escolha(n, escolha)
     if pedido:
         abrir(repo, n, pedido, corpo)
     if item["kind"] == "prototype" or tipo == "product":

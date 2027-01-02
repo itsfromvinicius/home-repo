@@ -11,8 +11,14 @@
   function doServidor(passos, inteiro) {
     const caixa = criar("span", "", "passos");
     const mostrar = inteiro ? passos : passos.slice(-1);
-    mostrar.forEach((p) => caixa.append(criar("span", p.nome + (inteiro ? " " + hora(p.quando) : " ✓"), "passo")));
+    caixa.append(...mostrar.map((p) => umPasso(p, inteiro)));
     return caixa;
+  }
+
+  function umPasso(p, inteiro) {
+    const negado = p.fabrica === "nao";
+    const fim = inteiro ? " " + hora(p.quando) : negado ? "" : " ✓";
+    return criar("span", p.nome + fim, "passo" + (p.fabrica ? " da-fabrica" : "") + (negado ? " nao" : ""));
   }
 
   function naoSaiu(item) {
