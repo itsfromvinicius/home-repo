@@ -98,7 +98,9 @@ class Prova(unittest.TestCase):
 
     def test_documento_solto_nao_e_codigo_e_instrucao_e(self):
         self.assertFalse(prova.e_codigo("docs/x.md"))
-        for nome in ("AGENTS.md", ".sandcastle/p/prompt.md", "a.py", ".githooks/pre-commit"):
+        self.assertFalse(prova.e_codigo("fontes/OFL.txt"))
+        regras = ("AGENTS.md", "CODING_STANDARDS.md", "scripts/freios/requirements.txt")
+        for nome in (*regras, ".sandcastle/p/prompt.md", "a.py", ".githooks/pre-commit"):
             self.assertTrue(prova.e_codigo(nome), nome)
 
     def test_saida_do_job_diz_o_veredito(self):

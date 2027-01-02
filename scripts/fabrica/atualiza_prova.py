@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from scripts.fabrica import atualiza_git as arvore
+from scripts.fabrica.rigor import REGRAS_DOS_AGENTES
 
 PRAZO = 300
 IMPORTACAO = re.compile(r"^(?:from \S+ import |import )")
@@ -15,9 +16,10 @@ PROVADA, DISPENSADA, SEM_PROVA = "provada", "dispensada", "sem"
 
 
 def e_codigo(nome):
-    if not nome.endswith((".md", ".txt")):
+    ultimo = nome.rsplit("/", 1)[-1].lower()
+    if not ultimo.endswith((".md", ".txt")) or ultimo.startswith("requirements"):
         return True
-    return nome.startswith(INSTRUCOES) or nome.rsplit("/", 1)[-1] in ("AGENTS.md", "CLAUDE.md")
+    return nome.startswith(INSTRUCOES) or ultimo in REGRAS_DOS_AGENTES
 
 
 def linhas_mudadas(antes, depois):
