@@ -97,6 +97,34 @@ class CadaItemQuePara(unittest.TestCase):
         depois = antes.replace("checkout@aaa", "checkout@aaa\n        with: {ref: '${{ github.event.x.head.sha }}'}")
         self.assertEqual("pode rodar código da PR com chave", mudanca_de_fluxo.motivo(NOME, antes, depois))
 
+    def test_codigo_de_fora_ao_lado_da_chave_para(self):
+        com_chave = ESCREVE.replace("on: pull_request", "on: schedule")
+        com_pasta = com_chave.replace("echo oi", "gh pr checkout 1")
+        entradas = ("git fetch origin pull/1/head", "git checkout $X", "gh run download 1", "gh repo clone a/b")
+        casos = [(com_chave, com_chave.replace("echo oi", entrada)) for entrada in entradas]
+        casos += [
+            (com_chave, com_chave.replace("echo oi", "echo oi\n        with: {ref: '${{ steps.p.outputs.sha }}'}")),
+            (com_chave, com_chave.replace("jobs:", "env: {A: '${{ github.event.x.head_sha }}'}\njobs:")),
+            (com_pasta, f"{com_pasta}      - run: python x.py\n"),
+        ]
+        for antes, depois in casos:
+            with self.subTest(depois=depois):
+                self.assertEqual("pode rodar código da PR com chave", mudanca_de_fluxo.motivo(NOME, antes, depois))
+
+    def test_chave_que_chega_a_outro_trabalho_para(self):
+        so_le = BASE.replace("on: pull_request", "on: schedule")
+        com_chave = so_le.replace("echo oi", "echo ${{ secrets.A }}")
+        outro = "  b: {runs-on: x, steps: [{run: 'echo %s'}]}\n"
+        casos = (
+            (com_chave + outro % "oi", so_le + outro % "${{ secrets.A }}"),
+            (com_chave, com_chave.replace("    runs-on: x\n", "    runs-on: x\n    environment: {name: y}\n")),
+            (so_le, so_le.replace("echo oi", "echo ${{ github['token'] }}")),
+            (so_le, so_le.replace("echo oi", "echo ${{ toJSON(github) }}")),
+        )
+        for antes, depois in casos:
+            with self.subTest(depois=depois):
+                self.assertEqual("pede segredo novo", mudanca_de_fluxo.motivo(NOME, antes, depois))
+
     def test_ataques_disfarcados_de_mudanca_inerte_continuam_barrados(self):
         casos = (
             (ESCREVE, f"run-name: ${{{{ secrets.X }}}}\n{ESCREVE}"),
@@ -152,8 +180,10 @@ class Segue(unittest.TestCase):
     def test_o_que_ja_estava_no_fluxo_nao_conta_como_novo(self):
         antes = ESCREVE.replace("on: pull_request", "on: schedule")
         antes = antes.replace("echo oi", "echo ${{ secrets.A }} ${{ github.event.x.head.sha }}")
-        depois = antes.replace("checkout@aaa", "checkout@aaa\n        with: {zeta: dois}")
-        self.assertIsNone(mudanca_de_fluxo.motivo(NOME, antes, depois))
+        antes += "  b:\n    steps:\n      - run: git merge-base a b\n        with: {ref: '${{ github.sha }}'}\n"
+        self.assertIsNone(mudanca_de_fluxo.motivo(NOME, antes, antes.replace("a b", "a c")))
+        mesmo_trabalho = antes.replace("checkout@aaa", "checkout@aaa\n        with: {zeta: dois}")
+        self.assertEqual("pode rodar código da PR com chave", mudanca_de_fluxo.motivo(NOME, antes, mesmo_trabalho))
 
     def test_sem_chave_baixar_a_ponta_da_pr_segue(self):
         depois = BASE.replace("echo oi", "git checkout ${{ github.head_ref }} ${{ github.event.x.head.sha }}")

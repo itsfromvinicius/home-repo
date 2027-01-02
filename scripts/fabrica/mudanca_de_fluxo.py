@@ -7,8 +7,14 @@ from collections import Counter
 from scripts.fabrica import fluxos
 from scripts.freios.sim_no_pedido import decide_a_mescla
 
-PONTA_DA_PR = re.compile(r"head\.(sha|ref)|head_sha|head_branch|refs/pull|pr checkout|inputs\.(head|ramo)")
-CHAVE_NO_TEXTO = re.compile(r"(?i)\bsecrets\b|\.token\b")
+PONTA_DA_PR = re.compile(
+    r"head\.(sha|ref)|head_(sha|ref|branch)|\bpull/|pr checkout|inputs\.(head|ramo)|client_payload"
+    r"|\bgit\b.*\b(fetch|pull|clone|checkout|switch|worktree|merge(?!-))\b|download-artifact|run download|repo clone"
+)
+REF_DA_PRINCIPAL = re.compile(
+    r"main|\$\{\{ *(github\.event\.repository\.default_branch|github\.sha|job\.workflow_sha) *\}\}"
+)
+CHAVE_NO_TEXTO = re.compile(r"(?i)\bsecrets\b|\.token\b|\bgithub *[\[)]")
 ILEGIVEL = "não consegui ler o fluxo"
 APROVA = "mexe em quem aprova ou mescla"
 PADRAO = "padrão do repositório"
@@ -53,16 +59,31 @@ def escritas(dados):
     return achadas
 
 
+def partes(dados):
+    geral = {campo: valor for campo, valor in dados.items() if campo not in ("jobs", "run-name")}
+    return {"": geral, **trabalhos(dados)}
+
+
+def segredos_da_parte(parte):
+    yield from (par for par in folhas(parte) if CHAVE_NO_TEXTO.search(" ".join(par)))
+    if "environment" in parte:
+        yield "environment", str(parte["environment"])
+
+
 def segredos(dados):
-    return Counter(par for par in folhas(dados) if CHAVE_NO_TEXTO.search(" ".join(par)))
+    todas = {**partes(dados), "run-name": {"run-name": dados.get("run-name")}}
+    return Counter((dono, *par) for dono, parte in todas.items() for par in segredos_da_parte(parte))
 
 
 def de_terceiros(dados):
     return {valor for campo, valor in folhas(dados) if campo == "uses" and not valor.startswith("./")}
 
 
-def pontas(dados):
-    return Counter(par for par in folhas(dados) if PONTA_DA_PR.search(par[1]))
+def traz_a_ponta(parte):
+    return any(
+        PONTA_DA_PR.search(valor) or (campo == "ref" and not REF_DA_PRINCIPAL.fullmatch(valor))
+        for campo, valor in folhas(parte)
+    )
 
 
 def gatilhos(dados):
@@ -81,11 +102,21 @@ def inerte(antes, depois):
     return resto(antes) == resto(depois)
 
 
+def junta_ponta_e_chave(antes, depois):
+    velhas, novas = partes(antes), partes(depois)
+    com_chave = {dono for dono, *_ in [*escritas(depois), *segredos(depois)]}
+    for dono in trabalhos(depois):
+        mudou = (novas[""], novas[dono]) != (velhas[""], velhas.get(dono))
+        if mudou and com_chave & {"", dono} and (traz_a_ponta(novas[""]) or traz_a_ponta(novas[dono])):
+            return True
+    return False
+
+
 def roda_codigo_com_chave(antes, depois, texto):
     so_na_principal = set(gatilhos(depois) or ()) <= fluxos.SO_NA_PRINCIPAL
     if fluxos.pede_escrita_no_ramo(texto) or (segredos(depois) and not so_na_principal):
         return True
-    return bool((escritas(depois) or segredos(depois)) and pontas(depois) - pontas(antes))
+    return junta_ponta_e_chave(antes, depois)
 
 
 def item_da_lista(antes, depois, novo):
