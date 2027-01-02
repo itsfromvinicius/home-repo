@@ -22,6 +22,7 @@ DECIDEM_A_MESCLA = {
     "scripts/fabrica/ultima_revisao.py": "decide quando o conserto do revisor dispensa segunda revisão",
     "scripts/fabrica/conserto.py": "aprova o commit do conserto sem nova revisão",
     "scripts/fabrica/juncao.py": "aprova o commit novo depois da junção da main",
+    "scripts/fabrica/atualiza_git.py": "diz se a junção teve ajuste que impede herdar a aprovação",
     "scripts/freios/graves.py": "veta a mescla e reconhece o sim registrado",
     "scripts/freios/registro_da_pr.py": "é o check que aprova o registro da PR",
     "scripts/freios/registrar_na_pr.py": "grava o CLEAN e o sim do dono",

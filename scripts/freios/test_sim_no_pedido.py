@@ -120,6 +120,7 @@ class ContinuaPedindoODono(unittest.TestCase):
         for nome in (
             "scripts/fabrica/laco.py",
             "scripts/fabrica/prova_do_revisor.py",
+            "scripts/fabrica/atualiza_git.py",
             "scripts/freios/achados.py",
             "scripts/freios/registro_texto.py",
             "scripts/freios/execucao_da_pr.py",
