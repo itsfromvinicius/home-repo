@@ -105,11 +105,17 @@ def espera_fluxo():
     return espera_fluxo
 
 
-def publicar_entrega(cliente, numero, fala):
+def so_o_mostrado(atual, mostrado):
+    if mostrado and atual != mostrado:
+        raise Recusa("a ponta mudou desde a pergunta; o sim não vale para o commit novo")
+
+
+def publicar_entrega(cliente, numero, fala, mostrado=None):
     modulo = espera_fluxo()
     pendencia = modulo.esperando(cliente, numero)
     if not pendencia:
         return None
+    so_o_mostrado(pendencia.sha, mostrado)
     try:
         url = modulo.publicar(cliente, pendencia, fala, os.environ)
     except modulo.Recusa as erro:
@@ -123,13 +129,14 @@ def publicar_entrega(cliente, numero, fala):
     )
 
 
-def registrar_sim(cliente, numero, fala):
-    if publicado := publicar_entrega(cliente, numero, fala):
+def registrar_sim(cliente, numero, fala, mostrado=None):
+    if publicado := publicar_entrega(cliente, numero, fala, mostrado):
         return publicado
     ler_pr = freios()[0].ler_pr
     if cliente.pedir("GET", f"pulls/{numero}")["state"] != "open":
         raise Recusa("a PR não está aberta")
     dados = ler_pr(cliente, numero)
+    so_o_mostrado(dados["head"], mostrado)
     parecer = parecer_que_aprova(dados)
     if sim_no_head(dados):
         return feito(dados, "já registrado")
