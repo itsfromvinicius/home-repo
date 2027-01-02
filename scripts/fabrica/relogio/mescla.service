@@ -1,0 +1,15 @@
+[Unit]
+Description=Passo da Fabrica pela API do GitHub
+
+[Service]
+Type=oneshot
+StateDirectory=mescla
+StateDirectoryMode=0700
+Environment=GH_REPO=itsfromvinicius/home-repo GITHUB_REPOSITORY=itsfromvinicius/home-repo
+Environment=GH_NO_UPDATE_NOTIFIER=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+EnvironmentFile=%h/.config/fabrica/mescla.env
+ExecStart=/bin/bash %h/.config/systemd/user/mescla.sh
+TimeoutStartSec=90
+TimeoutStopSec=5
+NoNewPrivileges=yes
+UMask=0077
