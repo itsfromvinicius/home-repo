@@ -47,11 +47,15 @@ DOS_FREIOS = tuple(
         "aberturas.py",
         "contexto.py",
         "navegador.py",
+        "package-lock.json",
+        "package.json",
         "partes.py",
+        "requirements.txt",
         "saida_utf8.py",
         "tempos.json",
     )
 )
+COMO_COBRIR = "tire de NAO_COBRE ou ponha em DOS_FREIOS"
 DO_ROBO = (
     "scripts/robo_facebook/",
     "scripts/coletor/",
@@ -183,7 +187,7 @@ def conferir_o_que_abre(vistos):
             self.assertEqual(
                 sorted(vistos),
                 [],
-                "tire estes de NAO_COBRE, em scripts/freios/navegador.py: mudá-los precisa rodar o navegador",
+                f"{COMO_COBRIR}, em scripts/freios/navegador.py: mudar estes precisa rodar o navegador",
             )
 
     return OQueOsTestesAbrem("test_nada_que_a_lista_diz_nao_cobrir")

@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -30,6 +31,22 @@ class SoLigaPeloQueOsTestesAbrem(unittest.TestCase):
         for arquivo in DEFEITOS_NO_X:
             with self.subTest(arquivo=arquivo):
                 self.assertTrue(navegador.precisa(["docs/a.md", arquivo]))
+
+    def test_o_que_o_job_do_navegador_instala_liga_o_navegador(self):
+        fluxo = (FLUXOS / "freios.yml").read_text(encoding="utf-8")
+        job = fluxo.split("\n  navegador:\n")[1].split("\n\n")[0]
+        instalados = re.findall(r"-r (\S+)", job)
+        for pasta in re.findall(r"npm ci .*--prefix (\S+)", job):
+            instalados += [f"{pasta}/package.json", f"{pasta}/package-lock.json"]
+        self.assertEqual(len(instalados), 4)
+        for arquivo in instalados:
+            with self.subTest(arquivo=arquivo):
+                self.assertTrue(navegador.precisa([arquivo]))
+
+    def test_a_conferencia_ensina_a_lista_dos_freios(self):
+        resultado = unittest.TestResult()
+        navegador.conferir_o_que_abre({"scripts/freios/graves.py"}).run(resultado)
+        self.assertIn("ponha em DOS_FREIOS", resultado.failures[0][1])
 
     def test_modulo_compilado_coberto_nao_acusa_na_conferencia(self):
         compilado = Path(navegador.RAIZ, "scripts/freios/__pycache__/saida_utf8.cpython-312.pyc")
