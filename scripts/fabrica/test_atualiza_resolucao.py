@@ -308,7 +308,8 @@ class Resolucao(unittest.TestCase):
 
     def test_segredo_nao_entra_por_nome_nem_por_conteudo(self):
         chave = "token = 'ghp_" + "a1B2" * 9 + "'"
-        for nome, texto in ((".env", "X=1"), ("novo.py", chave)):
+        casos = ((".env", "X=1"), ("novo.py", chave), ("id_rsa", "x"), ("a.bin", f"\0\n{chave}"))
+        for nome, texto in casos:
             with self.subTest(nome=nome):
                 self.setUp()
                 self.conflito()

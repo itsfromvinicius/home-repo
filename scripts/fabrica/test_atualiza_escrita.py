@@ -10,6 +10,12 @@ class Leitura(unittest.TestCase):
     def setUp(self):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
 
+    def test_nome_de_segredo_segue_a_lista_dos_freios(self):
+        for nome in (".env", ".env.local", "a/ID_RSA", "chave.pem", ".npmrc"):
+            self.assertTrue(escrita.e_segredo_pelo_nome(nome), nome)
+        for nome in (".env.example", "a/.env.prod.sample", "chave.py", "environment.md"):
+            self.assertFalse(escrita.e_segredo_pelo_nome(nome), nome)
+
     def test_leitura_recusa_pasta_trocada_por_link(self):
         (self.temp / "real").mkdir()
         (self.temp / "real/a").write_text("x", encoding="utf-8")

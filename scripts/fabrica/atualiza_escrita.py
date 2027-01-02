@@ -6,8 +6,10 @@ import subprocess
 from pathlib import Path
 
 from scripts.fabrica.porteiro import caminho_seguro
+from scripts.freios.contexto import casa
 from scripts.freios.segredo import achar_na_linha
 
+LIMITES = Path(__file__).resolve().parents[1] / "freios/limites.json"
 MANIFESTO = "manifesto.json"
 MOTIVOS = "motivos.json"
 SOBRAS = {".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".gitconfig", ".gitmodules", ".mcp.json"}
@@ -25,7 +27,10 @@ def recusar(nome, regra):
 
 def e_segredo_pelo_nome(nome):
     ultimo = nome.rsplit("/", 1)[-1].lower()
-    return ultimo == ".env" or (ultimo.startswith(".env.") and not ultimo.endswith(("example", "sample")))
+    if ultimo.startswith(".env.") and ultimo.endswith(("example", "sample")):
+        return False
+    limites = json.loads(LIMITES.read_text(encoding="utf-8"))
+    return any(casa(glob, ultimo) for glob in limites["segredo"]["arquivos_proibidos"])
 
 
 def exigir_dentro(nome):

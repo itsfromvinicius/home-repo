@@ -233,7 +233,8 @@ def juntar():
     head, base = estado["head"], estado["base"]
     conferir_pasta(head, base)
     automatica = juncao_automatica(head, base)[1]
-    escrita.exigir_sem_segredo(git("diff", "--no-ext-diff", "--no-textconv", "--unified=0", automatica, "HEAD"))
+    diff = git("diff", "--text", "--no-ext-diff", "--no-textconv", "--unified=0", automatica, "HEAD")
+    escrita.exigir_sem_segredo(diff)
     lista = escrita.lista_do_comentario(ajustes_extras(head, base, "HEAD"), escrita.motivos_ditos(entrega))
     entregar(comentario + lista, True)
 
