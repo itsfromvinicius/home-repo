@@ -81,7 +81,7 @@ def posta_com_a_pergunta(eventos, feita):
 
 def respondida(cliente, issue, autorizada):
     marcas = {item["name"] for item in issue["labels"]}
-    if "pull_request" in issue or marcas & (estado.ESTADOS | TRAVAS) != {estado.PESSOA}:
+    if "pull_request" in issue or marcas & (estado.ESTADOS | TRAVAS) - {fila.ESPERA} != {estado.PESSOA}:
         return False
     comentarios = cliente.todas(f"issues/{issue['number']}/comments")
     feita = ultima(comentarios)

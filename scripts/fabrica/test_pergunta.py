@@ -204,9 +204,17 @@ class Soltar(unittest.TestCase):
             escritas,
         )
 
+    def test_soltura_que_parou_no_meio_termina_na_volta_seguinte(self):
+        cliente = self.parada(da_fabrica(), comentario("ok"), marcas=("needs-a-human", "agent:queued"))
+        self.assertIn(("DELETE", "issues/7/labels/needs-a-human", None), self.soltar(cliente))
+
     def test_fica_parada_sem_resposta_que_valha(self):
         resposta = comentario("ok")
+        meio = ("needs-a-human", "agent:queued")
         casos = {
+            "na fila, sem resposta": self.parada(da_fabrica(), marcas=meio),
+            "na fila, outra parada": self.parada(da_fabrica(), resposta, marcas=meio, eventos=(posta(DEPOIS),)),
+            "já sem a etiqueta": self.parada(da_fabrica(), resposta, marcas=("agent:queued",)),
             "ninguém respondeu": self.parada(da_fabrica()),
             "de fora": self.parada(da_fabrica(), comentario("ok", {"id": 3, "login": "outro", "type": "User"})),
             "robô": self.parada(da_fabrica(), comentario("ok", BOT)),
