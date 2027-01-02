@@ -49,6 +49,10 @@ DECIDEM_A_MESCLA = {
 PROVAM_AS_TRAVAS = (
     "scripts/freios/test_sim_no_pedido.py",
     "scripts/freios/test_registro_da_pr.py",
+    "scripts/freios/test_graves.py",
+    "scripts/freios/test_sim_herdado.py",
+    "scripts/fabrica/test_juncao.py",
+    "scripts/fabrica/test_conserto_decisao.py",
     "scripts/fabrica/test_sim_no_pedido.py",
     "scripts/fabrica/test_rigor.py",
     "scripts/fabrica/test_passo.py",
@@ -56,7 +60,8 @@ PROVAM_AS_TRAVAS = (
 ACESSO_NOVO = re.compile(r"(?i)\bsecrets\b|:\s*[\"']?write\b|\bwrite-all\b")
 APAGA_DADO = re.compile(
     r"(?i)\b(?:drop\s+(?:table|database|schema|column)|truncate\s+table|delete\s+from)\b"
-    r"|\bshutil\.rmtree\(|\brm\s+-[a-z]*r[a-z]*\s|\bpush\b.*--(?:delete|mirror)\b"
+    r"|\balter\s+table\b.*\bdrop\b|\brmtree\(|\brm\s+(?:-[a-z]*r[a-z]*|--recursive)\s|\bfind\b.*\s-delete\b"
+    r"|\bpush\b.*--(?:delete|mirror)\b"
 )
 SEM_APAGAR = (".test.ts", ".test.cjs", ".test.js", ".md")
 PEDIDOS = ("agent:implement", "fabrica:conserto")
@@ -87,8 +92,9 @@ def apaga_dado(arquivo):
     nome = posixpath.basename(arquivo["filename"]).lower()
     if nome.startswith("test_") or nome.endswith(SEM_APAGAR):
         return False
-    linhas = (arquivo.get("patch") or "").splitlines()
-    return any(linha.startswith("+") and APAGA_DADO.search(linha) for linha in linhas)
+    if "patch" not in arquivo:
+        return arquivo.get("additions", arquivo.get("changes")) != 0
+    return any(linha.startswith("+") and APAGA_DADO.search(linha) for linha in arquivo["patch"].splitlines())
 
 
 def tira_prova_das_travas(arquivos):
@@ -102,7 +108,7 @@ def marca_do_script(arquivos):
     if any(map(acrescenta_acesso, arquivos)):
         return "acrescenta segredo ou permissão de escrita em .github/"
     if apagam := [um["filename"] for um in arquivos if apaga_dado(um)]:
-        return f"apaga dado: {', '.join(apagam[:3])}"
+        return f"apaga dado, ou o GitHub não mostrou o diff: {', '.join(apagam[:3])}"
     if tira_prova_das_travas(arquivos):
         return "muda arquivo que decide a mescla e tira um teste que prova que as travas barram"
     return None
@@ -123,7 +129,7 @@ def todos_dizem(textos, campo, leve):
 
 
 COM_VOLTA = re.compile(r"(?i)two-way$")
-PEQUENO = re.compile(r"(?i)pequeno(?![\w-])")
+PEQUENO = re.compile(r"(?i)pequeno(?![\w-])(?!.*\bgrande\b)")
 
 
 def porta_herdada(pareceres):

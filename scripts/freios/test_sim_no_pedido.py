@@ -103,10 +103,13 @@ class EntraSozinha(unittest.TestCase):
         self.assertTrue(all(regra.DECIDEM_A_MESCLA.values()))
 
     def test_apagar_teste_das_travas_junto_de_arquivo_que_decide_pede_o_dono(self):
-        decide, prova = arquivo("scripts/fabrica/travas.py"), regra.PROVAM_AS_TRAVAS[0]
-        self.assertFalse(cobre(arquivos=[decide, arquivo(prova, status="removed")]))
-        self.assertFalse(cobre(arquivos=[decide, arquivo("docs/x.py", previous_filename=prova, status="renamed")]))
-        self.assertTrue(cobre(arquivos=[decide, arquivo(prova, status="modified")]))
+        decide = arquivo("scripts/fabrica/travas.py")
+        for prova in ("scripts/freios/test_sim_no_pedido.py", "scripts/freios/test_graves.py"):
+            with self.subTest(prova):
+                movida = arquivo("docs/x.py", previous_filename=prova, status="renamed")
+                self.assertFalse(cobre(arquivos=[decide, arquivo(prova, status="removed")]))
+                self.assertFalse(cobre(arquivos=[decide, movida]))
+                self.assertTrue(cobre(arquivos=[decide, arquivo(prova, status="modified")]))
 
     def test_pedido_vem_da_etiqueta_da_tarefa_de_spec_ou_do_refs(self):
         conserto = [{"event": "labeled", "label": {"name": "fabrica:conserto"}, "actor": PESSOA}]
@@ -151,6 +154,10 @@ class ContinuaPedindoODono(unittest.TestCase):
             "+    shutil.rmtree(pasta_do_dono)",
             "+        rm -rf /srv/dados",
             "+git push origin --delete ramo",
+            "+    rmtree(pasta_do_dono)",
+            "+ALTER TABLE contas DROP saldo;",
+            "+rm --recursive /srv/dados",
+            "+find /srv/dados -name '*.db' -delete",
         ):
             with self.subTest(linha):
                 self.assertFalse(cobre(arquivos=[arquivo("scripts/x.py", linha)]))
@@ -191,6 +198,20 @@ class ContinuaPedindoODono(unittest.TestCase):
         sem_patch = {"filename": ".github/workflows/agent-implement.yml", "changes": 9000}
         self.assertTrue(regra.acrescenta_acesso(sem_patch))
         self.assertFalse(regra.acrescenta_acesso({**sem_patch, "changes": 0}))
+        for campos, entra in (
+            (dict(changes=9000), False),
+            (dict(changes=9000, additions=1), False),
+            (dict(changes=9000, additions=0), True),
+            (dict(changes=0), True),
+        ):
+            with self.subTest(campos):
+                self.assertEqual(entra, cobre(arquivos=[{"filename": "db/x.sql", **campos}]))
+        self.assertTrue(cobre(arquivos=[{"filename": "scripts/test_x.py", "changes": 9000}]))
+
+    def test_alcance_que_diz_pequeno_e_grande_conta_como_grande(self):
+        sem_volta = [registro(porta="one-way")]
+        self.assertFalse(cobre(corpo=SEM_VOLTA.replace("pequeno,", "pequeno ou grande,"), registros=sem_volta))
+        self.assertTrue(cobre(corpo=SEM_VOLTA.replace("só a tela", "atinge a grandeza medida"), registros=sem_volta))
 
 
 class SemPedidoAutorizado(unittest.TestCase):
