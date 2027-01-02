@@ -15,7 +15,7 @@ Antes de publicar, o job `prova`, sem segredo, roda os testes Python dos arquivo
 ## Depois de juntar
 
 - Commit anterior com CLEAN: o CLEAN continua valendo, sem review, quando a mudança da PR só trocou de lugar, mesmo em arquivo fora do conflito; só os checks decidem. PR que ainda não tinha CLEAN segue para a primeira revisão dela.
-- Código novo (linha que nem a PR nem a main traziam) precisa de teste que falhe sem ele e passe com ele. Sem isso, vai para revisão se a PR teve menos de duas; com duas, pergunta ao dono (`needs-a-human`). Nunca há terceira. Código novo em arquivo que estava em conflito não dá para provar por script e segue a mesma regra.
+- Código novo (linha que nem a PR nem a main traziam) precisa de teste que falhe sem ele e passe com ele. Sem isso, vai para revisão se a PR teve menos de duas; com duas, pergunta ao dono (`needs-a-human`). Nunca há terceira. Se sumiu parte da mudança da PR que a main também não trazia, vale a mesma regra, mesmo com teste. Código novo em arquivo que estava em conflito não dá para provar por script e segue a mesma regra.
 - Arquivo de trava continua pedindo o `Sim do dono` no commit novo.
 - Check de código reprovado vai a `agent:implement`, mesmo com `FABRICA_DESTRAVA` desligada. O `Sim do dono` pendente não segura o conserto: ele volta a ser pedido na mescla.
 - Conserto de parecer sem achado sempre pede revisão: o código novo ninguém leu.

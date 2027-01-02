@@ -6,7 +6,7 @@ from time import sleep
 
 from scripts.fabrica import estado, rigor
 from scripts.fabrica import repo_de_trabalho as rt
-from scripts.fabrica.atualiza_prova import PROVADA, codigo_novo
+from scripts.fabrica.atualiza_prova import PROVADA, codigo_novo, mudanca_perdida
 from scripts.freios.github_api import Cliente, ler_pr, ler_prova
 from scripts.freios.registro_da_pr import (
     COMPLETA,
@@ -79,18 +79,18 @@ def publicar(ambiente, registros):
 
 
 PERGUNTA = (
-    "A junção da principal trouxe código novo sem teste que o prove, e esta PR já teve duas revisões. "
-    "Posso mesclar assim que os checks ficarem verdes, ou o chief deve escrever o teste antes? "
-    "Recomendo escrever o teste antes."
+    "A junção da principal trouxe código novo sem teste que o prove, ou perdeu parte da mudança desta PR, "
+    "que já teve duas revisões. Posso mesclar assim que os checks ficarem verdes, ou o chief deve conferir "
+    "e escrever o teste antes? Recomendo conferir antes."
 )
 
 
 def sem_terceira_revisao(cliente, numero, dados):
     revisoes = rigor.revisoes_independentes(dados["registros"], dados["autor"])
     if len({(revisor, head) for revisor, head, _ in revisoes}) < 2:
-        return print("entrou código novo sem teste que o prove: segue para a revisão")
+        return print("entrou código novo sem teste ou sumiu parte da mudança: segue para a revisão")
     pr = cliente.pedir("GET", f"pulls/{numero}")
-    estado.na_pr(estado.gh, pr, estado.PESSOA, motivo="código novo na junção, sem teste, depois de duas revisões")
+    estado.na_pr(estado.gh, pr, estado.PESSOA, motivo="junção que precisa de leitura depois de duas revisões")
     estado.gh("pr", "comment", str(numero), "--body", PERGUNTA)
     return None
 
@@ -104,7 +104,8 @@ def registrar(ambiente):
     aprovado = estava_aprovado(dados, antes)
     if not so_a_juncao(cliente, antes, base, novo):
         return print("o commit novo não é só a junção da Fábrica: não herda a aprovação")
-    if codigo_novo(antes, base, novo) and ambiente.get("PROVA") != PROVADA:
+    sem_prova = codigo_novo(antes, base, novo) and ambiente.get("PROVA") != PROVADA
+    if sem_prova or mudanca_perdida(antes, base, novo):
         return sem_terceira_revisao(cliente, numero, dados)
     if not aprovado:
         return print("o commit anterior não estava aprovado: a junção segue para a revisão")

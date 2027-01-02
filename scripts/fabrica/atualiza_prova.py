@@ -34,13 +34,26 @@ def linhas_mudadas(antes, depois):
                 yield nome, (linha[0], texto)
 
 
-def codigo_novo(head, base, novo):
+def antes_e_depois(head, base, novo):
     ancestral = arvore.git("merge-base", head, base)
-    antes, depois = Counter(linhas_mudadas(ancestral, head)), Counter(linhas_mudadas(base, novo))
+    return Counter(linhas_mudadas(ancestral, head)), Counter(linhas_mudadas(base, novo))
+
+
+def codigo_novo(head, base, novo):
+    antes, depois = antes_e_depois(head, base, novo)
     fora_do_lugar = depois - antes
     sumidas = Counter(linha for _, linha in (antes - depois).elements())
     novas = sem_deslocadas(linha for _, linha in fora_do_lugar.elements()) - sumidas
     return sorted({nome for nome, linha in fora_do_lugar if linha in novas})
+
+
+def mudanca_perdida(head, base, novo):
+    antes, depois = antes_e_depois(head, base, novo)
+    chegaram = Counter(linha for _, linha in (depois - antes).elements())
+    da_main = Counter(linha for _, linha in linhas_mudadas(arvore.git("merge-base", head, base), base))
+    sumidas = antes - depois
+    perdidas = Counter(linha for _, linha in sumidas.elements()) - chegaram - da_main
+    return sorted({nome for nome, linha in sumidas if linha in perdidas})
 
 
 def sem_deslocadas(linhas):

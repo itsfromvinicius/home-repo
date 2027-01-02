@@ -50,6 +50,26 @@ class Prova(unittest.TestCase):
         novo = self.juntar({"a.py": None, "b.py": "def um():\n    return 2\n"})
         self.assertEqual(prova.codigo_novo(self.head, self.base, novo), [])
 
+    def perdida(self, novo):
+        return prova.mudanca_perdida(self.head, self.base, novo)
+
+    def test_mudanca_da_pr_que_sumiu_na_juncao_e_perdida(self):
+        self.assertTrue(hasattr(prova, "mudanca_perdida"), "ninguém nota a mudança da PR que sumiu")
+        novo = self.juntar({"a.py": "def um():\n    return 1\n", "test_a.py": None})
+        self.assertEqual(prova.codigo_novo(self.head, self.base, novo), [])
+        self.assertEqual(self.perdida(novo), ["a.py", "test_a.py"])
+
+    def test_mudanca_inteira_ou_movida_nao_e_perdida(self):
+        movida = {"a.py": None, "b.py": "def um():\n    return 2\n"}
+        for arquivos in ({}, movida):
+            with self.subTest(arquivos=arquivos):
+                self.assertEqual(self.perdida(self.juntar(arquivos)), [])
+
+    def test_mudanca_que_a_main_ja_trazia_nao_e_perdida(self):
+        arvore.git("checkout", "-q", "main")
+        self.base = self.commit({"a.py": "def um():\n    return 2\n"})
+        self.assertEqual(self.perdida(self.juntar()), [])
+
     def test_codigo_novo_sem_teste_que_o_prove_nao_passa(self):
         novo = self.juntar({"c.py": "def dois():\n    return 2\n"})
         self.assertEqual(prova.codigo_novo(self.head, self.base, novo), ["c.py"])

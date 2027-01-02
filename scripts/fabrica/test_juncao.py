@@ -59,7 +59,7 @@ class Depois(unittest.TestCase):
         api.pedir("POST", "pulls/12/reviews", {"body": corpo, "commit_id": head})
         return subprocess.CompletedProcess(comando, 0, "Publicado; ")
 
-    def juntar(self, api, novos=(), prova=""):
+    def juntar(self, api, novos=(), prova="", perdidos=()):
         if not importlib.util.find_spec("scripts.fabrica.juncao"):
             return None
         from scripts.fabrica import juncao
@@ -80,7 +80,9 @@ class Depois(unittest.TestCase):
             self.dono = mock.Mock(return_value="")
             trocas = mock.patch.multiple(juncao, Cliente=mock.Mock(return_value=api), sleep=mock.DEFAULT)
             comparar = mock.patch.object(juncao, "codigo_novo", self.comparados)
+            perdeu = mock.Mock(return_value=list(perdidos))
             with (
+                mock.patch.object(juncao, "mudanca_perdida", perdeu, create=True),
                 mock.patch.object(juncao.estado, "gh", self.dono),
                 trocas,
                 comparar,
@@ -135,6 +137,13 @@ class Depois(unittest.TestCase):
         api = Juntada()
         self.assertTrue(self.juntar(api, ["scripts/usa.py"], "provada").startswith(HEAD))
         self.dono.assert_not_called()
+
+    def test_mudanca_perdida_na_juncao_nao_herda_a_aprovacao_nem_com_prova(self):
+        for prova in ("", "dispensada", "provada"):
+            with self.subTest(prova=prova):
+                api = Juntada()
+                self.assertEqual("", self.juntar(api, prova=prova, perdidos=["scripts/usa.py"]))
+                self.assertEqual(1, len(api.revisoes))
 
     def test_outro_commit_em_cima_da_juncao_nao_herda(self):
         api = Juntada()
