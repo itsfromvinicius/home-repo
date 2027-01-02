@@ -122,8 +122,8 @@ One example of each:
     Entrega: parcial
     Falta construir a tela que assina; o conferidor está pronto e testado.
 
-Write only one of these. The word `parcial` anywhere in the body makes
-this a reference only, even alongside an integral declaration.
+Write only one of these. Only the `Entrega` field decides: the word `parcial`
+in other text changes nothing, and a second `Entrega` field keeps the issue open.
 
 In the card use one of:
 `**Atenção:** BAIXA`, `**Atenção:** MÉDIA` or `**Atenção:** ALTA` (ALTA when
