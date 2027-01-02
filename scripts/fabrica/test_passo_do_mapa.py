@@ -287,8 +287,9 @@ class Mapa(unittest.TestCase):
 
     def test_concorrencia_serializada_pela_reserva_do_workflow(self):
         fluxo, partes = jobs("promote-queued")
-        self.assertEqual(fluxo.count("- cron:"), 1)
+        self.assertEqual(fluxo.count("- cron:"), 2)
         job = partes["etapas"]
+        self.assertIn("github.event.schedule != '2,12,22,32,42,52 * * * *'\n", job)
         self.assertIn("group: fabrica-reserva-etapa", job)
         self.assertIn("cancel-in-progress: false", job)
         self.assertIn("vars.FABRICA_MAPA == 'ligada'", job)
