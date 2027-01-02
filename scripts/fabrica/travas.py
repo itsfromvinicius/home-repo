@@ -47,6 +47,8 @@ def pede_sim(dados):
 
 
 def o_que_muda(dados):
+    if entrou := depois_das_revisoes.entrou_neste_commit(dados):
+        return entrou
     ditas = [achado[1] for achado in do_conserto(dados["registros"])]
     corpo = [linha.texto for linha in linhas_que_valem(dados.get("corpo") or "")]
     return (

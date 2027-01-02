@@ -220,6 +220,13 @@ class Conferencia(Caso):
         self.assertNotIn(ARMA, chamadas)
         self.assertNotIn("agent:blocked", self.etiquetas(chamadas))
 
+    def test_instrucao_dos_robos_chama_o_dono_com_o_que_o_commit_mudou(self):
+        self.preparar(DuasGastas("AGENTS.md"))
+        chamadas = self.rodar()
+        self.assertNotIn(ARMA, chamadas)
+        self.assertEqual(["needs-a-human"], self.etiquetas(chamadas))
+        self.assertIn(f"O que muda: {HEAD[:8]} ajuste; mexeu em AGENTS.md. Pergunte ao dono", self.api.comentarios[-1])
+
     def test_o_implementador_nao_publica_codigo_ao_provar_o_commit_da_pessoa(self):
         api = DuasGastas("scripts/x.py")
         self.preparar(api)

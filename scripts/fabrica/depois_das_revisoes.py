@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from scripts.freios.sim_no_pedido import porta_herdada
 
 REVISOR = "depois das revisões"
 LISTADOS = 8
+ENTROU = re.compile(r"(?m)^Sem terceira revisão\. Commit revisado: [0-9a-f]{40}\. Entrou depois: (.+)\.$")
 
 
 class Novo(NamedTuple):
@@ -167,6 +169,12 @@ def dizer_o_que_muda(cliente, numero, feito):
     if perigosos(feito.arquivos):
         texto = f"<!-- fabrica:sim-do-conserto -->\nO que muda: {o_que_entrou(feito)}"
         cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+
+
+def entrou_neste_commit(dados):
+    oficiais = [um for um in dados["registros"] if getattr(um, "revisao_do_dono", None)]
+    do_head = [um for um in oficiais if um.revisao_do_dono == dados["head"]]
+    return next((dito[1] for um in reversed(do_head) if (dito := ENTROU.search(um))), None)
 
 
 def registrado_depois(dados):
