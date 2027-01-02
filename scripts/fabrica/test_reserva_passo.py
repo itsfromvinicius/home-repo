@@ -95,6 +95,25 @@ class Corridas(unittest.TestCase):
             self.rodar()
         self.assertEqual([("pr", "edit", "12", "--add-label", "agent:review")], self.api.efeitos)
 
+    def test_desligar_depois_de_listar_as_prs_impede_a_mescla(self):
+        self.api.trocar_depois("pulls", lambda r: r["actions/variables/FABRICA_VPS"].update(value="desligada"))
+        self.rodar()
+        self.assertEqual([], self.escrita.mesclas)
+        self.assertFalse(self.escrita.reservas)
+
+    def test_agenda_so_toma_reserva_de_execucao_encerrada(self):
+        nome = f"PASSO_12_{HEAD.upper()}"
+        execucao = {"status": "in_progress"}
+        self.escrita.reservas["actions/runs/9"] = execucao
+        reserva.criar(self.escrita, nome, "9:outra")
+        seguir = Mock()
+        reserva.agenda(self.env, seguir)
+        seguir.assert_not_called()
+        execucao["status"] = "completed"
+        reserva.agenda(self.env, seguir)
+        seguir.assert_called_once()
+        self.assertNotIn(f"{reserva.ROTA}/{nome}", self.escrita.reservas)
+
     def test_observacao_e_desligado_nunca_escrevem(self):
         for modo in ("observar", "", "desligada"):
             self.modo.update(value=modo)
