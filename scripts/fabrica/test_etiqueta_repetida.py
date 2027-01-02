@@ -123,6 +123,18 @@ class Presas(unittest.TestCase):
                 self.acertar(api)
                 self.assertEqual([], api.escritas)
 
+    def test_execucao_viva_da_outra_etapa_tambem_segura_o_par(self):
+        for pedido, fluxo in ((FIX, "agent-review.yml"), (REVIEW, "agent-implement-pr.yml")):
+            with self.subTest(pedido):
+                api = Api([pedido, estado.ATIVA])
+                pedir, viva = api.pedir, {"workflow_runs": [dict(id=1, status="in_progress")]}
+                rota_viva = f"actions/workflows/{fluxo}/runs?branch=ramo"
+                api.pedir = lambda metodo, rota, corpo=None, pedir=pedir, viva=viva, rota_viva=rota_viva: (
+                    viva if rota.startswith(rota_viva) else pedir(metodo, rota, corpo)
+                )
+                self.acertar(api)
+                self.assertEqual([], api.escritas)
+
     def test_o_que_nao_e_par_repetido_fica_como_esta(self):
         for marcas in (
             [estado.ATIVA],
