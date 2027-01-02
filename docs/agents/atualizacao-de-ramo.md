@@ -10,7 +10,7 @@ Regra do dono (02/01/2027): quem junta a main pode mudar, criar, mover ou apagar
 
 A proteção fica na saída. O comentário da PR lista, por script, cada arquivo mudado fora do conflito e o motivo. Arquivo protegido que passa a mudar pede o sim na mescla, como em qualquer PR.
 
-Antes de publicar, o job `prova`, sem segredo, roda os testes Python dos arquivos mexidos (`scripts/fabrica/atualiza_prova.py`). O agente já os roda e conserta na mesma execução o que a junção quebrou; teste que ainda falhar segura a publicação.
+Antes de publicar, o job `prova`, sem segredo, roda os testes Python que alcançam os arquivos mexidos, pelo mapa de `scripts/mutar/ligados.py` (`scripts/fabrica/atualiza_prova.py`). O agente já os roda e conserta na mesma execução o que a junção quebrou; teste que ainda falhar segura a publicação.
 
 ## Depois de juntar
 

@@ -4,13 +4,17 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica.atualiza_escrita import linhas_do_diff
 from scripts.fabrica.rigor import REGRAS_DOS_AGENTES
+from scripts.mutar import ligados
 
 PRAZO = 300
+DA_EXECUCAO = ("GITHUB_", "GH_", "RUNNER_", "ACTIONS_", "FABRICA_")
 IMPORTACAO = re.compile(r"^(?:from \S+ import |import )")
 INSTRUCOES = (".agents/", ".sandcastle/", ".pi/", ".claude/")
 PROVADA, DISPENSADA, SEM_PROVA = "provada", "dispensada", "sem"
@@ -89,12 +93,17 @@ def testes_dos(pasta, nomes):
     return sorted(teste for teste in achados if (pasta / teste).is_file())
 
 
+def testes_que_alcancam(pasta, nomes):
+    alcancam = {teste for achados in ligados.testes_ligados(pasta, sorted(nomes)).values() for teste in achados}
+    return sorted({*testes_dos(pasta, nomes), *filter(e_teste, alcancam)})
+
+
 def passa(pasta, teste):
     partes = teste.removesuffix(".py").split("/")
     onde, modulo = pasta, ".".join(partes)
     if not all(parte.isidentifier() for parte in partes):
         onde, modulo = pasta / Path(teste).parent, partes[-1]
-    limpo = {n: v for n, v in os.environ.items() if not n.startswith(("GITHUB_", "GH_", "RUNNER_", "ACTIONS_"))}
+    limpo = {n: v for n, v in os.environ.items() if not n.startswith(DA_EXECUCAO)}
     limpo.pop("PYTHONPATH", None)
     comando = [sys.executable, "-B", "-m", "unittest", modulo]
     try:
@@ -128,7 +137,9 @@ def quebrados_pela_juncao(copias, head, base, novo):
     resultado = copias(novo)
     _, automatica, conflitos = arvore.juncao_automatica(head, base)
     tocados = {*conflitos, *arvore.lista_z("diff", "--name-only", "--no-renames", automatica, novo)}
-    falhos = [teste for teste in testes_dos(resultado, tocados) if not passa(resultado, teste)]
+    testes = testes_que_alcancam(resultado, tocados)
+    with ThreadPoolExecutor(os.cpu_count()) as fila:
+        falhos = [teste for teste, passou in zip(testes, fila.map(partial(passa, resultado), testes)) if not passou]
     if not falhos:
         return []
     pais = [copias(head), copias(base)]

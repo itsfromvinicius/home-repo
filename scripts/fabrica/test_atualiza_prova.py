@@ -119,6 +119,20 @@ class Prova(unittest.TestCase):
         novo = self.juntar({"a.py": "def um():\n    return 3\n"})
         self.assertEqual(self.provar(novo)[0], ["test_a.py"])
 
+    def test_teste_de_outro_nome_que_alcanca_o_arquivo_tambem_roda(self):
+        arvore.git("checkout", "-q", "main")
+        parte = TESTE.replace("import a\n", "import k\n").replace("a.{}", "k.{}").format("um", 1)
+        self.base = self.commit({"k.py": "def um():\n    return 1\n", "test_k_parte.py": parte})
+        novo = self.juntar({"k.py": "def um():\n    return 3\n"})
+        self.assertEqual(self.provar(novo)[0], ["test_k_parte.py"])
+
+    def test_ambiente_da_fabrica_nao_chega_aos_testes(self):
+        corpo = "import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_limpo(self):\n"
+        corpo += "        self.assertFalse([n for n in os.environ if n.startswith(('FABRICA_', 'GITHUB_'))])\n"
+        Path("test_limpo.py").write_text(corpo, encoding="utf-8")
+        with patch.dict(os.environ, {"FABRICA_AMBIENTE": "fabrica", "GITHUB_OUTPUT": "saida"}):
+            self.assertTrue(prova.passa(Path.cwd(), "test_limpo.py"))
+
     def test_pr_so_passa_a_pedir_o_sim_quando_a_juncao_mexe_em_protegido(self):
         protegidos = {"scripts/freios/x.py": "x = 1\n", ".github/workflows/x.yml": "on: push\n"}
         for arquivos, pede in (({}, False), (protegidos, True)):

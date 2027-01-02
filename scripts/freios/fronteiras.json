@@ -68,6 +68,7 @@
       "segredo"
     ],
     "scripts/mutar": [
+      "ligados",
       "relatorio"
     ],
     "scripts/video": [
