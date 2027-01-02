@@ -150,7 +150,7 @@ class Produto(Caso):
         ident = self.responde("Calar")
         self.t.aplicar(api)
         api.etiquetas.clear()
-        self.mudar(ident, aplicada_at=None)
+        self.mudar(ident, aplicada=None)
         self.t.aplicar(api)
         self.assertEqual(3, len(api.escritas))
 
@@ -246,6 +246,19 @@ class Travas(Caso):
         self.t.aplicar(api)
         self.assertEqual([], api.escritas)
         self.assertTrue(self.avisos("pode fazer as duas"))
+
+    def test_opcao_escolhida_depois_do_texto_e_aplicada(self):
+        api = self.perguntada()
+        ident = self.aberta()["id"]
+        self.responder(ident, texto="qual a diferença?")
+        self.mudar(ident, answered_at=ha(40))
+        self.t.aplicar(api)
+        self.responder(ident, opcao="Calar", trocar=True, versao=self.de(ident)["answered_at"])
+        self.mudar(ident, answered_at=ha(31))
+        self.t.aplicar(api)
+        self.t.aplicar(api)
+        self.assertIn("«Calar»", api.pr["body"])
+        self.assertEqual(3, len(api.escritas))
 
     def test_parada_nova_sem_pergunta_avisa_mesmo_depois_de_uma_respondida(self):
         api = self.perguntada()

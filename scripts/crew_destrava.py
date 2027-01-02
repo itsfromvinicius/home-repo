@@ -190,13 +190,13 @@ def anotar(d, **campos):
 def recusada(cliente, d, erro, definitiva):
     if not d.get("recusada_at"):
         avisar(f"{d['id']}: não deu para destravar {onde(cliente, d['destrava']['numero'])}: {erro}")
-    anotar(d, recusada_at=d.get("recusada_at") or crew.now(), **(dict(aplicada_at=crew.now()) if definitiva else {}))
+    anotar(d, recusada_at=d.get("recusada_at") or crew.now(), **(dict(aplicada=d["answered_at"]) if definitiva else {}))
 
 
 def concluir(cliente, d, escolha):
     numero = d["destrava"]["numero"]
     if cliente.pedir("GET", f"issues/{numero}")["state"] != "open":
-        anotar(d, aplicada_at=crew.now())
+        anotar(d, aplicada=d["answered_at"])
         return
     if ponta_mudou(cliente, d):
         anotar(d, status="closed", reason="commit novo depois da pergunta")
@@ -206,7 +206,7 @@ def concluir(cliente, d, escolha):
     if not anotar(d, comecou_at=comecou, entrega="feita"):
         return
     destravou = seguir(cliente, dict(d, comecou_at=comecou), escolha)
-    anotar(d, aplicada_at=crew.now(), recusada_at=None, destravada_at=crew.now() if destravou else None)
+    anotar(d, aplicada=d["answered_at"], recusada_at=None, destravada_at=crew.now() if destravou else None)
 
 
 def aplicar_uma(cliente, d):
@@ -216,7 +216,7 @@ def aplicar_uma(cliente, d):
         anotar(d, texto_no_chief=d["answered_at"])
     if d.get("via") != "pagina" or not d.get("opcao"):
         avisar(f"{d['id']} foi respondida sem escolha conferida na tela; nada foi aplicado: {d.get('answer')}")
-        anotar(d, aplicada_at=crew.now(), entrega="feita")
+        anotar(d, aplicada=d["answered_at"], entrega="feita")
         return
     try:
         concluir(cliente, d, d["opcao"])
@@ -232,7 +232,7 @@ def esperou(d):
 
 def aplicar(cliente):
     for d in feitas():
-        if d.get("status") == "answered" and not d.get("aplicada_at") and esperou(d):
+        if d.get("status") == "answered" and d.get("aplicada") != d["answered_at"] and esperou(d):
             aplicar_uma(cliente, d)
 
 
