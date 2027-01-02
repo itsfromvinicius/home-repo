@@ -1,6 +1,7 @@
 import posixpath
 import re
 
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.estado import ETAPAS
 from scripts.fabrica.fluxos import FLUXOS, alcancam
@@ -100,7 +101,7 @@ def da_fabrica(pr, repo):
     ramo = pr["head"].get("ref", "")
     if not RAMO.fullmatch(ramo) or pr["head"]["repo"]["full_name"] != repo:
         return False
-    url = f"https://github.com/{repo}/actions/runs/{ramo.rsplit('-', 1)[1]}"
+    url = f"https://github.com/{rt.da_fabrica(repo)}/actions/runs/{ramo.rsplit('-', 1)[1]}"
     return f"Built unattended by [this run]({url})." in (pr.get("body") or "").splitlines()
 
 

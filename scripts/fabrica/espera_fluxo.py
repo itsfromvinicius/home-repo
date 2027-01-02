@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, pergunta_do_dono, porteiro, recibo
+from scripts.fabrica import repo_de_trabalho as rt
 
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE = "agent-implement.yml"
@@ -36,7 +37,7 @@ def remoto(repo):
 
 
 def url_da_execucao(repo, execucao):
-    return f"https://github.com/{repo}/actions/runs/{execucao}"
+    return f"https://github.com/{rt.da_fabrica(repo)}/actions/runs/{execucao}"
 
 
 def fluxo_da(execucao):
@@ -45,7 +46,7 @@ def fluxo_da(execucao):
 
 def baixar(repo, execucao, pasta):
     try:
-        gh("run", "download", str(execucao), "--repo", repo, "-n", "delivery", "-D", str(pasta))
+        gh("run", "download", str(execucao), "--repo", rt.da_fabrica(repo), "-n", "delivery", "-D", str(pasta))
     except subprocess.CalledProcessError as erro:
         raise Recusa(f"o artefato delivery da execução {execucao} venceu ou não existe") from erro
 
@@ -155,7 +156,7 @@ def esperando(cliente, numero):
 
 def conferir_execucao(cliente, pendencia, pr):
     numero = pendencia.numero
-    execucao = cliente.pedir("GET", f"actions/runs/{pendencia.execucao}")
+    execucao = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{pendencia.execucao}")
     titulo = execucao.get("display_title") or ""
     fluxo = fluxo_da(execucao)
     if pr:

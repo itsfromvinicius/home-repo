@@ -109,7 +109,7 @@ Laudo ausente ou fora do formato vale como `parar`. Se o agente voltar a termina
 
 ### Erro novo
 
-O mesmo job investiga causa desconhecida, defeito da Fábrica, a mesma falha pela segunda vez e teste quebrado na main (`principal_quebrada.py` abre uma issue `fabrica:main-quebrada`). O agente reproduz a falha e responde `investigado`, com os destinos: a issue nova leva `fabrica:conserto` e `agent:implement`, ou `agent:blocked` quando o problema é maior. A parada de origem espera esse conserto (`fabrica:espera-conserto`, em `espera_conserto.py`), ou vai ao dono quando há pergunta.
+O mesmo job investiga causa desconhecida, defeito da Fábrica, a mesma falha pela segunda vez e teste quebrado na main (`principal_quebrada.py` abre uma issue `fabrica:main-quebrada`). O agente reproduz a falha e responde `investigado`, com os destinos: a issue nova leva `fabrica:conserto` e `agent:implement`, ou `agent:blocked` quando o problema é maior. A parada de origem espera esse conserto só com `fabrica:espera-conserto`, sem `agent:in-progress` (`espera_conserto.py`), ou vai ao dono quando há pergunta.
 
 - `retomar` não vale aqui, e `resolvido` leva a parada ao chief sem encerrar o pedido dela.
 - Causa com conserto aberto não abre outro: a parada espera por ele, mesmo no teto do dia. Com conserto já fechado, ou aberto só à espera da prova (`docs/fabrica-mapa.md`, quadro 1D), vai ao dono se a parada esperou por ele e ele entrou na main; vai ao chief se ela não esperou. Conserto que fechou sem entrar devolve a parada ao diagnóstico, que pode abrir outro. O desenho está em `docs/fabrica-mapa.md`, quadro 2C.

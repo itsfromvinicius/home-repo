@@ -11,7 +11,7 @@ ULTIMA = "actions/workflows/freios.yml/runs?branch=main&event=push&status=comple
 
 
 def em_tratamento(issue):
-    return issue["state"] == "open" and any(marca["name"] in estado.ESTADOS for marca in issue["labels"])
+    return issue["state"] == "open" and any(marca["name"] in estado.ABERTOS for marca in issue["labels"])
 
 
 def registrada(cliente, execucao, chave):

@@ -60,6 +60,7 @@ ANDAMENTO = {
     "agent:review": "A revisão está em andamento.",
     "agent:implement": "Está na vez de ser feita.",
     "agent:queued": "Está na fila da Fábrica.",
+    "fabrica:espera-conserto": "Espera um conserto da Fábrica entrar.",
 }
 NA_FILA = {"agent:implement", "agent:queued"}
 

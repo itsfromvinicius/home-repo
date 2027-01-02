@@ -10,6 +10,10 @@ class Tabela(unittest.TestCase):
         do_dono = {causa for causa, d in decisao.DECISOES.items() if d.quem == "dono"}
         self.assertEqual(motivos_da_volta.CAUSAS_DO_DONO, do_dono)
 
+    def test_quem_espera_conserto_aparece_esperando(self):
+        frase = motivos_da_volta.andamento(None, {"number": 7}, [], {"fabrica:espera-conserto"})
+        self.assertEqual("Espera um conserto da Fábrica entrar.", frase)
+
 
 if __name__ == "__main__":
     unittest.main()
