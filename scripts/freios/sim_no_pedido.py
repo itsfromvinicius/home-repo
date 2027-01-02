@@ -3,6 +3,7 @@ import re
 
 from scripts.freios.github_api import ErroDoGitHub
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
+from scripts.freios.so_acrescenta import so_acrescentou
 
 DECIDEM_A_MESCLA = {
     "scripts/freios/sim_no_pedido.py": "é a própria regra do sim no pedido",
@@ -29,6 +30,10 @@ DECIDEM_A_MESCLA = {
     "scripts/freios/registrar_na_pr.py": "grava o CLEAN e o sim do dono",
     "scripts/freios/github_api.py": "decide de quem é o registro e a revisão que valem",
     "scripts/freios/sim_herdado.py": "leva o sim do dono para um commit novo",
+    "scripts/freios/juncao_de_imports.py": "diz que conflito resolvido mantém o sim do dono",
+    "scripts/freios/so_acrescenta.py": "diz que mudança de lista dispensa o dono",
+    "scripts/fabrica/prova_pedida.py": "mede o teste que dispensa nova revisão",
+    ".github/workflows/agent-conferir.yml": "confere depois da mescla o que entrou sem a prova",
     "scripts/fabrica/entrada.py": "diz se há revisão CLEAN no head",
     "scripts/fabrica/puro.py": "dispensa nova revisão depois de juntar a main",
     "scripts/freios/prova_da_fabrica.py": "aceita a prova do robô no lugar da escrita",
@@ -71,12 +76,17 @@ def acrescenta_acesso(arquivo):
     return any(linha.startswith("+") and ACESSO_NOVO.search(linha) for linha in arquivo["patch"].splitlines())
 
 
+SEM_VOLTA = "a PR não escreve a volta (Desfazer)"
+SEM_PEDIDO = "a PR não saiu de um pedido seu"
+SEM_LEITURA = "a Fábrica não conseguiu confirmar o pedido"
+
+
 def motivo_no_corpo(corpo):
     linhas = [linha.texto for linha in linhas_que_valem(corpo)]
     if valores_distintos(linhas, "Door") != ["two-way"]:
         return "a PR não declara só Door: two-way"
     if not (valores_de(linhas, "Desfazer") or valores_de(linhas, "Como desfazer")):
-        return "a PR não escreve a volta (Desfazer)"
+        return SEM_VOLTA
     return None
 
 
@@ -98,16 +108,21 @@ def motivo_nos_registros(registros, head):
     return next((f"a revisão diz {dita}" for dita in ditas), None)
 
 
-def motivo_nos_arquivos(arquivos):
-    if decisivos := [nome for nome in nomes_de(arquivos) if decide_a_mescla(nome)]:
+def motivo_nos_arquivos(cliente, arquivos):
+    outros = [um for um in arquivos if not so_acrescentou(cliente, um)]
+    if decisivos := [nome for nome in nomes_de(outros) if decide_a_mescla(nome)]:
         return f"muda quem pode aprovar ou mesclar, ou a própria regra: {', '.join(decisivos[:3])}"
     if any(map(acrescenta_acesso, arquivos)):
         return "acrescenta segredo ou permissão de escrita em .github/"
     return None
 
 
-def motivo_do_dono(corpo, arquivos, registros, head):
-    return motivo_no_corpo(corpo) or motivo_nos_arquivos(arquivos) or motivo_nos_registros(registros, head)
+def motivo_do_dono(cliente, arquivos, dados):
+    return (
+        motivo_nos_arquivos(cliente, arquivos)
+        or motivo_nos_registros(dados["registros"], dados["head"])
+        or motivo_no_corpo(dados.get("corpo") or "")
+    )
 
 
 def escreve(cliente, pessoa):
@@ -146,16 +161,22 @@ def pedido_autorizado(cliente, pr):
     return any(pedida(cliente, numero) for numero in issues_da_pr(cliente, pr))
 
 
-def cobre(cliente, numero, dados):
+def motivo_da_chamada(cliente, numero, dados):
     head = dados["head"]
     try:
         pr = cliente.pedir("GET", f"pulls/{numero}")
-        if pr["head"]["sha"] != head or not pedido_autorizado(cliente, pr):
-            return False
+        if pr["head"]["sha"] != head:
+            return SEM_LEITURA
+        if not pedido_autorizado(cliente, pr):
+            return SEM_PEDIDO
         arquivos = cliente.todas(f"pulls/{numero}/files")
     except (ErroDoGitHub, KeyError, TypeError):
-        return False
-    return not motivo_do_dono(dados.get("corpo") or "", arquivos, dados["registros"], head)
+        return SEM_LEITURA
+    return motivo_do_dono(cliente, arquivos, dados)
+
+
+def cobre(cliente, numero, dados):
+    return not motivo_da_chamada(cliente, numero, dados)
 
 
 def diz(corpo, campo):
@@ -168,4 +189,4 @@ def promete_conferir(corpo):
 
 def adia_prova(cliente, numero, dados):
     corpo = dados.get("corpo")
-    return promete_conferir(corpo) and diz(corpo, "Como desfazer") and cobre(cliente, numero, dados)
+    return promete_conferir(corpo) and cobre(cliente, numero, dados)

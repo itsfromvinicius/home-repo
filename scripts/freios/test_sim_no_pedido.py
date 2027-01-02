@@ -213,10 +213,12 @@ class ProvaDepois(unittest.TestCase):
         dados = {"head": HEAD, "corpo": CORPO + PROVA, "registros": [registro()]}
         self.assertTrue(regra.adia_prova(Api(), 12, dados))
         self.assertFalse(regra.adia_prova(Api(eventos=[]), 12, dados))
-        for falta in ("Primeiro caso real: a próxima PR.\n", "Como desfazer: reverter.\n"):
-            with self.subTest(falta):
-                sem = {**dados, "corpo": dados["corpo"].replace(falta, "")}
-                self.assertFalse(regra.adia_prova(Api(), 12, sem))
+        sem_caso = {**dados, "corpo": dados["corpo"].replace("Primeiro caso real: a próxima PR.\n", "")}
+        self.assertFalse(regra.adia_prova(Api(), 12, sem_caso))
+        so_o_cartao = {**dados, "corpo": dados["corpo"].replace("Como desfazer: reverter.\n", "")}
+        self.assertTrue(regra.adia_prova(Api(), 12, so_o_cartao))
+        sem_volta = {**so_o_cartao, "corpo": so_o_cartao["corpo"].replace("- **Desfazer:** reverter esta PR.\n", "")}
+        self.assertFalse(regra.adia_prova(Api(), 12, sem_volta))
 
 
 if __name__ == "__main__":
