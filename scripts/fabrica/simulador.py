@@ -16,9 +16,9 @@ class Interrompido(BaseException):
 
 
 class GitHubSimulado:
-    def __init__(self, repositorios):
-        self.repos = {nome: Simulador(nome, recursos) for nome, recursos in repositorios.items()}
-        for um in self.repos.values():
+    def __init__(self, *simuladores):
+        self.repos = {um.repositorio: um for um in simuladores}
+        for um in simuladores:
             um.github = self
 
 

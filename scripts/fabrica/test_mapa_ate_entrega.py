@@ -1,9 +1,10 @@
+import copy
 import unittest
 from unittest.mock import patch
 
 from scripts.fabrica import cadeia, divisao, estado, spec_do_mapa
 from scripts.fabrica.entrega import Recusa
-from scripts.fabrica.simulador import Interrompido
+from scripts.fabrica.simulador import GitHubSimulado, Interrompido
 from scripts.fabrica.test_cadeia import API, BOT, MAPA, Rede
 from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, LISTA, PAI
 
@@ -117,6 +118,16 @@ class MapaAteEntrega(unittest.TestCase):
                 self.assertFalse(divisao.livre(api, r["issues/3"]["body"], 3))
                 cadeia.reconciliar(api, 3)
                 self.assertFalse(api.efeitos)
+
+    def test_o_caminho_inteiro_nao_toca_o_repositorio_vizinho(self):
+        api, vizinho = Mapa(), Mapa()
+        vizinho.repositorio = "dono/vizinho"
+        GitHubSimulado(api, vizinho)
+        antes = copy.deepcopy(vizinho.recursos)
+        with patch(f"{__name__}.Mapa", return_value=api):
+            self.test_do_mapa_ate_a_reabertura()
+        self.assertTrue(api.efeitos)
+        self.assertEqual((vizinho.recursos, vizinho.efeitos), (antes, []))
 
     def test_do_mapa_ate_a_reabertura(self):
         api = Mapa()

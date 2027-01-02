@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import entrada, repo_de_trabalho
-from scripts.fabrica.simulador import GitHubSimulado
+from scripts.fabrica.simulador import GitHubSimulado, Simulador
 from scripts.freios.github_api import Cliente
 
 FABRICA = "dono/fabrica"
@@ -30,8 +30,9 @@ def recursos(titulo):
 
 class DoisRepositorios(unittest.TestCase):
     def setUp(self):
-        self.github = GitHubSimulado({FABRICA: recursos("um"), TRABALHO: recursos("dois")})
-        self.fabrica, self.trabalho = self.github.repos[FABRICA], self.github.repos[TRABALHO]
+        self.fabrica = Simulador(FABRICA, recursos("um"))
+        self.trabalho = Simulador(TRABALHO, recursos("dois"))
+        GitHubSimulado(self.fabrica, self.trabalho)
 
     def test_ler_um_nao_ve_o_outro(self):
         for rota in ("issues/1", "pulls/2"):
