@@ -53,8 +53,10 @@ def voltar_ao_diagnostico(contexto, parada, tentativa, numero):
     destravar.soltar_do_conserto(contexto, parada)
 
 
-def sem_espera_valida(contexto, numero, marcas, tentativa):
-    if retomar_andamento(contexto, numero, marcas) and tentativa:
+def sem_espera_valida(contexto, numero, marcas, recibo_lido):
+    comentario, tentativa = recibo_lido
+    sem_recibo = retomar_andamento(contexto, numero, marcas)
+    if tentativa and (sem_recibo or destravar.retomada(contexto.cliente, numero, comentario)):
         destravar.gravar(contexto, tentativa, "A espera por conserto acabou sem registro dele.", contexto.agora)
     retirar(contexto, numero, estado.ESPERA_CONSERTO)
 
@@ -69,7 +71,7 @@ def conferir(contexto, numero):
     comentario, tentativa = destravar.ultimo(numero, cliente.todas(f"issues/{numero}/comments"))
     esperado = [n for tipo, n in recibo.do_conserto([comentario] if comentario else []) if tipo == recibo.ESPERA]
     if not esperado or destravar.retomada(cliente, numero, comentario):
-        sem_espera_valida(contexto, numero, marcas, tentativa)
+        sem_espera_valida(contexto, numero, marcas, (comentario, tentativa))
         return
     if estado.ATIVA in marcas:
         retirar(contexto, numero, estado.ATIVA)

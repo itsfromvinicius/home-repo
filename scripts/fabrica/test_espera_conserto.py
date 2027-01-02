@@ -9,6 +9,7 @@ from scripts.fabrica import diagnostico as d
 from scripts.fabrica import laudo, liberacao, principal_quebrada, recibo, tentativas
 from scripts.fabrica.test_destravar import AGORA, REDE
 from scripts.fabrica.test_investigacao import CHAVE, DEFEITO, FEITO, Caso, Repo
+from scripts.freios.github_api import ErroDoGitHub
 
 ESPERA = estado.ESPERA_CONSERTO
 MARCA = f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=chave-ausente -->"
@@ -298,6 +299,7 @@ class UmaEtiqueta(Esperando):
         self.vigiar()
         self.assertEqual([estado.ATIVA], self.api.marcas)
         self.assertFalse(destravar.retomada(self.api, 7, self.api.comentarios[-1]))
+        self.assertIn("acabou sem registro", self.ultimo())
 
     def test_item_ja_em_andamento_sai_da_espera_sem_comentario_novo(self):
         self.esperar()
@@ -307,6 +309,17 @@ class UmaEtiqueta(Esperando):
         self.vigiar()
         self.assertEqual([estado.ATIVA], self.api.marcas)
         self.assertEqual(antes, len(self.api.comentarios))
+
+    def test_comentario_que_falha_nao_deixa_o_item_preso_em_andamento(self):
+        self.esperar()
+        self.api.fechar(100, entrou=False)
+        with mock.patch.object(destravar, "gravar", side_effect=ErroDoGitHub("fora do ar")):
+            self.vigiar()
+        self.api.eventos.append(self.api.marcado(AGORA + timedelta(minutes=1)))
+        self.agora = AGORA + timedelta(minutes=2)
+        self.vigiar()
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+        self.assertFalse(destravar.retomada(self.api, 7, self.api.comentarios[-1]))
 
     def test_item_fechado_perde_a_espera(self):
         self.esperar()
@@ -332,7 +345,7 @@ class Marca(Esperando):
     def comentario(self, tipo, extra=""):
         nova = tentativas.Tentativa(7, "", DEFEITO, "55:1")
         corpo = f"{tentativas.recibo(nova)}\n-\n{recibo.marca_do_conserto(tipo, 100)}\n{extra}"
-        return {"body": corpo, "user": {"login": recibo.BOT}}
+        return {"body": corpo, "user": {"login": recibo.BOT}, "created_at": AGORA.isoformat()}
 
     def test_so_a_desistencia_libera_outro_pedido_de_diagnostico(self):
         pedido = self.comentario(recibo.ESPERA, laudo.PEDIDO)
