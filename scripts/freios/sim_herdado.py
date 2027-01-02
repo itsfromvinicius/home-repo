@@ -48,7 +48,17 @@ def antes_da_juncao(pasta, head):
 
 def antes_da_registrada(pasta, head):
     pais = pais_da_juncao(pasta, head)
-    return pais and pais[0]
+    return pais[0] if pais and so_reconciliou(pasta, pais, head) else None
+
+
+def so_reconciliou(pasta, pais, head):
+    comando = ["git", "-C", pasta, "merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", *pais]
+    feito = subprocess.run(comando, capture_output=True, text=True, check=False, timeout=SEGUNDOS)
+    if feito.returncode not in (0, 1):
+        return False
+    arvore, *em_conflito = feito.stdout.split("\0")
+    mudados = git(pasta, "diff", "--name-only", "--no-renames", "-z", arvore, head).split("\0")
+    return set(mudados) <= {*em_conflito, ""}
 
 
 def commits_ate_o_sim(pasta, head, assinados, limpas=()):
