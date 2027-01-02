@@ -1,3 +1,4 @@
+import base64
 import re
 
 from scripts import crew
@@ -19,6 +20,7 @@ PROVA_ADIADA = re.compile(r"^- Próxima ação: (Autoriza entrar na main .+)$", 
 FORA_DA_TELA = "gasto, publicação, senha ou permissão não passa pela tela"
 SIM_REGISTRADO = "o sim deste commit já está registrado e a etiqueta continua"
 POR_PAGINA = 100
+SEM_PROTOTIPO = "Não deu para ler o protótipo no ramo etapa/{}."
 
 
 def paradas(cliente):
@@ -164,13 +166,34 @@ def de_produto(cliente, numero, comentarios):
     return dict(caso="produto", sha=head, chave=f"produto:{numero}:{ident}:{head}", ficha=ficha)
 
 
+def ler_prototipo(cliente, sha):
+    arquivo = cliente.pedir("GET", f"contents/prototipo.html?ref={sha}")
+    if arquivo["encoding"] != "base64":
+        arquivo = cliente.pedir("GET", f"git/blobs/{arquivo['sha']}")
+    return base64.b64decode(arquivo["content"])
+
+
+def versao_do_prototipo(cliente, numero):
+    sha = ""
+    try:
+        sha = cliente.pedir("GET", f"git/ref/heads/etapa/{numero}")["object"]["sha"]
+        ler_prototipo(cliente, sha)
+    except github_api.ErroDoGitHub as erro:
+        if "respondeu 404 " not in str(erro):
+            raise
+        return sha, False
+    return sha, True
+
+
 def do_prototipo(cliente, numero, comentarios):
     ident, bloco = do_bloco(comentarios)
     ficha = ficha_do_bloco(bloco)
     if isinstance(ficha, str):
         return ficha
-    link = f"https://github.com/{cliente.repositorio}/blob/etapa/{numero}/prototipo.html"
-    return dict(caso="prototipo", sha="", chave=f"prototipo:{numero}:{ident}", ficha=dict(ficha, link=link))
+    sha, legivel = versao_do_prototipo(cliente, numero)
+    extra = dict(link=f"/prototipo/{numero}") if legivel else dict(saber=SEM_PROTOTIPO.format(numero))
+    chave = f"prototipo:{numero}:{ident}:{sha}"
+    return dict(caso="prototipo", sha=sha, chave=chave, ficha=dict(ficha, **extra))
 
 
 def classificar(cliente, item):

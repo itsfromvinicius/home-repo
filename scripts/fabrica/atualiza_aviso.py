@@ -5,6 +5,7 @@ from pathlib import Path
 from scripts.fabrica import estado, historico_paradas, paradas
 from scripts.fabrica.atualiza_git import PARADA
 from scripts.fabrica.recibo import BOT
+from scripts.freios.segredo import achar_na_linha
 
 ROTULO = estado.ATUALIZAR
 RESOLVIDO = "resolvido"
@@ -13,7 +14,8 @@ PEDIR = "pedir"
 SO_ETIQUETA = {RESOLVIDO, PEDIR}
 NOME = r"`[^`\n]+`"
 NOMES = rf"{NOME}(?:, {NOME})*"
-VEDADO = rf"{NOME} \((?:lugar vedado ao agente|apagado, renomeado, link ou submódulo|binário)\)"
+BARRADO = rf"arquivo {NOMES} barrado pela regra: [^\n@<>\[\]]{{1,200}}"
+FORA_DO_AVISO = re.compile(r"[^\w\s`.,;:!?()/'\"+=*#%&$-]")
 RECUSAS = (
     (r"git (?:-C|[a-z-]+) falhou", "Um comando do git falhou"),
     (r"git merge-base não confirmou a relação entre os commits", "O git não relacionou os commits"),
@@ -21,19 +23,10 @@ RECUSAS = (
     (r"git merge-tree falhou sem produzir conflito", "A prévia da mescla falhou"),
     (r"git merge falhou sem informar conflito", "A mescla falhou sem indicar conflito"),
     (r"o resultado não é um único merge do head com a principal", "O resultado não é a mescla esperada"),
-    (r"\.github não ficou idêntica à junção automática do git", "A pasta `.github` difere da junção automática"),
-    (r"a PR não muda \.github, mas a junção mudou", "A junção mudou a `.github` de uma PR que não mexe nela"),
-    (rf"conflito dentro de `\.github`: {NOMES}", "Há conflito dentro de `.github`"),
-    (r"o merge deixou marcadores de conflito nas linhas da PR", "Ficaram marcadores de conflito"),
     (r"o merge ainda está em andamento", "A mescla não terminou"),
     (r"o agente deixou mudanças fora do commit", "O agente deixou mudanças fora do commit"),
-    (rf"o agente mudou arquivo fora do conflito: {NOMES}", "O agente mudou arquivo fora do conflito"),
-    (rf"o agente mudou o modo do arquivo em conflito: {NOME}", "O agente mudou o modo de um arquivo"),
-    (rf"o conflito deixou de ser arquivo comum: {NOME}", "Um conflito deixou de ser arquivo comum"),
-    (rf"o conflito mudou durante a leitura: {NOME}", "Um conflito mudou durante a leitura"),
-    (rf"o agente não pode gravar o conflito em {VEDADO}(?:, {VEDADO})*", "Há conflito que o agente não grava"),
+    (rf"({BARRADO})", r"Barrado: \1"),
     (rf"o conflito em {NOMES} só é resolvido no modo tudo", "O conflito só é resolvido no modo `tudo`"),
-    (rf"a resolução é binária: {NOME}", "A resolução é binária"),
     (r"o ramo andou antes do merge", "O ramo andou antes da mescla"),
 )
 FALHA = paradas.Aviso(
@@ -104,9 +97,19 @@ def causa_registrada():
     envelope = rf"{re.escape(PARADA)}(.+)\. O chief deve juntar à mão\."
     if recusa := re.fullmatch(envelope, comeco_do_arquivo("comment.md")):
         for padrao, frase in RECUSAS:
-            if re.fullmatch(padrao, recusa[1]):
-                return frase
+            if achado := re.fullmatch(padrao, recusa[1]):
+                return achado.expand(frase)
+    if dita := barrado_dito(comeco_do_arquivo("failure_reason.txt")):
+        return f"Barrado: {dita}"
     return "Motivo não reconhecido; veja a execução"
+
+
+def barrado_dito(texto):
+    achado = re.search(rf"(arquivo {NOMES} barrado pela regra:)(.+)", texto, re.DOTALL)
+    if not achado or achar_na_linha(FORA_DO_AVISO.sub("", texto)):
+        return None
+    regra = " ".join(FORA_DO_AVISO.sub("", achado[2]).split())
+    return f"{achado[1]} {regra[:200].rstrip()}" if regra else None
 
 
 def recusa_publicada(comentarios):

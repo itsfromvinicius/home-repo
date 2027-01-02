@@ -27,8 +27,14 @@ class DecisoesCase(ConversaCase):
         self.crew.module("crew_conversa").entregar = lambda d, texto: self.levados.append((d["id"], texto))
 
     def slide(self, question="Seguimos?", **campos):
-        base = dict(pergunta=question, opcoes=[dict(nome="Sim"), dict(nome="Não")], recomendada="Sim", motivo="já funcionou",
-                    se_errar="Volta fácil.", visual=dict(tipo="numeros", legenda="por dia", itens=[dict(valor="1", nome="hoje")]))
+        base = dict(
+            pergunta=question,
+            opcoes=[dict(nome="Sim"), dict(nome="Não")],
+            recomendada="Sim",
+            motivo="já funcionou",
+            se_errar="Volta fácil.",
+            visual=dict(tipo="numeros", legenda="por dia", itens=[dict(valor="1", nome="hoje")]),
+        )
         caminho = os.path.join(self.state, "slide.json")
         with open(caminho, "w", encoding="utf-8") as f:
             json.dump({k: v for k, v in dict(base, **campos).items() if v is not None}, f)
@@ -94,8 +100,25 @@ class Lista(DecisoesCase):
             self.mudar(ids[2], prazo=ha(60))
             self.assertEqual(self.faltam(), [ids[2]])
 
+    def test_a_que_destrava_passa_do_teto_e_a_guardada_responde_como_as_outras(self):
+        with mock.patch.dict(os.environ, CREW_DECISOES_TETO="1"):
+            antes, outra = self.perguntar("antes?"), self.perguntar("outra?")
+            self.responder(antes, opcao="Sim")
+            d220 = self.perguntar("Publicar a mudança da #1669?")
+            self.mudar(d220, destrava=dict(chave="c", caso="sim", numero=1669, sha="a" * 40))
+            self.assertEqual(self.faltam(), [d220])
+            lista = self.d.lista()
+            self.assertEqual((lista["esperam"], lista["teto"]), (1, 1))
+            self.assertEqual([c["id"] for c in lista["guardadas"]], [outra])
+            self.assertTrue(self.responder(outra, opcao="Sim")["ok"])
+            self.assertEqual(self.crew.decisions()[outra]["status"], "answered")
+
     def test_sai_o_que_ficou_velho_e_o_chief_sabe_uma_vez(self):
-        fechado, velha, viva = self.perguntar("do fechado?"), self.perguntar("velha?", worker="outro") if self.add_worker(name="outro", pane="w5:p1") else None, None
+        fechado, velha, viva = (
+            self.perguntar("do fechado?"),
+            self.perguntar("velha?", worker="outro") if self.add_worker(name="outro", pane="w5:p1") else None,
+            None,
+        )
         meta = self.crew.read_meta("t-job")
         with open(self.crew.meta_path("t-job"), "w", encoding="utf-8") as f:
             json.dump(dict(meta, closed=ha(5)), f)
@@ -198,14 +221,20 @@ class Resposta(DecisoesCase):
 
 class Aprovacao(DecisoesCase):
     def gasto(self):
-        return self.perguntar(opcoes=[dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)], tipo="gasto", efeito="gasta até US$ 9, uma vez")
+        return self.perguntar(
+            opcoes=[dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)],
+            tipo="gasto",
+            efeito="gasta até US$ 9, uma vez",
+        )
 
     def test_so_vale_com_o_sim_confirmado_e_leva_o_que_foi_aprovado(self):
         ident = self.gasto()
         self.recusa("falta confirmar", ident, opcao="Sim")
         self.recusa("falta confirmar", ident, opcao="Sim", confirmado="true")
         self.responder(ident, opcao="Sim", confirmado=True)
-        self.assertEqual(self.crew.decisions()[ident]["answer"], "Sim (aprovou exatamente isto: gasta até US$ 9, uma vez)")
+        self.assertEqual(
+            self.crew.decisions()[ident]["answer"], "Sim (aprovou exatamente isto: gasta até US$ 9, uma vez)"
+        )
 
     def test_nao_dispensa_confirmar_e_so_texto_nao_aprova(self):
         self.responder(self.gasto(), opcao="Não")
@@ -219,12 +248,28 @@ class Slide(DecisoesCase):
         sim, nao = dict(nome="Sim"), dict(nome="Não")
         placar = dict(tipo="placar", legenda="votos", feito=3, precisa=8, total=9)
         errados = dict(
-            longa=dict(pergunta="a " * 13), motivo_longo=dict(motivo="a " * 9), sem_motivo=dict(motivo=None), sem_risco=dict(se_errar=None), sem_diferenca=dict(visual=None),
-            quatro=dict(opcoes=[sim, nao, dict(nome="C"), dict(nome="D")]), uma=dict(opcoes=[sim]), iguais=dict(opcoes=[sim, sim]), fora=dict(recomendada="Talvez"),
-            merge_sem_efeito=dict(tipo="merge"), aprova_sem_tipo=dict(opcoes=[dict(sim, aprova=True), nao]), efeito_sem_aprova=dict(tipo="gasto", efeito="gasta US$ 9"),
-            numero_solto=dict(opcoes=[dict(sim, valor=10), nao]), item_solto=dict(visual=dict(tipo="numeros", legenda="x", itens=[dict(valor=1, nome="hoje")])),
-            legenda=dict(visual=dict(placar, legenda=3)), placar=dict(visual=dict(placar, feito=10)), prazo=dict(prazo="amanhã"), pagina=dict(pagina="http://x/"),
-            inventado=dict(cor="azul"), meia_foto=dict(opcoes=[dict(sim, imagem="a.png"), nao]), svg=dict(opcoes=[dict(sim, imagem="a.svg"), dict(nao, imagem="b.svg")]))
+            longa=dict(pergunta="a " * 13),
+            motivo_longo=dict(motivo="a " * 9),
+            sem_motivo=dict(motivo=None),
+            sem_risco=dict(se_errar=None),
+            sem_diferenca=dict(visual=None),
+            quatro=dict(opcoes=[sim, nao, dict(nome="C"), dict(nome="D")]),
+            uma=dict(opcoes=[sim]),
+            iguais=dict(opcoes=[sim, sim]),
+            fora=dict(recomendada="Talvez"),
+            merge_sem_efeito=dict(tipo="merge"),
+            aprova_sem_tipo=dict(opcoes=[dict(sim, aprova=True), nao]),
+            efeito_sem_aprova=dict(tipo="gasto", efeito="gasta US$ 9"),
+            numero_solto=dict(opcoes=[dict(sim, valor=10), nao]),
+            item_solto=dict(visual=dict(tipo="numeros", legenda="x", itens=[dict(valor=1, nome="hoje")])),
+            legenda=dict(visual=dict(placar, legenda=3)),
+            placar=dict(visual=dict(placar, feito=10)),
+            prazo=dict(prazo="amanhã"),
+            pagina=dict(pagina="http://x/"),
+            inventado=dict(cor="azul"),
+            meia_foto=dict(opcoes=[dict(sim, imagem="a.png"), nao]),
+            svg=dict(opcoes=[dict(sim, imagem="a.svg"), dict(nao, imagem="b.svg")]),
+        )
         for nome, errado in errados.items():
             with self.subTest(nome), self.assertRaisesRegex(self.crew.Fail, "slide: "):
                 self.perguntar(**errado)
@@ -260,7 +305,9 @@ class Pular(DecisoesCase):
         self.pular(ident, "depois")
         self.d.rodada()
         d = self.crew.decisions()[ident]
-        self.assertEqual((d["status"], d["depois"], d["tela_ms"], self.faltam(), self.levados), ("open", 2, 900, [ident], []))
+        self.assertEqual(
+            (d["status"], d["depois"], d["tela_ms"], self.faltam(), self.levados), ("open", 2, 900, [ident], [])
+        )
 
     def test_nao_sei_sai_avisa_o_chief_uma_vez_e_da_para_desfazer(self):
         ident = self.perguntar()
@@ -283,7 +330,7 @@ class Pular(DecisoesCase):
             self.pular(ident, "nao-sei")
 
     def test_tempo_de_tela_so_guarda_numero_que_faz_sentido(self):
-        for veio, fica in ((1200, 1200), (-1, None), (True, None), ("9", None), (10 ** 9, None)):
+        for veio, fica in ((1200, 1200), (-1, None), (True, None), ("9", None), (10**9, None)):
             ident = self.perguntar()
             self.responder(ident, opcao="Sim", tela_ms=veio)
             self.assertEqual(self.crew.decisions()[ident]["tela_ms"], fica)
