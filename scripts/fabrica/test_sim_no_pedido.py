@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import destravar, entrada, passo
+from scripts.fabrica import destravar, entrada, mescla_vps, passo
 from scripts.fabrica.test_passo import ACHADO, HEAD, PROVA_DEPOIS, RAMO, SEM_PROVA
 from scripts.fabrica.test_rigor import ARMA, Protegida, oficial
 from scripts.freios.sim_no_pedido import DECIDEM_A_MESCLA
@@ -89,6 +89,33 @@ class NoLaco(unittest.TestCase):
         api.pr["body"] = api.pr["body"].replace("two-way", "one-way")
         api.parecer("one-way", "pequeno")
         self.assertTrue(self.mescla(api))
+
+    def na_vps(self, api):
+        decisao = mescla_vps.avaliar(api, 12, HEAD)
+        return bool(decisao) and decisao.pedido == "mesclar"
+
+    def test_a_vps_decide_a_mescla_com_a_mesma_regra_do_laco(self):
+        def sem_volta_pequena(api):
+            api.pr["body"] = api.pr["body"].replace("two-way", "one-way")
+            api.parecer("one-way", "pequeno")
+
+        def apaga_dado(api):
+            api.arquivos[0].update(filename="scripts/x.py", patch="+    shutil.rmtree(pasta_do_dono)")
+
+        casos = {
+            "com volta": (lambda api: None, True),
+            "sem volta pequena": (sem_volta_pequena, True),
+            "sem volta grande": (Pedida.sem_volta, False),
+            "só o revisor diz grande": (lambda api: api.parecer("one-way", "grande"), False),
+            "apaga dado": (apaga_dado, False),
+        }
+        for nome, (mudar, entra) in casos.items():
+            with self.subTest(nome):
+                self.gh.reset_mock()
+                api = Pedida(TRAVA_QUE_SAI)
+                mudar(api)
+                self.assertEqual(entra, self.na_vps(api))
+                self.assertEqual(entra, self.mescla(api))
 
     def test_exige_pessoa_do_revisor_nao_segura_o_que_o_pedido_cobre(self):
         api = Pedida(TRAVA_QUE_SAI)
