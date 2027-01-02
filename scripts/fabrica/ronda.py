@@ -2,8 +2,7 @@ import json
 import os
 import sys
 
-from scripts.fabrica import fila, porteiro
-from scripts.fabrica.agente import PERMISSOES
+from scripts.fabrica import divisao, fila, porteiro
 from scripts.fabrica.estado import ATIVA
 from scripts.freios.de_fora import ler_lista
 from scripts.freios.github_api import POR_PAGINA, QUEM_REGISTRA, Cliente, ErroDoGitHub
@@ -64,8 +63,12 @@ def encerrar(cliente, numero):
 
 
 def escrita(cliente, pessoa):
-    dado = cliente.pedir("GET", f"collaborators/{pessoa['login']}/permission")
-    return (dado.get("user") or {}).get("id") == pessoa["id"] and dado["permission"] in PERMISSOES
+    try:
+        return divisao.escreve(cliente, pessoa)
+    except ErroDoGitHub as erro:
+        if "respondeu 404 " in str(erro):
+            return False
+        raise
 
 
 def avaliar(cliente, issue):

@@ -236,6 +236,34 @@ class Ronda(unittest.TestCase):
         self.assertIn("::warning::dono/um", saida)
         self.assertEqual(self.estado(self.dois, 2), "aceito")
 
+    def test_autor_que_o_github_nao_acha_e_recusado_sem_parar_os_outros(self):
+        def sem_conta(rota, ler=self.um._ler):
+            if rota.startswith("collaborators/robo[bot]/"):
+                raise ErroDoGitHub(f"o GitHub respondeu 404 a {rota}")
+            return ler(rota)
+
+        self.um._ler = sem_conta
+        for numero in (1, 2, 3):
+            self.um.pedir_trabalho(numero)
+        self.um.issues[1]["user"] = {"login": "robo[bot]", "id": 9}
+        self.rodar()
+        self.assertEqual((self.falhas, len(self.um.respostas(1))), (0, 1))
+        self.um.issues[2]["user"] = None
+        self.rodar()
+        estados = [self.estado(self.um, n) for n in (1, 2, 3)]
+        self.assertEqual(estados, ["recusado", "recusado", "aceito"])
+
+    def test_erro_passageiro_ao_ler_a_permissao_nao_recusa(self):
+        def fora_do_ar(rota, ler=self.um._ler):
+            if rota.startswith("collaborators/"):
+                raise ErroDoGitHub(f"o GitHub respondeu 502 a {rota}")
+            return ler(rota)
+
+        self.um._ler = fora_do_ar
+        self.um.pedir_trabalho(1)
+        self.rodar()
+        self.assertEqual((self.falhas, self.um.efeitos), (1, []))
+
     def test_outro_repositorio_pede_so_a_entrada_e_o_botao(self):
         tres = Repo("dono/tres").pedir_trabalho(1)
         GitHubSimulado(self.fabrica, tres)
