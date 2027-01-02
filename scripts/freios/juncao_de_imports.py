@@ -3,6 +3,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from scripts.freios.listas_juntadas import CODIGO, juntado
 from scripts.freios.prova_da_fabrica import EMAIL_DA_FABRICA
 
 SEGUNDOS = 60
@@ -66,7 +67,14 @@ def da_fabrica(pasta, head):
     return rodar(pasta, "show", "-s", "--format=%ae %ce", head).split() == [EMAIL_DA_FABRICA] * 2
 
 
-def so_resolveu_imports(pasta, anterior, trazido, head):
+def so_somou_a_lista(pasta, nome, versoes):
+    if not nome.startswith("scripts/") or Path(nome).suffix not in CODIGO:
+        return False
+    base, anterior, trazido, junto = (rodar(pasta, "cat-file", "blob", versao) for versao in versoes)
+    return juntado(nome, [lado.encode("utf-8") for lado in (anterior, base, trazido)]) == junto
+
+
+def so_juntou_os_lados(pasta, anterior, trazido, head):
     try:
         if not da_fabrica(pasta, head):
             return False
@@ -77,9 +85,12 @@ def so_resolveu_imports(pasta, anterior, trazido, head):
         base = rodar(pasta, "merge-base", anterior, trazido).strip()
         commits = (base, anterior, trazido, head)
         for nome in conflitos:
-            if not nome.endswith(".py") or len({modo_de(pasta, um, nome) for um in commits}) != 1:
+            versoes = [f"{um}:{nome}" for um in commits]
+            if len({modo_de(pasta, um, nome) for um in commits}) != 1:
                 return False
-            if not so_os_imports(pasta, [f"{um}:{nome}" for um in commits]):
+            if so_somou_a_lista(pasta, nome, versoes):
+                continue
+            if not nome.endswith(".py") or not so_os_imports(pasta, versoes):
                 return False
         return True
     except (OSError, subprocess.SubprocessError, SyntaxError, ValueError):

@@ -31,6 +31,7 @@ DECIDEM_A_MESCLA = {
     "scripts/freios/github_api.py": "decide de quem é o registro e a revisão que valem",
     "scripts/freios/sim_herdado.py": "leva o sim do dono para um commit novo",
     "scripts/freios/juncao_de_imports.py": "diz que conflito resolvido mantém o sim do dono",
+    "scripts/freios/listas_juntadas.py": "diz que lista somada por script mantém o sim do dono",
     "scripts/freios/so_acrescenta.py": "diz que mudança de lista dispensa o dono",
     "scripts/fabrica/prova_pedida.py": "mede o teste que dispensa nova revisão",
     ".github/workflows/agent-conferir.yml": "confere depois da mescla o que entrou sem a prova",

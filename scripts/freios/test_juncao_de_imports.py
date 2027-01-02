@@ -81,5 +81,55 @@ class ConflitoForaDePython(unittest.TestCase):
         self.assertFalse(self.vale(self.herdar(self.resolver(JUNTOS))))
 
 
+class ConflitoDeLista(unittest.TestCase):
+    arquivo = "scripts/lista.py"
+    antes = 'NOMES = [\n    "um",\n]\n'
+    git = base.Repositorio.git
+    herdar = base.Repositorio.herdar
+    vale = base.Repositorio.vale
+    resolver = ConflitoDeImport.resolver
+
+    def commit(self, texto, arquivo):
+        Path(self.pasta, arquivo).parent.mkdir(exist_ok=True)
+        return base.Repositorio.commit(self, texto, arquivo)
+
+    def montar(self, arquivo):
+        self.arquivo = arquivo
+        base.Repositorio.setUp(self)
+        self.git("switch", "-q", "main")
+        self.commit(self.antes, arquivo)
+        self.git("switch", "-q", "ramo")
+        self.git("merge", "-q", "--no-ff", "--no-edit", "main")
+        self.assinado = self.commit(self.com("da_pr"), arquivo)
+        self.git("switch", "-q", "main")
+        self.commit(self.com("da_main"), arquivo)
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.git("switch", "-q", "ramo")
+
+    def com(self, *nomes):
+        return self.antes.replace("]", "".join(f'    "{nome}",\n' for nome in nomes) + "]")
+
+    def mantem(self, *nomes, **campos):
+        return self.vale(self.herdar(self.resolver(self.com(*nomes), **campos)))
+
+    def test_lista_somada_pela_fabrica_mantem_o_sim(self):
+        self.montar(self.arquivo)
+        self.assertTrue(self.mantem("da_main", "da_pr"))
+
+    def test_lista_com_item_a_mais_a_menos_ou_de_outra_pessoa_derruba(self):
+        self.montar(self.arquivo)
+        for nomes in (("da_main",), ("da_pr",), ("da_main", "da_pr", "extra")):
+            with self.subTest(nomes):
+                self.assertFalse(self.mantem(*nomes))
+                self.git("reset", "-q", "--hard", self.assinado)
+        self.assertFalse(self.mantem("da_main", "da_pr", email="pessoa@example.org"))
+
+    def test_lista_fora_de_scripts_ou_que_nao_e_codigo_derruba(self):
+        for arquivo in ("config/lista.py", "scripts/lista.txt"):
+            with self.subTest(arquivo):
+                self.montar(arquivo)
+                self.assertFalse(self.mantem("da_main", "da_pr"))
+
+
 if __name__ == "__main__":
     unittest.main()

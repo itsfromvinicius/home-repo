@@ -2,7 +2,7 @@ import re
 import subprocess
 
 from scripts.freios.graves import sim_registrado
-from scripts.freios.juncao_de_imports import so_resolveu_imports
+from scripts.freios.juncao_de_imports import so_juntou_os_lados
 
 CITADO = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
 PRINCIPAL = "main"
@@ -32,7 +32,7 @@ def antes_da_juncao(pasta, head):
     except subprocess.CalledProcessError as erro:
         if erro.returncode != 1:
             raise
-        return anterior if so_resolveu_imports(pasta, anterior, trazido, head) else None
+        return anterior if so_juntou_os_lados(pasta, anterior, trazido, head) else None
     return anterior if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
 
 
