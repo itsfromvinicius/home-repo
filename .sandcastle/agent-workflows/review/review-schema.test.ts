@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod/v4";
 import { reviewSchema as schema } from "./review-schema";
 
-const proven = { proofs: [{ command: "python3 -m unittest", result: "OK" }], proofAfterMerge: [], fixed: [] };
+const works = { answer: "sim", used: "python3 scripts/x.py", result: "OK", where: "log" };
+const proven = { proofs: [{ command: "python3 -m unittest", result: "OK" }], proofAfterMerge: [], fixed: [], works };
 const reviewSchema = { safeParse: (review: object) => schema.safeParse({ ...proven, ...review }) };
 
 const comment = (repetition: number, danger: number) => ({
@@ -196,4 +197,17 @@ describe("proofs", () => {
       expect(parse({ proofAfterMerge })).toBe(false);
     }
   });
+});
+
+it("requires the Funciona answer and keeps não together with a finding left in spec", () => {
+  expect(accepts("PASS", [])).toBe(true);
+  const review = { standards: "PASS", risk: "BAIXA", product: "não", requiresHuman: "não" };
+  const parse = (spec: string, answer: string, comments: unknown[]) =>
+    reviewSchema.safeParse({ ...review, spec, comments, works: { ...works, answer } }).success;
+  expect(parse("PASS", "não", [])).toBe(false);
+  expect(parse("CHANGES REQUESTED", "não", [comment(3, 3)])).toBe(true);
+  expect(parse("PASS", "não deu para ver", [])).toBe(true);
+  expect(parse("PASS", "só texto", [])).toBe(true);
+  expect(parse("PASS", "talvez", [])).toBe(false);
+  expect(schema.safeParse({ ...review, spec: "PASS", comments: [], ...proven, works: undefined }).success).toBe(false);
 });
