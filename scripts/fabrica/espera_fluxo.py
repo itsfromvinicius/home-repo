@@ -11,6 +11,7 @@ from scripts.fabrica import repo_de_trabalho as rt
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE = "agent-implement.yml"
 DE_PR = {"agent-implement-pr.yml": "agent:implement", "agent-review.yml": "agent:review"}
+TEXTO_DE = {DA_ISSUE: "pr-body.md", "agent-implement-pr.yml": "pr-reply.md", "agent-review.yml": "review-verdict.md"}
 COM_ESCRITA = {"OWNER", "MEMBER", "COLLABORATOR"}
 CREDENCIAL = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 MAIOR_DIFF = 50000
@@ -76,7 +77,7 @@ def bloco_do_diff(diff):
 
 
 def cartao_da_entrega(pasta, fluxo):
-    texto = pasta / ("pr-body.md" if fluxo == DA_ISSUE else "pr-reply.md")
+    texto = pasta / TEXTO_DE[fluxo]
     if texto.is_symlink() or not texto.is_file():
         return ""
     return pergunta_do_dono.escrever_cartao(texto.read_text(encoding="utf-8", errors="replace"))

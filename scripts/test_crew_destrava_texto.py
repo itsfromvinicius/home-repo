@@ -23,6 +23,15 @@ class Fluxo(destrava.Caso):
         self.assertEqual([], self.destrava())
         self.assertTrue(self.avisos("cartão Para decidir"))
 
+    def test_cartao_sem_um_dos_tres_campos_vai_ao_chief(self):
+        for campo in ("Muda", "Blast Radius", "Desfazer"):
+            with self.subTest(campo):
+                self.t.guardar_avisados({})
+                antes = len(self.avisos("cartão Para decidir"))
+                self.parada(CLARO.replace(f"**{campo}:**", "**Outro:**"))
+                self.assertEqual([], self.destrava())
+                self.assertEqual(antes + 1, len(self.avisos("cartão Para decidir")))
+
     def test_titulo_diz_o_que_passa_a_fazer_e_o_numero_vira_link(self):
         self.parada(CLARO)
         (tela,) = self.d.lista()["faltam"]
@@ -107,14 +116,20 @@ class TituloClaro(unittest.TestCase):
 
 class EntregaGuardada(fluxo.Base):
     def test_o_cartao_de_quem_mudou_o_fluxo_vai_no_pedido(self):
-        casos = (("agent-implement.yml", False, "pr-body.md"), ("agent-implement-pr.yml", True, "pr-reply.md"))
+        casos = (
+            ("agent-implement.yml", False, "pr-body.md"),
+            ("agent-implement-pr.yml", True, "pr-reply.md"),
+            ("agent-review.yml", True, "review-verdict.md"),
+        )
+        for _, _, texto in casos:
+            cartao = CLARO.replace("reverter a mudança", f"voltar {texto}")
+            (self.pacote / texto).write_text(f"## Spec: PASS\n\nfeito\n\n{cartao}", encoding="utf-8")
         for arquivo, da_pr, texto in casos:
             with self.subTest(arquivo):
-                (self.pacote / texto).write_text(f"{CLARO}\n## Summary\n\nfeito\n", encoding="utf-8")
                 api = self.esperando(fluxo=arquivo, da_pr=da_pr)
                 corpo = api.comentarios[0]["body"]
                 cartao = pergunta_do_dono.cartao_para_decidir(corpo)
-                self.assertEqual("reverter a mudança", cartao["Desfazer"])
+                self.assertEqual(f"voltar {texto}", cartao["Desfazer"])
                 self.assertEqual("a Fábrica para", cartao["Blast Radius"])
 
     def test_entrega_sem_cartao_segue_pedindo_o_sim(self):
