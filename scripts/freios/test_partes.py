@@ -96,6 +96,14 @@ class OAvisoDeMedidaVelha(unittest.TestCase):
         self.assertNotIn("::warning", self.rodar({"test_a": 60.0}, medidos=["test_a"]))
         self.assertNotIn("::warning", self.rodar({"test_a": 6.0, "test_b": 4.0}))
 
+    def test_os_pesos_do_repo_cobrem_modulos_pesados_que_estavam_sem_medida(self):
+        pesados = {
+            "scripts.fabrica.test_ordens": 37.18,
+            "scripts.mutar.test_vizinhos": 33.32,
+            "scripts.test_crew_decisoes_troca": 16.15,
+        }
+        self.assertIsNone(partes.aviso_de_medida(pesados, carregar_json("tempos.json")["modulos"]))
+
     def test_modulo_no_corte_conta_porque_sera_gravado(self):
         self.assertIn("::warning title=", self.rodar({f"test_{n}": 0.5 for n in range(21)}))
 
