@@ -11,6 +11,7 @@ PONTA_DA_PR = re.compile(r"head\.(sha|ref)|head_sha|head_branch|refs/pull|pr che
 CHAVE_NO_TEXTO = re.compile(r"(?i)\bsecrets\b|\.token\b")
 ILEGIVEL = "não consegui ler o fluxo"
 APROVA = "mexe em quem aprova ou mescla"
+PADRAO = "padrão do repositório"
 
 
 def ler(texto):
@@ -42,13 +43,13 @@ def trabalhos(dados):
 
 
 def escritas(dados):
-    blocos = {"": dados.get("permissions"), **{nome: job.get("permissions") for nome, job in trabalhos(dados).items()}}
     achadas = set()
-    for dono, bloco in blocos.items():
+    for dono, job in trabalhos(dados).items():
+        bloco = job.get("permissions", dados.get("permissions"))
         if isinstance(bloco, dict):
             achadas |= {(dono, nome) for nome, nivel in bloco.items() if nivel not in ("read", "none")}
-        elif bloco not in (None, "read-all"):
-            achadas.add((dono, str(bloco)))
+        elif bloco != "read-all":
+            achadas.add((dono, str(bloco or PADRAO)))
     return achadas
 
 

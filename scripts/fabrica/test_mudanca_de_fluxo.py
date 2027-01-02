@@ -110,6 +110,25 @@ class CadaItemQuePara(unittest.TestCase):
             with self.subTest(antes=antes, depois=depois):
                 self.assertEqual([NOME], recusados(antes, depois))
 
+    def test_permissao_que_cresce_sem_escrever_write_para(self):
+        geral = "permissions: {contents: read}\n"
+        so_le = BASE.replace("on: pull_request", "on: schedule")
+        escreve = so_le.replace("read", "write")
+        casos = (
+            (so_le, sem(so_le, geral)),
+            (None, sem(so_le, geral)),
+            (so_le, so_le.replace("  a:\n", "  a:\n    permissions:\n")),
+            (escreve.replace("  a:\n", "  a:\n    permissions: {contents: read}\n"), escreve),
+            (escreve, f"{escreve}  b: {{runs-on: x}}\n"),
+        )
+        for antes, depois in casos:
+            with self.subTest(depois=depois):
+                self.assertEqual("pede permissão de escrita nova", mudanca_de_fluxo.motivo(NOME, antes, depois))
+        for bloco in ("read-all", "{}", "{contents: none}"):
+            with self.subTest(bloco):
+                menor = so_le.replace("{contents: read}", bloco)
+                self.assertIsNone(mudanca_de_fluxo.motivo(NOME, so_le, menor))
+
     def test_acao_propria_nao_e_comparada(self):
         nome = ".github/actions/x/action.yml"
         self.assertEqual([nome], mudanca_de_fluxo.recusados([nome], dict, dict, ABERTOS))
