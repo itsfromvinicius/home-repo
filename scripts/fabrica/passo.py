@@ -21,6 +21,7 @@ from scripts.fabrica import (
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.escolha_do_passo import AVISAR, COMENTAR, PARAR, decidir, escolher, motivo_do_desarme
 from scripts.fabrica.puro import merge_puro
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 
 JA_PRONTA = "Pull request is in clean status"
@@ -247,6 +248,7 @@ def avaliar(cliente, pr, acao):
     dados = ler_pr(cliente, numero)
     if dados["head"] != head:
         return print(f"#{numero}: head mudou")
+    dados["adia_prova"] = sim_no_pedido.adia_prova(cliente, numero, dados)
     aplicar(cliente, pr, dados, acao)
 
 

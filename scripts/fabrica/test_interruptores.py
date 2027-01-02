@@ -2,6 +2,8 @@ import json
 import re
 import unittest
 
+import yaml
+
 from scripts.fabrica import estado
 from scripts.fabrica.test_fluxos_dos_agentes import DE_PR, FLUXOS, RAIZ, jobs
 
@@ -22,14 +24,21 @@ def condicao(nome, rotulo):
     return f"{LIGADA} && github.event.label.name == '{rotulo}'\n"
 
 
+def chaves_da_fila(texto):
+    dados = yaml.safe_load(texto)
+    job = dados["jobs"]["liberar"]
+    geral = {**dados.get("env", {}), **job.get("env", {})}
+    return [{**geral, **passo.get("env", {})}.get("FABRICA_FILA") for passo in job["steps"]]
+
+
 class Interruptores(unittest.TestCase):
     def test_nada_roda_desligado_nem_antes_do_porteiro(self):
         for nome, rotulo in FLUXOS.items():
-            _, partes = jobs(nome)
+            texto, partes = jobs(nome)
             with self.subTest(nome=nome):
                 self.assertIn(condicao(nome, rotulo), partes["liberar"])
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
-                self.assertIn("          FABRICA_FILA: ${{ vars.FABRICA_FILA }}", partes["liberar"])
+                self.assertIn("${{ vars.FABRICA_FILA }}", chaves_da_fila(texto))
                 self.assertRegex(
                     "".join(partes.values()),
                     r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n",

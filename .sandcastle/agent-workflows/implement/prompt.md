@@ -17,6 +17,11 @@ open any code. Build the ticket, and only the ticket. Preserve explicit constrai
 
 Read CODING_STANDARDS.md and AGENTS.md.
 
+- Before building, check the ticket: a clear result, a ready criterion and no open
+  owner decision. A task born of a confirmed spec or map already passed this. If any
+  is missing, commit nothing: your final answer asks every question at once, in plain
+  Portuguese, with your recommendation. The request's yes carries the work to main
+  without asking again, so this is the moment to ask.
 - Behaviour goes in a deep module under scripts/, behind an entry point a
   test can call, never inline in a command's `main`.
 - Ship tests with the code. End with more passing tests than you started
@@ -56,10 +61,19 @@ Read CODING_STANDARDS.md and AGENTS.md.
   When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
   `Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
   `Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
-  `Sem commit: falta-decisao` when only the owner can decide, followed by the lines
+  `Sem commit: falta-decisao` when only the owner can decide and the ticket body has
+  `<!-- tarefa-da-spec:` (in any other ticket, use only the `Pergunta ao dono:` lines
+  of the next item, never both forms), followed by the lines
   `Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
   `Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
   Any other reason takes no field.
+- Before building, check that the ticket has a clear result, a done criterion and no
+  open decision that belongs to the owner. If it does not, commit nothing and write
+  in that final answer, one line each, `Pergunta ao dono: <question ending in ?>` and
+  `Recomendação: <what you would do and why>`, once per question, in Portuguese and
+  without links or `@`. The factory takes it to the owner and resumes on the answer.
+  Skip this check when the ticket body has `<!-- tarefa-da-spec:` (a confirmed spec
+  task), and do not ask again what the comments already answer.
 - When the ticket has an `Onde:` line, first check that the defect still
   exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <commit>` with the commit
@@ -74,6 +88,11 @@ for, what you built, what you deliberately left out. In its Evidence section,
 reference each screenshot by its absolute path, e.g.
 `![antes](/tmp/evidence/before.png)` and `![depois](/tmp/evidence/after.png)`. The workflow uploads them.
 
+The first sentence of `Muda:` is the title of the question on the owner's screen:
+say what the factory or the product starts doing, in at most 12 plain words, with
+no file name, no number and no technical term (workflow, PR, commit, merge, check,
+script). Without it the question goes to the chief instead.
+
 Start with ## Para decidir from .github/PULL_REQUEST_TEMPLATE.md. Fill its ten
 lines once, in plain Portuguese, at most 800 characters total. Say what changes
 for users, who suffers if it fails (Blast Radius), how to undo it, what you
@@ -82,8 +101,8 @@ a reason. Say explicitly when there is no product decision beyond merge.
 Technical choices are yours: take the safest option that is easiest to undo and
 write "Decidi X porque Y; para desfazer, Z" below the `## Summary` heading, never before it. Never stop to ask
 the chief. The owner decides only money, publishing, secrets, permissions, an
-action that cannot be undone, the merge rules (what may enter main, who approves
-it, which checks it needs), what `CODING_STANDARDS.md` lists under "O que é do dono"
+action that cannot be undone, the merge rules (who may approve or merge, and the rule for when the owner
+must approve), what `CODING_STANDARDS.md` lists under "O que é do dono"
 (a new exception in `scripts/freios/excecoes.json`, a changed number in
 `scripts/freios/limites.json`, an unrequested skill), or a real
 product choice users would notice.

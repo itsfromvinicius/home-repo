@@ -1,14 +1,17 @@
+import base64
 import re
 
 from scripts import crew
 from scripts.fabrica import atualiza_falha, espera_fluxo, espera_sim, estado, laco, pergunta_do_dono, rigor
 from scripts.freios import github_api
 from scripts.freios.registro_da_pr import com_veredito, do_head_de
-from scripts.freios.registro_texto import linhas_do_corpo, trecho_da_secao, valores_de
 
 SIM, NAO = "Pode entrar", "Não entra"
 PROTOTIPO = "wayfinder:prototype"
-MUDA_FLUXO = re.compile(r"^- Quer mudar: (.{1,600})$", re.M)
+SEM_CARTAO = "a entrega não traz o cartão Para decidir com Muda, Blast Radius e Desfazer"
+SEM_TITULO = (
+    "a primeira frase não diz o que passa a fazer em até 12 palavras, sem nome de arquivo, número ou termo técnico"
+)
 PROIBIDO = re.compile(r"\b(gast|dinheiro|pag(ar|o|amento)|public|senha|segredo|token|credencia|permiss)", re.I)
 AREAS_DA_TELA = ("produto", "regra de mescla", "ação sem volta", "skill novo")
 REVISADO = "<!-- factory:reviewed "
@@ -17,6 +20,7 @@ PROVA_ADIADA = re.compile(r"^- Próxima ação: (Autoriza entrar na main .+)$", 
 FORA_DA_TELA = "gasto, publicação, senha ou permissão não passa pela tela"
 SIM_REGISTRADO = "o sim deste commit já está registrado e a etiqueta continua"
 POR_PAGINA = 100
+SEM_PROTOTIPO = "Não deu para ler o protótipo no ramo etapa/{}."
 
 
 def paradas(cliente):
@@ -52,27 +56,31 @@ def sim_ou_nao(efeito, **campos):
     return dict(campos, opcoes=opcoes, tipo="merge", efeito=efeito)
 
 
+def o_que_muda(corpo):
+    cartao = pergunta_do_dono.cartao_para_decidir(corpo)
+    if not all(cartao[nome] for nome in ("Muda", "Blast Radius", "Desfazer")):
+        return SEM_CARTAO
+    if not (titulo := pergunta_do_dono.titulo_claro(cartao["Muda"])):
+        return SEM_TITULO
+    saber = [f"Muda: {cartao['Muda']}", f"Risco: {cartao['Blast Radius']}"]
+    return dict(titulo=titulo, saber=saber, se_errar=f"Desfazer: {cartao['Desfazer']}", conselho=cartao["Recomendo"])
+
+
 def do_fluxo(cliente, pendencia, comentarios):
     corpo = next(um["body"] for um in reversed(comentarios) if pendencia.sha in (um["body"] or ""))
-    mudados = MUDA_FLUXO.search(corpo)
-    if not mudados:
-        return "o pedido de publicar não diz o que muda"
-    numero = pendencia.numero
+    dito = o_que_muda(corpo)
+    if isinstance(dito, str):
+        return dito
+    numero, verbo = pendencia.numero, "atualiza" if "pull_request" in pendencia.item else "abre"
     ficha = sim_ou_nao(
-        f"publicar o commit {pendencia.sha[:7]} de #{numero}",
-        titulo=f"Publicar a mudança de fluxo de #{numero}?",
-        saber=f"O robô quer mudar: {mudados[1]}",
-        se_errar="Dá para reverter o commit; a mescla pede outro sim.",
+        f"Aprovar só {verbo} a PR. Entrar de vez pede outro sim.",
+        titulo=dito["titulo"],
+        saber="\n".join(dito["saber"]),
+        se_errar=dito["se_errar"],
         recomendada=SIM,
         motivo="o trabalho está guardado e espera",
     )
     return dict(caso="fluxo", sha=pendencia.sha, chave=f"fluxo:{numero}:{pendencia.sha}", ficha=ficha)
-
-
-def cartao_para_decidir(corpo):
-    linhas = [um.texto for um in trecho_da_secao(linhas_do_corpo(corpo), "Para decidir")]
-    nomes = ("Muda", "Blast Radius", "Desfazer", "Recomendo")
-    return {nome: (valores_de(linhas, nome) or [""])[0].strip("* ") for nome in nomes}
 
 
 def decisao_da_revisao(comentarios, so_a_ultima):
@@ -92,21 +100,21 @@ def pedido_da_revisao(dados, comentarios):
     return decisao if area in AREAS_DA_TELA and not PROIBIDO.search(pergunta) else FORA_DA_TELA
 
 
-def ficha_da_mescla(numero, dados, pedido, aviso):
-    cartao = cartao_para_decidir(dados["corpo"])
-    if not all(cartao[nome] for nome in ("Muda", "Blast Radius", "Desfazer")):
-        return "a PR não tem o cartão Para decidir completo"
-    _, pergunta, conselho = pedido or ("", "pode entrar?", cartao["Recomendo"])
-    linhas = [f"Muda: {cartao['Muda']}", f"Risco: {cartao['Blast Radius']}"]
+def ficha_da_mescla(dados, pedido, aviso):
+    dito = o_que_muda(dados["corpo"])
+    if isinstance(dito, str):
+        return dito
+    _, pergunta, conselho = pedido or ("", "", dito["conselho"])
+    linhas = dito["saber"]
     if adiada := PROVA_ADIADA.search(aviso):
         linhas.append(adiada[1])
     if pedido:
-        linhas.append(f"A revisão recomenda: {conselho}")
+        linhas += [f"A revisão pergunta: {pergunta}", f"A revisão recomenda: {conselho}"]
     return sim_ou_nao(
-        f"entrar o commit {dados['head'][:7]} da PR #{numero}",
-        titulo=f"PR #{numero}: {pergunta}",
+        "Aprovar deixa a mudança entrar.",
+        titulo=dito["titulo"],
         saber="\n".join(linhas),
-        se_errar=f"Desfazer: {cartao['Desfazer']}",
+        se_errar=dito["se_errar"],
         recomendada=NAO if conselho.casefold().startswith(("não", "nao")) else SIM,
         motivo=" ".join((conselho or "a revisão aprovou este commit").split()[:8]),
     )
@@ -124,7 +132,7 @@ def da_mescla(cliente, numero, comentarios, aviso):
         return "o commit atual não tem parecer que aprove"
     if sim.sim_no_head(dados):
         return SIM_REGISTRADO
-    ficha, head = ficha_da_mescla(numero, dados, pedido, aviso), dados["head"]
+    ficha, head = ficha_da_mescla(dados, pedido, aviso), dados["head"]
     if isinstance(ficha, str):
         return ficha
     return dict(caso="merge", sha=head, chave=f"merge:{numero}:{head}", ficha=ficha)
@@ -143,8 +151,10 @@ def ficha_do_bloco(bloco):
         return "a pergunta veio sem bloco válido"
     if PROIBIDO.search(" ".join([bloco["pergunta"], *bloco["opcoes"]])):
         return FORA_DA_TELA
+    if not (titulo := pergunta_do_dono.titulo_claro(bloco["pergunta"])):
+        return SEM_TITULO
     opcoes = [dict(nome=nome) for nome in bloco["opcoes"]]
-    return dict({campo: bloco[campo] for campo in pergunta_do_dono.CAMPOS}, titulo=bloco["pergunta"], opcoes=opcoes)
+    return dict({campo: bloco[campo] for campo in pergunta_do_dono.CAMPOS}, titulo=titulo, opcoes=opcoes)
 
 
 def de_produto(cliente, numero, comentarios):
@@ -156,13 +166,34 @@ def de_produto(cliente, numero, comentarios):
     return dict(caso="produto", sha=head, chave=f"produto:{numero}:{ident}:{head}", ficha=ficha)
 
 
+def ler_prototipo(cliente, sha):
+    arquivo = cliente.pedir("GET", f"contents/prototipo.html?ref={sha}")
+    if arquivo["encoding"] != "base64":
+        arquivo = cliente.pedir("GET", f"git/blobs/{arquivo['sha']}")
+    return base64.b64decode(arquivo["content"])
+
+
+def versao_do_prototipo(cliente, numero):
+    sha = ""
+    try:
+        sha = cliente.pedir("GET", f"git/ref/heads/etapa/{numero}")["object"]["sha"]
+        ler_prototipo(cliente, sha)
+    except github_api.ErroDoGitHub as erro:
+        if "respondeu 404 " not in str(erro):
+            raise
+        return sha, False
+    return sha, True
+
+
 def do_prototipo(cliente, numero, comentarios):
     ident, bloco = do_bloco(comentarios)
     ficha = ficha_do_bloco(bloco)
     if isinstance(ficha, str):
         return ficha
-    link = f"https://github.com/{cliente.repositorio}/blob/etapa/{numero}/prototipo.html"
-    return dict(caso="prototipo", sha="", chave=f"prototipo:{numero}:{ident}", ficha=dict(ficha, link=link))
+    sha, legivel = versao_do_prototipo(cliente, numero)
+    extra = dict(link=f"/prototipo/{numero}") if legivel else dict(saber=SEM_PROTOTIPO.format(numero))
+    chave = f"prototipo:{numero}:{ident}:{sha}"
+    return dict(caso="prototipo", sha=sha, chave=chave, ficha=dict(ficha, **extra))
 
 
 def classificar(cliente, item):

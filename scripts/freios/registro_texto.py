@@ -137,3 +137,11 @@ def falta_do_head(textos, head, o_que):
     if any(len(hexa) >= 7 and head.startswith(hexa) for hexa in hexas):
         return f"{o_que} tem o SHA do head abreviado; escreva os 40 caracteres"
     return f'{o_que} não tem a linha "Head:" com o SHA do head'
+
+
+MARCAS_DE_PROVA_PARCIAL = re.compile(r"\b(nao[\s-]+cobert[oa]s?|bloquead[oa]s?)\b")
+
+
+def marca_de_prova_parcial(texto):
+    achada = MARCAS_DE_PROVA_PARCIAL.search(sem_caixa_nem_acento(re.sub(r"[*_`]", "", texto or "")))
+    return re.sub(r"[\s-]+", " ", achada.group(1)).upper() if achada else None

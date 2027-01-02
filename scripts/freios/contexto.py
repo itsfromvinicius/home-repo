@@ -8,6 +8,8 @@ PASTA = Path(__file__).resolve().parent
 RAIZ_PADRAO = PASTA.parents[1]
 MODO_LINK = "120000"
 BYTES_PARA_LER_NO_INICIO = 8000
+MARCA_DE_TEMPO = "tempo-de-modulo"
+TEMPO_MEDIDO = re.compile(rf"{MARCA_DE_TEMPO} (\S+) (\d+\.\d+)")
 
 
 @dataclass(frozen=True)

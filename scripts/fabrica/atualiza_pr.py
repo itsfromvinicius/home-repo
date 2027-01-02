@@ -124,10 +124,10 @@ def planejar_merge(cliente, pr, detalhe, base):
         return pular(numero, motivo)
     head = pr["head"]["sha"]
     cliente.tomar(numero, head)
-    novo, manual = arvore.prever(head, base)
+    novo = arvore.merge_limpo(head, base)
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
-    if not manual and cliente.ja_falhou(numero, head, base):
+    if cliente.ja_falhou(numero, head, base):
         return pular(numero, "a atualização já falhou para este head e esta base")
     if preservar_clean(cliente, pr, detalhe, novo):
         return pular(numero, "há revisão CLEAN e não há conflito confirmado")
@@ -135,7 +135,7 @@ def planejar_merge(cliente, pr, detalhe, base):
         if detalhe["reviewDecision"] == "APPROVED":
             return pular(numero, "o merge limpo invalidaria uma aprovação do GitHub")
         arvore.conferir(head, base, novo)
-    return dict(numero=numero, ramo=pr["head"]["ref"], head=head, base=base, novo=novo, manual=manual)
+    return dict(numero=numero, ramo=pr["head"]["ref"], head=head, base=base, novo=novo, manual=False)
 
 
 def aplicar(cliente, fila, token):
@@ -235,9 +235,7 @@ def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     if cliente.ja_falhou(numero, head, base):
         return pular(numero, "a atualização já falhou para este head e esta base")
     cliente.tomar(numero, head)
-    novo, manual = arvore.prever(head, base)
-    if manual:
-        return pular(numero, f"conflito dentro de `.github`: {manual}; o chief deve juntar à mão")
+    novo = arvore.merge_limpo(head, base)
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
     if novo and detalhe["reviewDecision"] == "APPROVED":

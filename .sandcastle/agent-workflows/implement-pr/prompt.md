@@ -52,6 +52,11 @@ finding about code an earlier commit already fixed needs nothing.
   tell what to fix, refuse it.
 - Finish with a clean working tree. The workflow pushes. Most fixes get no
   new review, so prove them here.
+- When your commits change `.github/workflows/` or `.github/actions/`, start
+  /tmp/pr-reply.md with a `## Para decidir` section, in plain Portuguese:
+  `- **Muda:**`, `- **Blast Radius:**` (what can go wrong) and `- **Desfazer:**`.
+  The first sentence of `Muda:` is the title on the owner's screen: what the factory
+  starts doing, at most 12 words, no file name, number or technical term.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
   /tmp/evidence/.
 
@@ -59,7 +64,8 @@ Decide technical doubts yourself: take the safest option that is easiest to undo
 apply it and write in the reply "Decidi X porque Y; para desfazer, Z". Never leave a
 question for the chief: settle a technical doubt by testing. The owner decides only
 money, publishing, secrets, permissions, an action that cannot be undone, the merge
-rules (what may enter main, who approves it, which checks it needs), what
+rules (who may approve or merge, and the rule for when the owner
+must approve), what
 `CODING_STANDARDS.md` lists under "O que é do dono" (a new exception in
 `scripts/freios/excecoes.json`, a changed number in `scripts/freios/limites.json`, an
 unrequested skill), or a real product choice users would notice. When a finding needs one of those, or depends on code that is not in this

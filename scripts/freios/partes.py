@@ -8,13 +8,13 @@ from collections import defaultdict
 from itertools import groupby
 from pathlib import Path
 
+from scripts.freios.contexto import MARCA_DE_TEMPO as MARCA
+from scripts.freios.contexto import TEMPO_MEDIDO as MEDIDO
 from scripts.freios.contexto import carregar_json
 
 SEGUNDOS_POR_TESTE = 0.01
 CORTE = 0.5
 LIMITE_SEM_MEDIDA = 10
-MARCA = "tempo-de-modulo"
-MEDIDO = re.compile(rf"{MARCA} (\S+) (\d+\.\d+)")
 TEMPOS = Path(__file__).with_name("tempos.json")
 
 

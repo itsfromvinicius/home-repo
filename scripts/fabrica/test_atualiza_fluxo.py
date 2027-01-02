@@ -51,63 +51,16 @@ class FluxoNaPr(AtualizaLocal):
         self.assertEqual(self.remoto(1), novo)
         self.assertEqual(arvore.git("show", f"{novo}:{FLUXO}"), "fluxo da PR")
 
-    def test_resolucao_que_altera_github_alem_da_juncao_e_recusada(self):
-        head, base = self.pr_que_muda_fluxo()
-        for arquivo in (FLUXO, ".github/workflows/novo.yml"):
-            with self.subTest(arquivo=arquivo):
-                novo = self.resolver(head, base, [arquivo])
-                with self.assertRaisesRegex(arvore.Recusa, "idêntica à junção automática"):
-                    self.entregar(head, base, novo)
-
-    def test_pr_que_nao_muda_github_exige_a_pasta_da_main(self):
-        head = self.abrir(1, OUTRO, estado="DIRTY")
-        self.principal(OUTRO)
-        base = self.principal(FLUXO)
-        novo = self.resolver(head, base)
-        arvore.conferir(head, base, novo)
-        self.assertFalse(arvore.github_diferente(base, novo))
-        with self.assertRaisesRegex(arvore.Recusa, "idêntica"):
-            arvore.conferir(head, base, self.resolver(head, base, [FLUXO]))
-
-    def test_arquivo_que_a_main_levou_para_github_nao_entra_com_a_mudanca_da_pr(self):
-        texto = "".join(f"linha {numero}\n" for numero in range(20))
-        ponto = self.principal("modelo.yml", texto)
-        head = self.abrir(1, ponto=ponto, estado="DIRTY")
-        head_que_edita = self.commit("modelo.yml", f"{texto}linha da PR")
-        arvore.git("checkout", "-q", "main")
-        arvore.git("rm", "-q", "modelo.yml")
-        base = self.principal(FLUXO, texto)
-        arvore.conferir(head, base, arvore.merge_limpo(head, base))
-        novo = arvore.merge_limpo(head_que_edita, base)
-        self.assertTrue(arvore.github_diferente(base, novo))
-        with self.assertRaisesRegex(arvore.Recusa, "a PR não muda .github"):
-            arvore.conferir(head_que_edita, base, novo)
-
-    def test_conflito_dentro_de_github_para_com_o_nome_do_arquivo(self):
+    def test_conflito_dentro_de_github_vai_ao_agente_e_a_resolucao_passa(self):
         head, base = self.pr_que_muda_fluxo(FLUXO)
-        motivo = f"conflito dentro de `.github`: `{FLUXO}`"
-        with patch("builtins.print") as log:
-            self.assertIsNone(pr.selecionar(self.cliente, 1, AUTOMATICO))
-        self.assertIn(motivo, log.call_args.args[0])
-        self.assertEqual(arvore.prever(head, base), (False, f"`{FLUXO}`"))
-        with self.assertRaisesRegex(arvore.Recusa, motivo):
-            arvore.conferir(head, base, self.resolver(head, base, [FLUXO]))
-
-    def test_nome_do_arquivo_em_conflito_sai_limpo_no_motivo(self):
-        estranho = ".github/workflows/a\n`b`.yml"
-        head = self.abrir(1, estranho, estado="DIRTY")
-        _, manual = arvore.prever(head, self.principal(estranho))
-        self.assertEqual(manual, "`.github/workflows/a__b_.yml`")
-
-    def test_pasta_vizinha_de_github_segue_para_o_agente(self):
-        vizinha = ".github-modelos/a.yml"
-        head = self.abrir(1, vizinha, estado="DIRTY")
-        self.assertEqual(arvore.prever(head, self.principal(vizinha)), (False, False))
+        self.assertEqual(pr.selecionar(self.cliente, 1, AUTOMATICO)["conflito"], "true")
+        novo = self.resolver(head, base, [FLUXO, "scripts/freios/limites.json"])
+        self.entregar(head, base, novo)
 
     def test_parada_por_conflito_dentro_de_github_nao_volta_depois_de_resolvida(self):
         historico = aviso.historico_paradas
         corpos = (
-            historico.da_fabrica("Parada", aviso.motivo_do_aviso(f"`{FLUXO}`")),
+            historico.da_fabrica("Parada", f"{aviso.NO_GITHUB}: `{FLUXO}`."),
             historico.da_fabrica("Liberação", historico.TIROU_O_BLOQUEIO),
         )
         registros = [{"body": corpo, "user": {"login": pr.BOT}} for corpo in corpos]
