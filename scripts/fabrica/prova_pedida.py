@@ -61,7 +61,7 @@ def origem_do_conserto(cliente, numero, dados, inicial):
     if pedido := anterior(dados["registros"], inicial):
         return pedido.origem
     if da_pessoa(cliente, numero, dados, inicial):
-        return inicial
+        return None if check_vermelho(cliente, inicial) else inicial
     reprovado = veredito_que_reprova(com_veredito(dados["registros"]), inicial)
     if reprovado or not falta_no_commit(dados, inicial, None):
         return None

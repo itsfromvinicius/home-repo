@@ -229,6 +229,17 @@ class Conferencia(Caso):
         self.assertTrue(conserto.recusar_fora_do_teste(ambiente))
         self.assertIn("só aceita arquivo de teste", api.revisoes[-1]["body"])
 
+    def test_com_check_vermelho_o_implementador_pode_consertar_o_codigo(self):
+        api = DuasGastas("scripts/x.py")
+        api.checks[0]["conclusion"] = "failure"
+        self.preparar(api)
+        self.enterContext(patch.object(conserto, "Cliente", return_value=api))
+        self.enterContext(patch.object(conserto, "mexidos_no_conserto", return_value=["scripts/x.py"]))
+        self.assertEqual("", prova_pedida.pedido_ao_implementador(api, "12", HEAD))
+        ambiente = {"PR_NUMBER": "12", "HEAD_SHA": HEAD, "LEFT_SHA": PONTA}
+        self.assertFalse(conserto.recusar_fora_do_teste(ambiente))
+        self.assertEqual(1, len(api.revisoes))
+
     def test_pedido_ao_implementador_diz_o_commit_revisado(self):
         self.preparar(DuasGastas("scripts/x.py"))
         texto = prova_pedida.pedido_ao_implementador(self.api, "12", HEAD)

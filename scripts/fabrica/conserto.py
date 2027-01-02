@@ -290,8 +290,8 @@ def decidir_da_pessoa(cliente, ambiente, dados, caso):
 def base_da_pessoa(ambiente):
     cliente, numero, inicial = (Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"])
     dados = ler_pr(cliente, numero)
-    origem = prova_pedida.origem_do_conserto(cliente, numero, dados, inicial)
-    if not origem or not (feito := prova_pedida.da_pessoa(cliente, numero, dados, origem)):
+    tentativa = prova_pedida.anterior(dados["registros"], inicial)
+    if not (feito := prova_pedida.da_pessoa(cliente, numero, dados, tentativa.origem if tentativa else inicial)):
         return
     with open(ambiente["GITHUB_ENV"], "a", encoding="utf-8") as saida:
         print(f"BASE_DA_PROVA={com_a_principal(feito.revisado, ambiente['LEFT_SHA'])}", file=saida)
