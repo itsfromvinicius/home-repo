@@ -1,5 +1,7 @@
 import unittest
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.fabrica import mudanca_de_fluxo
 
@@ -104,6 +106,35 @@ class Segue(unittest.TestCase):
         self.assertEqual([], recusados(BASE, BASE.replace("echo oi", "echo tchau")))
         self.assertEqual([], recusados(None, sem(BASE, "      - uses: actions/checkout@aaa\n")))
         self.assertEqual([], recusados(ESCREVE, f"# nota\n{ESCREVE}"))
+
+    def test_so_na_principal_com_chave_segue_e_com_gatilho_de_ramo_pergunta(self):
+        for gatilho in ("schedule", "[issues, issue_comment, repository_dispatch, schedule, workflow_run]"):
+            antes = ESCREVE.replace("on: pull_request", f"on: {gatilho}")
+            with self.subTest(gatilho):
+                self.assertIsNone(mudanca_de_fluxo.motivo(NOME, antes, antes.replace("echo oi", "echo tchau")))
+        misto = ESCREVE.replace("on: pull_request", "on: [schedule, push]")
+        porque = mudanca_de_fluxo.motivo(NOME, misto, misto.replace("echo oi", "echo tchau"))
+        self.assertEqual("pode rodar código da PR com chave", porque)
+
+    def test_o_que_ja_estava_no_fluxo_nao_conta_como_novo(self):
+        antes = ESCREVE.replace("on: pull_request", "on: schedule")
+        antes = antes.replace("echo oi", "echo ${{ secrets.A }} ${{ github.event.x.head.sha }}")
+        depois = antes.replace("checkout@aaa", "checkout@aaa\n        with: {zeta: dois}")
+        self.assertIsNone(mudanca_de_fluxo.motivo(NOME, antes, depois))
+
+    def test_sem_chave_baixar_a_ponta_da_pr_segue(self):
+        depois = BASE.replace("echo oi", "git checkout ${{ github.head_ref }} ${{ github.event.x.head.sha }}")
+        self.assertIsNone(mudanca_de_fluxo.motivo(NOME, BASE, depois))
+
+    def test_apagar_fluxo_comum_segue(self):
+        self.assertEqual([], mudanca_de_fluxo.recusados([NOME], dict, lambda: {NOME: BASE}, ABERTOS))
+        freios = f"{PASTA}freios.yml"
+        self.assertEqual([], mudanca_de_fluxo.recusados([freios], dict, dict, ABERTOS))
+
+    def test_diz_o_motivo_de_quem_parou(self):
+        with patch("sys.stderr", new_callable=StringIO) as erros:
+            recusados(BASE, ESCREVE)
+        self.assertEqual(f"::notice::'{NOME}' espera o sim do dono: pede permissão de escrita nova\n", erros.getvalue())
 
     def test_fechados_recusam_ate_o_inerte(self):
         self.assertEqual([NOME], recusados(ESCREVE, ESCREVE, ambiente={}))

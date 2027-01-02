@@ -343,7 +343,11 @@ class MarcaDaRevisao(unittest.TestCase):
     def test_o_que_nao_precisa_de_teste_mantem_a_marca(self):
         prova = f"## Prova real\n\nHead: {PONTA}\n\nRodei o comando isolado e vi o resultado esperado na tela.\n"
         self.assertEqual("prova=completa\n", self.marca({}, arquivos=["scripts/x.py"]))
-        self.assertEqual("prova=completa\n", self.marca({}, arquivos=[GRAVE, ".github/workflows/x.yml"]))
+        com_fluxo = [GRAVE, ".github/workflows/x.yml"]
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": ""}):
+            self.assertEqual("prova=completa\n", self.marca({}, arquivos=com_fluxo))
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}):
+            self.assertEqual("", self.marca({}, arquivos=com_fluxo))
         self.assertEqual("prova=completa\n", self.marca({}, corpo=prova))
         self.assertEqual("prova=depois\n", self.marca({}, proofAfterMerge=["olhar o run"]))
 
