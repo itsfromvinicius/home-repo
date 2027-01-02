@@ -83,6 +83,23 @@ class Pastas(unittest.TestCase):
                     self.passar()
                 self.limpar()
 
+    def test_fluxo_da_principal_que_ganha_chave_ou_codigo_da_pr_nao_e_publicado(self):
+        nome = ".github/workflows/x.yml"
+        com_chave = ESCREVE.replace("on: pull_request", "on: schedule")
+        self.base = self.commit(nome, com_chave)
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main")
+        casos = (
+            com_chave.replace("runs-on: x", "runs-on: '${{ secrets.X }}'"),
+            com_chave.replace("runs-on: x", "runs-on: x, steps: [{run: gh pr checkout 1}]"),
+            com_chave.replace("permissions: {contents: write}\n", ""),
+        )
+        for texto in casos:
+            with self.subTest(texto), patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}):
+                self.commit(nome, texto)
+                with self.assertRaisesRegex(entrega.Recusa, "x.yml"):
+                    self.passar()
+                self.limpar()
+
     def test_renomear_fluxo_que_escreve_e_mudar_acao_usada_por_ele_sao_recusados(self):
         self.base = self.commit(".github/workflows/x.yml", ESCREVE + "# uses: ./.github/actions/a\n")
         self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main")
