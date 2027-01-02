@@ -1,0 +1,83 @@
+import json
+import os
+import posixpath
+import shlex
+import time
+from pathlib import Path
+
+from scripts.mutar import diff, ligados, ordem
+
+FALHOU = "falhou sem mutante"
+DEMOROU = ordem.DEMOROU
+PARTE_DO_PRAZO = 0.2
+PARTE_SEM_PROPRIO = 0.5
+
+
+def obrigatorios(arquivo, testes, mudados):
+    base = posixpath.splitext(posixpath.basename(arquivo))[0]
+    pasta = posixpath.dirname(arquivo)
+    exatos = [
+        t
+        for t in testes
+        if posixpath.dirname(t) == pasta
+        and posixpath.splitext(posixpath.basename(t))[0] in (f"test_{base}", f"{base}.test", f"{base}.spec")
+    ]
+    proprios = exatos or [t for t in testes if ligados._homonimo(t, arquivo)]
+    return [t for t in testes if t in proprios or t in mudados]
+
+
+def orcamento(segundos, tem_proprio):
+    return max(0.0, segundos) * (PARTE_DO_PRAZO if tem_proprio else PARTE_SEM_PROPRIO)
+
+
+def _ler_selecao(caminho):
+    try:
+        return json.loads(caminho.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def coletar(alvo, segundos, executar):
+    testes, proprios = alvo.testes, alvo.obrigatorios
+    selecao = Path(os.environ[ordem.PASTA], ordem.nome_da_selecao(alvo.arquivo))
+    fora, prazo = {}, orcamento(segundos, bool(proprios))
+    while True:
+        ficam = [t for t in testes if t not in fora]
+        if not ficam:
+            return fora, 0, None
+        selecao.unlink(missing_ok=True)
+        ambiente = {ordem.COLETAR: "1", ordem.OBRIGATORIOS: json.dumps(proprios), ordem.ORCAMENTO: str(prazo)}
+        exportar = "".join(f"export {nome}={shlex.quote(valor)}; " for nome, valor in ambiente.items())
+        gasto, ruim = executar(exportar, ficam)
+        feito = _ler_selecao(selecao)
+        fora |= feito.get("fora", {})
+        culpado = feito.get("rodando")
+        if not ruim or ruim.codigo is None or not culpado:
+            return fora, feito.get("segundos", gasto), ruim
+        fora[culpado] = FALHOU
+
+
+def triar_js(testes, proprios, segundos, executar):
+    fora, prazo = {}, orcamento(segundos, bool(proprios))
+    gasto = 0.0
+    for teste in testes:
+        if teste in proprios:
+            continue
+        resto = prazo - gasto
+        if resto <= 0:
+            fora[teste] = ordem.SEM_PRAZO
+            continue
+        limite = min(resto, ordem.teto(prazo))
+        durou, ruim = executar(teste, time.monotonic() + limite)
+        gasto += durou
+        if ruim:
+            cortado = DEMOROU if limite < resto else ordem.SEM_PRAZO
+            fora[teste] = cortado if ruim.codigo is None else FALHOU
+    return fora
+
+
+def culpados(saida, candidatos):
+    nomes = {t: posixpath.splitext(t)[0].replace("/", ".") for t in candidatos if Path(t).suffix in diff.PYTHON}
+    falhas = [linha for linha in saida.splitlines() if linha.startswith(("ERROR: ", "FAIL: "))]
+    achados = [t for t, nome in nomes.items() if any(f"({nome}." in f or f".{nome})" in f for f in falhas)]
+    return achados or list(candidatos)

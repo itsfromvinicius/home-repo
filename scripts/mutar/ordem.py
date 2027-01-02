@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,11 @@ PASTA = "MUTAR_ORDEM"
 COLETAR = "MUTAR_COLETAR"
 TESTE = "MUTAR_TESTE"
 LINHAS = "MUTAR_LINHAS"
+OBRIGATORIOS = "MUTAR_OBRIGATORIOS"
+ORCAMENTO = "MUTAR_ORCAMENTO"
+DEMOROU = "demorou sem mutante"
+SEM_PRAZO = "não coube no prazo"
+MINIMO_DO_TETO_S = 5
 LIGA_NO_FILHO = "COVERAGE_PROCESS_START"
 FILHO_NAO_GRAVA = {"os.fork", "os.forkpty", "os.kill", "os.killpg"}
 PASTA_DO_VITEST = ".sandcastle"
@@ -246,14 +252,84 @@ def _gravar_mapa(cobertura, pasta, arquivo, cegos):
     _gravar(Path(pasta, nome_do_mapa(arquivo)), mapa)
 
 
+def nome_da_selecao(arquivo):
+    return arquivo.replace("/", "__") + ".selecao.json"
+
+
+def teto(orcamento):
+    return min(orcamento / 2, max(orcamento / 4, MINIMO_DO_TETO_S))
+
+
+class Estourou(BaseException):
+    pass
+
+
+def _com_relogio(teste, limite):
+    estourou = []
+
+    def parar(*_):
+        estourou.append(True)
+        raise Estourou
+
+    anterior = signal.signal(signal.SIGALRM, parar)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, limite, 1)
+        codigo = rodar_testes([teste], {})
+    except (Estourou, SystemExit):
+        codigo = 1
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, anterior)
+    return codigo, bool(estourou)
+
+
+def _um_vizinho(teste, orcamento, gasto):
+    resto = orcamento - gasto
+    if resto <= 0:
+        return SEM_PRAZO, 0
+    limite = min(resto, teto(orcamento))
+    inicio = time.monotonic()
+    codigo, estourou = _com_relogio(teste, limite)
+    motivo = None if codigo in (0, 5) else "falhou sem mutante"
+    if estourou:
+        motivo = DEMOROU if limite < resto else SEM_PRAZO
+    return motivo, time.monotonic() - inicio
+
+
+def rodar_em_partes(testes, obrigatorios, orcamento, selecao):
+    fora, rodou, total, gasto = {}, False, 0.0, 0.0
+    for teste in sorted(testes, key=lambda t: t not in obrigatorios):
+        inicio = time.monotonic()
+        if teste in obrigatorios:
+            codigo = rodar_testes([teste], {})
+            if codigo not in (0, 5):
+                return codigo
+            motivo = None
+        else:
+            _gravar(selecao, {"fora": fora, "rodando": teste})
+            motivo, durou = _um_vizinho(teste, orcamento, gasto)
+            gasto += durou
+            codigo = 0
+        if motivo:
+            fora[teste] = motivo
+        else:
+            rodou = rodou or codigo == 0
+            total += time.monotonic() - inicio
+    _gravar(selecao, {"fora": fora, "segundos": total})
+    return 0 if rodou else 5
+
+
 def coletar(pasta, arquivo, testes):
+    obrigatorios = os.environ.pop(OBRIGATORIOS, "")
+    orcamento = float(os.environ.pop(ORCAMENTO, 0))
     pasta_da_rodada = tempfile.mkdtemp(dir=pasta)
     cobertura = _iniciar_cobertura(pasta_da_rodada, arquivo)
     Resultado.cobertura = cobertura
     cegos = set()
     if cobertura:
         _vigiar_filhos(cegos)
-    codigo = rodar_testes(testes, {})
+    proprios = json.loads(obrigatorios) if obrigatorios else testes
+    codigo = rodar_em_partes(testes, proprios, orcamento, Path(pasta, nome_da_selecao(arquivo)))
     if cobertura and codigo == 0:
         try:
             _gravar_mapa(cobertura, pasta, arquivo, cegos)

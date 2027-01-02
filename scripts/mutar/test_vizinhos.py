@@ -1,0 +1,86 @@
+import unittest
+
+from scripts.mutar import aqui, relatorio, vizinhos
+from scripts.mutar.apoio_de_teste_mutar import Repo
+
+CODIGO = "def vale(a, b):\n    return a < b\n"
+CASO = "import time\nimport unittest\nimport m\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        {}\n"
+PROPRIO = CASO.format("self.assertFalse(m.vale(2, 2))")
+
+
+def mata(pedido):
+    mutante = {"arquivo": pedido.arquivo, "linha": 2, "operador": "Lt", "codigo": "<", "mutacao": "<="}
+    return 1, [mutante | {"estado": "morto" if aqui.time.monotonic() < pedido.fim else "nao_rodado"}]
+
+
+class Vizinhos(Repo):
+    def rodar(self, prazo_s=60, motor=mata, **testes):
+        self.commitar(m="def vale(a, b):\n    return True\n", **testes)
+        self.escrever("m.py", CODIGO)
+        return aqui.rodar(self.raiz, "HEAD", motor, aqui.Limites(prazo_s, 1, lambda _: None))
+
+    def test_vizinho_que_falha_fica_de_fora_com_o_nome_no_relatorio(self):
+        dados = self.rodar(test_m=PROPRIO, test_ruim=CASO.format("self.fail('quebrado')"))
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
+        self.assertEqual(dados["arquivos"][0]["testes"], ["test_m.py"])
+        self.assertIn("de fora (falhou sem mutante): test_ruim.py", relatorio.texto(dados))
+
+    def test_vizinho_que_demora_fica_de_fora_e_os_outros_ficam(self):
+        dados = self.rodar(
+            20, test_m=PROPRIO, test_lento=CASO.format("time.sleep(60)"), test_outro=CASO.format("m.vale(1, 2)")
+        )
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(dados["arquivos"][0]["testes"], ["test_m.py", "test_outro.py"])
+        self.assertIn("de fora (demorou sem mutante): test_lento.py", relatorio.texto(dados))
+        self.assertLess(dados["segundos"], 15)
+
+    def test_vizinho_que_derruba_o_processo_fica_de_fora(self):
+        dados = self.rodar(test_m=PROPRIO, test_mata=CASO.format("import os; os._exit(3)"))
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(dados["arquivos"][0]["fora"], {"test_mata.py": "falhou sem mutante"})
+
+    def test_vizinho_que_so_falha_junto_dos_outros_sai_na_segunda_conferencia(self):
+        junto = CASO.format("import sys; m.vale(1, 2); self.assertNotIn('test_z', sys.modules)")
+        dados = self.rodar(test_m=PROPRIO, test_y=junto, test_z=CASO.format("m.vale(1, 2)"))
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(dados["arquivos"][0]["fora"], {"test_y.py": "falhou sem mutante"})
+
+    def test_teste_do_proprio_arquivo_que_falha_continua_obrigatorio(self):
+        dados = self.rodar(test_m=CASO.format("self.fail('quebrado')"), test_outro=CASO.format("pass"))
+        self.assertIn("os testes de m.py falham sem mutante", dados["problemas"][0])
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+
+    def test_teste_mudado_na_entrega_tambem_e_obrigatorio(self):
+        self.commitar(m="def vale(a, b):\n    return True\n", test_m=PROPRIO, test_novo=CASO.format("pass"))
+        self.escrever("m.py", CODIGO)
+        self.escrever("test_novo.py", CASO.format("self.fail('quebrado')"))
+        dados = aqui.rodar(self.raiz, "HEAD", self.fail, aqui.Limites(60, 1, lambda _: None))
+        self.assertIn("os testes de m.py falham sem mutante", dados["problemas"][0])
+
+    def test_sem_nenhum_teste_que_passe_nao_mede_nem_aprova(self):
+        dados = self.rodar(test_ruim=CASO.format("self.fail('quebrado')"), motor=self.fail)
+        self.assertIn("nenhum teste de m.py passou sem mutante: test_ruim.py", dados["problemas"])
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+
+    def test_prazo_estourado_nos_testes_proprios_diz_quantos_ficaram_sem_medir(self):
+        dados = self.rodar(2, test_m=CASO.format("time.sleep(60)"))
+        self.assertRegex(" ".join(dados["problemas"]), r"faltaram (\d+) mutantes: m.py \(\1\)")
+        self.assertFalse(dados["arquivos"][0]["medido"])
+        self.assertNotIn("APROVADO", relatorio.texto(dados).splitlines())
+
+
+class Obrigatorios(unittest.TestCase):
+    def test_homonimo_exato_e_mudado_sao_obrigatorios_e_vem_primeiro(self):
+        testes = ["p/test_a.py", "p/test_crew.py", "p/test_crew_pasta.py", "p/test_z.py"]
+        self.assertEqual(
+            vizinhos.obrigatorios("p/crew.py", testes, {"p/test_z.py": {1}}), ["p/test_crew.py", "p/test_z.py"]
+        )
+
+    def test_sem_homonimo_exato_valem_os_de_sufixo(self):
+        testes = ["p/test_a.py", "p/test_m_bordas.py"]
+        self.assertEqual(vizinhos.obrigatorios("p/m.py", testes, {}), ["p/test_m_bordas.py"])
+
+
+if __name__ == "__main__":
+    unittest.main()

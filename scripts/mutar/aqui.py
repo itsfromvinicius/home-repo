@@ -10,7 +10,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.mutar import diff, js_stryker, ligados, ordem, processos, python_cosmic, relatorio
+from scripts.mutar import diff, js_stryker, ligados, ordem, processos, python_cosmic, relatorio, vizinhos
 from scripts.mutar.pedido import Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
@@ -48,6 +48,7 @@ def planejar(raiz, base):
     for arquivo in sorted(codigo):
         escolhidos = _selecionar(arquivo, testes[arquivo], dados["avisos"])
         item = {"arquivo": arquivo, "linhas": diff.intervalos(codigo[arquivo]), "testes": escolhidos}
+        item["obrigatorios"] = vizinhos.obrigatorios(arquivo, escolhidos, mudadas)
         dados["arquivos"].append(item | {"no_arquivo": None, "nas_linhas": 0, "medido": False})
         if not escolhidos:
             dados["problemas"].append(f"nenhum teste importa o código mudado em {arquivo}")
@@ -153,37 +154,119 @@ def _dependencias(raiz):
     return tuple((p, p.stat().st_ctime_ns, dict(_alteracoes(p))) for p in pastas if p.is_dir())
 
 
-def _coletar(rodada, item, linhas, dados):
-    rodada.avisar(f"andamento: {item['arquivo']}: cobertura por teste")
-    comando = f"export {ordem.COLETAR}=1; {comando_em_ordem(item['arquivo'], item['testes'])}"
-    Path(os.environ[ordem.PASTA], ordem.nome_do_mapa(item["arquivo"])).unlink(missing_ok=True)
-    gasto, ruim = sem_mutantes(rodada.copias[:1], comando, rodada.fim)
-    if ruim:
-        dados["problemas"].append(f"os testes de {item['arquivo']} falham sem mutante:\n{_fim_da_falha(ruim)}")
-        return None
-    mapa = ordem.ler_mapa(os.environ[ordem.PASTA], item["arquivo"])
-    inteiras = sorted(n for n in linhas if ordem.selecionar(mapa, Path(rodada.copias[0], item["arquivo"]), [n]) is None)
+def _registrar(dados, arquivo, fora):
+    item = next(i for i in dados["arquivos"] if i["arquivo"] == arquivo)
+    if not fora:
+        return
+    item.setdefault("fora", {}).update(fora)
+    for lista in (item, item.get("repeticao", {})):
+        if "testes" in lista:
+            lista["testes"] = [t for t in lista["testes"] if t not in item["fora"]]
+
+
+def _falha_sem_mutante(arquivo, ruim, dados):
+    dados["problemas"].append(f"os testes de {arquivo} falham sem mutante:\n{_fim_da_falha(ruim)}")
+
+
+def _sem_teste_que_passe(alvo, fora, dados):
+    if alvo.so is None:
+        dados["problemas"].append(f"nenhum teste de {alvo.arquivo} passou sem mutante: {', '.join(sorted(fora))}")
+
+
+def _triar_js(rodada, alvo, restante, dados):
+    proprios = [t for t in alvo.testes if t in alvo.obrigatorios]
+    gasto = 0
+    if proprios:
+        gasto, ruim = sem_mutantes(rodada.copias[:1], comando_dos_testes(proprios), rodada.fim)
+        if ruim:
+            if time.monotonic() < rodada.fim:
+                _falha_sem_mutante(alvo.arquivo, ruim, dados)
+            return None
+
+    def executar(teste, fim):
+        return sem_mutantes(rodada.copias[:1], comando_dos_testes([teste]), min(fim, rodada.fim))
+
+    return vizinhos.triar_js(alvo.testes, proprios, restante - gasto, executar), 0, None
+
+
+def _coletar(rodada, alvo, restante, dados):
+    def executar(exportar, ficam):
+        comando = exportar + comando_em_ordem(alvo.arquivo, ficam)
+        return sem_mutantes(rodada.copias[:1], comando, rodada.fim)
+
+    Path(os.environ[ordem.PASTA], ordem.nome_do_mapa(alvo.arquivo)).unlink(missing_ok=True)
+    return vizinhos.coletar(alvo, restante, executar)
+
+
+def _avisar_linhas_inteiras(rodada, alvo, dados):
+    mapa = ordem.ler_mapa(os.environ[ordem.PASTA], alvo.arquivo)
+    fonte = Path(rodada.copias[0], alvo.arquivo)
+    inteiras = sorted(n for n in alvo.linhas if ordem.selecionar(mapa, fonte, [n]) is None)
     if inteiras:
         onde = ", ".join(f"{a}" if a == b else f"{a}-{b}" for a, b in diff.intervalos(inteiras))
         dados["avisos"].append(
-            f"{item['arquivo']}, linhas {onde}: rodou o arquivo de teste todo (a cobertura não viu teste nelas ou elas rodam fora de um teste)"
+            f"{alvo.arquivo}, linhas {onde}: rodou o arquivo de teste todo (a cobertura não viu teste nelas ou elas rodam fora de um teste)"
         )
-    return gasto
 
 
-def _medir_com_a_carga_dos_mutantes(rodada, item, comando, dados):
-    copias = rodada.copias if Path(item["arquivo"]).suffix in diff.PYTHON else rodada.copias[:1]
-    rodada.avisar(f"andamento: {item['arquivo']}: testes sem mutante em {len(copias)} cópias juntas")
+def _sem_mutante_nenhum(rodada, alvo, dados):
+    rodada.avisar(f"andamento: {alvo.arquivo}: cobertura por teste")
+    restante = min(rodada.fim - time.monotonic(), PRAZO_SEM_MUTANTE_S)
+    python = Path(alvo.arquivo).suffix in diff.PYTHON
+    feito = (_coletar if python else _triar_js)(rodada, alvo, restante, dados)
+    if not feito:
+        return None
+    fora, gasto, ruim = feito
+    _registrar(dados, alvo.arquivo, fora)
+    testes = [t for t in alvo.testes if t not in fora]
+    if not testes:
+        _sem_teste_que_passe(alvo, fora, dados)
+        return None
+    if ruim:
+        if time.monotonic() < rodada.fim:
+            _falha_sem_mutante(alvo.arquivo, ruim, dados)
+        return None
+    if python:
+        _avisar_linhas_inteiras(rodada, alvo, dados)
+    return testes, gasto
+
+
+def _pelas_linhas(alvo, testes):
+    linhas = ",".join(map(str, sorted(alvo.linhas)))
+    return f"export {ordem.LINHAS}={linhas}; {comando_em_ordem(alvo.arquivo, testes)}"
+
+
+def _juntos(rodada, comando, copias, avisar_que_juntos_falham):
     gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
     if ruim and len(copias) > 1 and time.monotonic() < rodada.fim:
         juntos, copias = _fim_da_falha(ruim), copias[:1]
         gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
         if not ruim:
-            dados["avisos"].append(f"{item['arquivo']} rodou com 1 processo: os testes falham quando juntos:\n{juntos}")
-    if ruim and time.monotonic() < rodada.fim:
-        dados["problemas"].append(f"os testes de {item['arquivo']} falham sem mutante:\n{_fim_da_falha(ruim)}")
-        return None
-    return gasto, copias
+            avisar_que_juntos_falham(juntos)
+    return gasto, ruim, copias
+
+
+def _medir_com_a_carga_dos_mutantes(rodada, alvo, testes, dados):
+    copias = rodada.copias if Path(alvo.arquivo).suffix in diff.PYTHON else rodada.copias[:1]
+    rodada.avisar(f"andamento: {alvo.arquivo}: testes sem mutante em {len(copias)} cópias juntas")
+
+    def avisar(juntos):
+        dados["avisos"].append(f"{alvo.arquivo} rodou com 1 processo: os testes falham quando juntos:\n{juntos}")
+
+    while True:
+        gasto, ruim, copias = _juntos(rodada, _pelas_linhas(alvo, testes), copias, avisar)
+        if not ruim or time.monotonic() >= rodada.fim:
+            return gasto, copias, testes
+        vizinhanca = [t for t in testes if t not in alvo.obrigatorios]
+        if not vizinhanca:
+            _falha_sem_mutante(alvo.arquivo, ruim, dados)
+            return None
+        fora = vizinhos.culpados(ruim.saida, vizinhanca)
+        _registrar(dados, alvo.arquivo, dict.fromkeys(fora, vizinhos.FALHOU))
+        testes = [t for t in testes if t not in fora]
+        if not testes:
+            _sem_teste_que_passe(alvo, fora, dados)
+            return None
 
 
 @dataclass(frozen=True)
@@ -192,6 +275,7 @@ class Alvo:
     testes: list
     linhas: set
     so: frozenset | None = None
+    obrigatorios: tuple | list = ()
 
 
 class CopiaSuja(Exception):
@@ -227,20 +311,19 @@ def _mutar_com(rodada, alvo, dados):
 
 
 def _medir(rodada, alvo, dados):
-    arquivo, testes = alvo.arquivo, alvo.testes
-    item = {"arquivo": arquivo, "testes": testes}
-    comando = comando_em_ordem(arquivo, testes)
-    inteiro = 0
-    if Path(arquivo).suffix in diff.PYTHON and time.monotonic() < rodada.fim:
-        inteiro = _coletar(rodada, item, alvo.linhas, dados)
-    if inteiro is None or time.monotonic() >= rodada.fim:
+    arquivo = alvo.arquivo
+    if time.monotonic() >= rodada.fim:
         return None
-    pelas_linhas = f"export {ordem.LINHAS}={','.join(map(str, sorted(alvo.linhas)))}; {comando}"
-    medido = _medir_com_a_carga_dos_mutantes(rodada, item, pelas_linhas, dados)
+    triados = _sem_mutante_nenhum(rodada, alvo, dados)
+    if not triados or time.monotonic() >= rodada.fim:
+        return None
+    testes, inteiro = triados
+    medido = _medir_com_a_carga_dos_mutantes(rodada, alvo, testes, dados)
     if not medido or time.monotonic() >= rodada.fim:
         return None
     _conferir_copias(rodada, arquivo)
-    gasto, copias = medido
+    gasto, copias, testes = medido
+    comando = comando_em_ordem(arquivo, testes)
     limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
     if Path(arquivo).suffix in diff.JS:
         comando = comando_em_ordem(arquivo, testes, stryker=copias[0])
@@ -265,14 +348,29 @@ def _medir(rodada, alvo, dados):
         return None
 
 
+def _contar_sem_medir(rodada, arquivo, linhas, dados):
+    if Path(arquivo).suffix not in diff.PYTHON:
+        return None
+    pedido = Pedido(rodada.raiz, rodada.copias[0], arquivo, linhas, "true", 30, fim=rodada.fim, fatia=rodada.fatia)
+    try:
+        return python_cosmic.mutar(pedido)
+    except (OSError, subprocess.CalledProcessError) as erro:
+        dados["problemas"].append(f"não contei os mutantes de {arquivo}: {erro}")
+        return None
+
+
 def _um_arquivo(rodada, item, linhas, dados):
-    feito = _mutar_com(rodada, Alvo(item["arquivo"], item["testes"], linhas), dados)
+    arquivo = item["arquivo"]
+    alvo = Alvo(arquivo, item["testes"], linhas, obrigatorios=item["obrigatorios"])
+    feito = _mutar_com(rodada, alvo, dados)
+    if not feito and time.monotonic() >= rodada.fim:
+        dados["problemas"].append(f"PARCIAL: prazo interno estourado antes de mutar {arquivo}")
+        feito = _contar_sem_medir(rodada, arquivo, linhas, dados)
     if not feito:
-        if time.monotonic() >= rodada.fim:
-            dados["problemas"].append(f"PARCIAL: prazo interno estourado antes de mutar {item['arquivo']}")
         return
     total, mutantes = feito
-    item.update(no_arquivo=total, nas_linhas=len(mutantes), medido=True)
+    medido = not mutantes or any(m["estado"] != "nao_rodado" for m in mutantes)
+    item.update(no_arquivo=total, nas_linhas=len(mutantes), medido=medido)
     dados["mutantes"] += mutantes
 
 
@@ -316,7 +414,7 @@ def _repetir_sobreviventes(rodada, dados):
     for item in dados["arquivos"]:
         arquivo = item["arquivo"]
         candidatos = _selecionar(arquivo, maiores.get(arquivo, []), dados["avisos"])
-        testes = [t for t in candidatos if t not in item["testes"]]
+        testes = [t for t in candidatos if t not in item["testes"] and t not in item.get("fora", {})]
         if testes:
             _repetir(rodada, item, testes, dados)
 
