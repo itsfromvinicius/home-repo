@@ -36,6 +36,8 @@ No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como d
 
 `scripts/fabrica/mudanca_de_fluxo.py` compara o fluxo antes e depois. Pergunta ao dono quando há segredo ou permissão de escrita nova, gatilho trocado, ação de terceiros nova, mudança em quem aprova ou mescla, ou código da PR que pode rodar com chave; também com arquivo ilegível ou ação própria. Segue sem perguntar quando só muda `run-name` ou comentário, e quando nenhum item vale. Fluxo que roda num ramo com escrita, ou sem declarar só leitura, pergunta em qualquer outra mudança.
 
+Segredo, environment e escrita contam por trabalho (`job`); sem `permissions`, vale como escrita. Trabalho que tem chave e baixa código (ponta da PR, `git fetch`, artefato) pergunta em qualquer mudança. Nome novo de trabalho igual ao de um check da mescla, ou montado por expressão, também pergunta. O script não lê o que os comandos chamados fazem por dentro: isso fica com a revisão.
+
 ## Caminho rigoroso
 
 Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `scripts/fabrica/` e o restante da lista em `porteiro.py`). O código é `scripts/fabrica/travas.py` e `rigor.py`, sempre o da principal.

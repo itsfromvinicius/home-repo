@@ -4,7 +4,7 @@ import re
 import sys
 from collections import Counter
 
-from scripts.fabrica import fluxos
+from scripts.fabrica import fluxos, laco
 from scripts.freios.sim_no_pedido import decide_a_mescla
 
 PONTA_DA_PR = re.compile(
@@ -18,6 +18,7 @@ CHAVE_NO_TEXTO = re.compile(r"(?i)\bsecrets\b|\.token\b|\bgithub *[\[)]")
 ILEGIVEL = "não consegui ler o fluxo"
 APROVA = "mexe em quem aprova ou mescla"
 PADRAO = "padrão do repositório"
+DA_MESCLA = (*laco.DO_CODIGO, laco.REGISTRO)
 
 
 def ler(texto):
@@ -119,7 +120,13 @@ def roda_codigo_com_chave(antes, depois, texto):
     return junta_ponta_e_chave(antes, depois)
 
 
+def checks(dados):
+    return {str(job.get("name") or dono) for dono, job in trabalhos(dados).items()}
+
+
 def item_da_lista(antes, depois, novo):
+    if any(nome in DA_MESCLA or "${{" in nome for nome in checks(depois) - checks(antes)):
+        return APROVA
     if segredos(depois) - segredos(antes):
         return "pede segredo novo"
     if escritas(depois) - escritas(antes):

@@ -92,6 +92,17 @@ class CadaItemQuePara(unittest.TestCase):
         self.assertEqual([nome], recusados(BASE, BASE.replace("echo oi", "echo tchau"), nome))
         self.assertEqual([nome], mudanca_de_fluxo.recusados([nome], dict, lambda: {nome: BASE}, ABERTOS))
 
+    def test_trabalho_com_nome_de_check_da_mescla_para(self):
+        nomes = ("Freios", "Auditoria de dependências", "Registro da PR", "${{ vars.X }}")
+        casos = [(BASE, BASE.replace("  a:\n", f"  a:\n    name: {nome}\n")) for nome in nomes]
+        casos += [(None, casos[0][1]), (BASE, BASE.replace("  a:\n", "  Freios:\n"))]
+        for antes, depois in casos:
+            with self.subTest(depois=depois):
+                self.assertEqual("mexe em quem aprova ou mescla", mudanca_de_fluxo.motivo(NOME, antes, depois))
+        ja_tinha = casos[0][1]
+        self.assertIsNone(mudanca_de_fluxo.motivo(NOME, ja_tinha, ja_tinha.replace("echo oi", "echo tchau")))
+        self.assertIsNone(mudanca_de_fluxo.motivo(NOME, BASE, BASE.replace("  a:\n", "  a:\n    name: Outro\n")))
+
     def test_principal_com_chave_que_passa_a_baixar_a_ponta_da_pr_para(self):
         antes = ESCREVE.replace("on: pull_request", "on: workflow_run")
         depois = antes.replace("checkout@aaa", "checkout@aaa\n        with: {ref: '${{ github.event.x.head.sha }}'}")
