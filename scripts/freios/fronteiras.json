@@ -69,6 +69,7 @@
       "sim_no_pedido"
     ],
     "scripts/mutar": [
+      "ligados",
       "relatorio"
     ],
     "scripts/video": [

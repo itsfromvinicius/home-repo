@@ -232,9 +232,10 @@ flowchart TB
   T --> S{"São listas em que os dois só acrescentaram?"}
   S -- "sim" --> J2["Um script junta, sem LLM"]:::run --> V
   S -- "não" --> C["update-branch junta as duas versões (Opus 5.6)"]:::run
-  C -- "juntou" --> X{"Ajustou arquivo sem conflito?"}
+  C -- "juntou" --> X{"Código novo sem teste que o prove?"}
   X -- "não" --> V{"O commit anterior era CLEAN?"}
-  X -- "sim" --> R
+  X -- "sim, menos de duas revisões" --> R
+  X -- "sim, já teve duas" --> N2["needs-a-human, sem 3ª revisão"]:::dono
   V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
   V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
   M -- "check vermelho" --> F["agent:implement"]:::run
@@ -248,11 +249,9 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-O update-branch também ajusta, sem marcador, arquivo da própria PR que a junção quebrou; aí o commit novo passa por review.
+O update-branch muda, cria, move ou apaga qualquer arquivo versionado que a junção exigir, inclusive `.github/`; menos `.git/`, segredos e fora do repositório. A PR lista o que mudou fora do conflito ([regra](agents/atualizacao-de-ramo.md)).
 
 PR em conflito, da Fábrica ou de worker (`pi/*`), anda na primeira rodada (relógio da VPS: 10 min). O `agent:implement` junta a main antes de abrir a PR; no conflito, a mesma sessão resolve e testa (`juntar.py`) ou abre com o motivo e `agent:update-branch`.
-
-PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Se a PR não mexe em `.github`, a pasta tem de ficar idêntica à da main. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
 
 Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 
