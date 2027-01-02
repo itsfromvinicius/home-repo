@@ -39,7 +39,9 @@ function acao(item, tipo) {
   if (copia.certo) return link(item, tipo, "Copiado: abrir o post") + COMO;
   return `<p class="falhou" role="alert">Não consegui copiar. Selecione e copie o texto acima.</p>${COPIAR("Tentar copiar")}${link(item, tipo, "Já copiei: abrir o post")}${COMO}`;
 }
-const tipoDe = (item) => tipoEscolhido.get(item.id) ?? Object.keys(item.rascunhos)[0];
+const tipoDe = (item) =>
+  [tipoEscolhido.get(item.id), item.abertos[0]].find((tipo) => tipo in item.rascunhos) ??
+  Object.keys(item.rascunhos)[0];
 const aba = (item, tipo) =>
   `<button class="tipo" data-ver="${tipo}" aria-pressed="${tipo === tipoDe(item)}">${NOMES[tipo]}</button>`;
 const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}"${tipo === tipoDe(item) ? "" : " hidden"}>

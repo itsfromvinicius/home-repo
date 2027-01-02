@@ -172,6 +172,37 @@ class UmPorTela(Tela):
         self.reler()
         self.assertEqual(self.pagina.evaluate(NA_TELA), [DOIS])
 
+    def campos(self, numero):
+        return self.artigo(numero, ".rascunho").evaluate_all(
+            "es => es.filter((e) => e.getClientRects().length).map((e) => e.dataset.tipo)"
+        )
+
+    def test_recarregar_mostra_o_postei_do_tipo_aberto_no_x(self):
+        self.contexto.grant_permissions(["clipboard-read"])
+        self.contexto.route("https://x.com/**", lambda rota: rota.fulfill(body="X de teste"))
+        self.artigo(UM, '[data-ver="quote"]').click()
+        self.artigo(UM, ".copiar").click()
+        with self.pagina.expect_popup() as aberta:
+            self.artigo(UM, '[data-tipo="quote"] .abrir').click()
+        aberta.value.close()
+        self.artigo(UM, '[data-tipo="quote"] [data-a="postei"]').wait_for()
+        self.pagina.reload()
+        self.na_tela(UM)
+        self.assertEqual((self.campos(UM), self.campos(DOIS)), (["quote"], ["reply"]))
+        self.assertTrue(self.dentro(UM, '[data-tipo="quote"] [data-a="postei"]'))
+        self.foto("paginas-recarregado")
+        self.artigo(UM, '[data-ver="reply"]').click()
+        self.reler()
+        self.assertEqual(self.campos(UM), ["reply"])
+
+    def test_tipo_escolhido_que_saiu_da_lista_nao_esconde_o_campo(self):
+        lido = self.pagina.evaluate("fetch('responder.json').then(r => r.json())")
+        self.artigo(UM, '[data-ver="quote"]').click()
+        del lido["itens"][0]["rascunhos"]["quote"]
+        self.contexto.route("**/responder.json", lambda rota: rota.fulfill(json=lido))
+        self.reler()
+        self.assertEqual(self.campos(UM), ["reply"])
+
     def test_deitado_o_post_continua_legivel_e_o_botao_se_alcanca(self):
         self.pagina.set_viewport_size({"width": 568, "height": 320})
         ler = self.artigo(UM, ".ler")
