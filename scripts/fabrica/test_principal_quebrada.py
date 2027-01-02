@@ -166,6 +166,7 @@ class DiariaSemPrazo(Caso):
                 self.assertIn("actions/runs/95", parada["body"])
                 self.assertIsNone(self.diaria(jobs, conclusao))
                 self.assertIsNone(self.diaria(jobs, conclusao, execucao=96))
+                self.assertIsNone(self.diaria([("Testes (4 de 5)", "cancelled", PRAZO)], conclusao, execucao=97))
                 self.assertEqual(1, len(self.api.issues))
 
     def test_cancelamento_comum_nao_abre_parada(self):
