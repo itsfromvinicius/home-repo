@@ -15,8 +15,11 @@ TITULO = "Funciona"
 PRINT = re.compile(r"/tmp/evidence/[\w.-]+\.png")
 ARQUIVO_DE_TESTE = re.compile(r"(?:^|/)test_[^/]+$|\.test\.\w+$")
 RODA_TESTE = re.compile(
-    r"^(?:\w+=\S+\s+)*(?:(?:python3?\s+(?:-[A-Za-z]\s+)*-m\s+)?(?:unittest|pytest)"
-    r"|(?:npx\s+)?vitest|npm\s+(?:run\s+)?test|node\s+--test)\b"
+    r"(?<![\w.-])(?:(?:python[\d.]*\s+(?:-[A-Za-z]\s+)*-m\s+)?(?:unittest|pytest)"
+    r"|(?:npx\s+)?vitest|p?npm\s+(?:run\s+)?test|node\s+--test)\b"
+)
+OUTRO_USO = re.compile(
+    r"(?<![\w./-])(?:\./\w|(?:python3?|node|bash|sh|npx|npm|tsx|curl|gh|agent-browser|navegador|simulador)\b)", re.I
 )
 
 
@@ -56,8 +59,8 @@ def teste_que_ensaia(comando, raiz):
 
 
 def so_teste_de_unidade(usado, raiz):
-    comandos = [um.strip(" `") for um in re.split(r"&&|;", usado) if um.strip(" `")]
-    return all(RODA_TESTE.match(um) and not teste_que_ensaia(um, raiz) for um in comandos)
+    resto, testes = RODA_TESTE.subn(" ", usado)
+    return bool(testes) and not OUTRO_USO.search(resto) and not teste_que_ensaia(usado, raiz)
 
 
 def so_texto(arquivos):

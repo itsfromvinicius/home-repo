@@ -40,8 +40,17 @@ class Funciona(unittest.TestCase):
             "python -m pytest x; npx vitest run",
             "CI=1 npm test",
             "`node --test a.ts`",
+            "Rodei `python3 -m unittest scripts.fabrica.test_solto` e passou",
+            "cd /tmp && timeout 60 python3 -P -m unittest scripts.fabrica.test_solto | tail -3",
+            "python3.12 -m unittest x; .venv/bin/pytest x; pnpm test",
         ):
             self.assertIn("sozinho não responde", self.falta(used=comando), comando)
+
+    def test_uso_real_contado_junto_do_teste_responde(self):
+        teste = "python3 -m unittest scripts.fabrica.test_solto"
+        for uso in ("abri a página no navegador", "python3 scripts/x.py", "./x.sh", "ensaiei com o Simulador"):
+            self.assertIsNone(self.falta(used=f"{teste} e {uso}"), uso)
+        self.assertIsNone(self.falta(used="abri a página e cliquei em Enviar"))
 
     def test_mudanca_so_de_teste_e_usada_rodando_o_teste(self):
         roda = {"used": "python3 -m unittest scripts.fabrica.test_solto"}
