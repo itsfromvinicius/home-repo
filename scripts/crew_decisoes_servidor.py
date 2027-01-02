@@ -136,7 +136,8 @@ class Porteiro(BaseHTTPRequestHandler):
         if extra:
             self.mandar(200, *extra)
         elif self.path == "/api/lista":
-            self.responder(200, dict(crew.module("crew_decisoes").lista(), volta=self.server.volta))
+            lista = crew.module("crew_decisoes").lista()
+            self.responder(200, dict(lista, volta=self.server.volta, conversa=bool(self.server.conversa)))
         else:
             self.mandar_arquivo()
 

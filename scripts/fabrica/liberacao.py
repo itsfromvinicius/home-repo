@@ -55,6 +55,16 @@ def solta(cliente, bloqueio):
     return bloqueio["state"] == "closed" or so_falta_a_prova(cliente, bloqueio)
 
 
+def recusar(cliente, escrita, numero, recusa):
+    marca = "<!-- fabrica:fila-recusa -->"
+    texto = f"A fila não vai soltar este pedido sozinha.\n\nMotivo: {recusa.motivo}\n\nO que fazer: {recusa.saida}"
+    rota = f"issues/{numero}/comments"
+    corpos = [item.get("body") or "" for item in cliente.todas(rota)]
+    if any(corpo.startswith(marca) and texto in corpo for corpo in corpos):
+        return
+    escrita.pedir("POST", rota, {"body": f"{marca}\n{texto} <!-- factory:status -->"})
+
+
 def avisar(cliente, escrita, numero, bloqueios):
     for bloqueio in bloqueios:
         pr, motivo = situacao(cliente, bloqueio)
