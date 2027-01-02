@@ -67,6 +67,27 @@ class Conferir(unittest.TestCase):
                 self.assertIn("ilegível", achado.motivo)
                 self.assertIn("Depende da PR: #123", achado.saida)
 
+    def test_jeitos_vizinhos_de_escrever_a_linha_tambem_seguram(self):
+        corpos = (
+            "Depende da PR #5",
+            "Depende da PR #5, que traz o leitor.",
+            "Depende das PRs: #6, #5",
+            "Depende das PRs #6 e #5",
+            "- [ ] Depende da PR: #5",
+            "- [x] Depende da PR: #5",
+        )
+        entrou = pr("closed", True)
+        for corpo in corpos:
+            with self.subTest(corpo=corpo):
+                achado = impedimento(corpo, pr5=pr(), pr6=entrou)
+                self.assertEqual("espera a PR #5 entrar na main", achado and achado.motivo)
+                self.assertIsNone(impedimento(corpo, pr5=entrou, pr6=entrou))
+
+    def test_frase_que_so_cita_uma_pr_nao_segura(self):
+        for corpo in ("Não depende da PR #5", "Depende da PR certa entrar", "O texto depende da PR: #5"):
+            with self.subTest(corpo=corpo):
+                self.assertIsNone(impedimento(corpo))
+
     def test_numero_que_nao_e_pr_pede_conserto_da_linha(self):
         achado = dependencia_de_pr.impedimento("Depende da PR: #5", falha(404))
         self.assertIn("#5 não é uma PR", achado.motivo)

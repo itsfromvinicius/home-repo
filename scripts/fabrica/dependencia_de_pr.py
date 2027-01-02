@@ -3,10 +3,13 @@ import subprocess
 from typing import NamedTuple
 
 from scripts.freios.github_api import ErroDoGitHub
-from scripts.freios.registro_texto import linhas_que_valem, valores_distintos
+from scripts.freios.registro_texto import linhas_que_valem
 
 CAMPO = "Depende da PR"
 NUMEROS = re.compile(r"#[1-9][0-9]{0,6}(?:(?: *, *| +e +)#[1-9][0-9]{0,6})*")
+LINHA = re.compile(
+    rf"(?:\[[ x]\] *)?depende das? prs?(?:\s*:(?P<campo>.*)|\s+(?P<solta>{NUMEROS.pattern})\b.*)", re.IGNORECASE
+)
 CORRIGIR = f"Corrija a linha `{CAMPO}: #123` no corpo da issue, ou apague-a se não há dependência."
 
 
@@ -31,8 +34,13 @@ def da_pr(numero, ler_pr):
     return Impedimento(f"a PR #{numero} fechou sem entrar", CORRIGIR)
 
 
+def registradas(corpo):
+    linhas = filter(None, (LINHA.fullmatch(linha.texto) for linha in linhas_que_valem(corpo)))
+    return [(linha["campo"] or linha["solta"] or "").strip() for linha in linhas]
+
+
 def impedimento(corpo, ler_pr):
-    valores = valores_distintos([linha.texto for linha in linhas_que_valem(corpo)], CAMPO)
+    valores = registradas(corpo)
     if not all(NUMEROS.fullmatch(valor) for valor in valores):
         return Impedimento(f"a linha `{CAMPO}` está ilegível", CORRIGIR)
     numeros = dict.fromkeys(int(numero) for valor in valores for numero in re.findall(r"[0-9]+", valor))
