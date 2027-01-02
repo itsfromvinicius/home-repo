@@ -268,9 +268,16 @@ def aplicar(cliente, pr, dados, acao):
     concluir(cliente, pr, dados, acao)
 
 
-def concluir(cliente, pr, dados, acao):
+def proposta(cliente, pr, dados, acao):
     decidido = vermelho.pedido(cliente, pr, dados, decidir(pr, dados, acao))
     pedido, segunda = travas.travar(cliente, pr, dados, decidido)
+    nome = pedido if isinstance(pedido, str) else type(pedido).__name__
+    print(f"passo #{pr['number']} {dados['head']} {nome}")
+    return pedido, segunda
+
+
+def concluir(cliente, pr, dados, acao):
+    pedido, segunda = proposta(cliente, pr, dados, acao)
     if motivo := motivo_do_desarme(pedido):
         desarmar(cliente, pr, motivo)
     if pedido == "agent:review" and not segunda and espera_merge_puro(pr, dados, acao):
@@ -315,8 +322,12 @@ def confirma_mescla(cliente, pr, dados):
         or (pr.get("body") or "") != dados["corpo"]
     ):
         return False
+    return verdes(cliente, head) and mesmo_parecer(cliente, numero, dados)
+
+
+def verdes(cliente, head):
     situacoes = laco.situacoes(laco.checks(cliente, head))
-    return all(valor == laco.VERDE for valor in situacoes.values()) and mesmo_parecer(cliente, numero, dados)
+    return all(valor == laco.VERDE for valor in situacoes.values())
 
 
 def mesmo_parecer(cliente, numero, dados):

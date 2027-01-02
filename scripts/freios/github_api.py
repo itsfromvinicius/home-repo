@@ -144,7 +144,7 @@ def ler_sensiveis(cliente, base):
     return caminhos_do_repo.ler_resposta(dados)
 
 
-def ler_pr(cliente, numero):
+def ler_pr(cliente, numero, *, somente_api=False):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     registros = cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews")
     arquivos = cliente.todas(f"pulls/{numero}/files")
@@ -161,7 +161,11 @@ def ler_pr(cliente, numero):
         "base": (pr.get("base") or {}).get("ref"),
     }
     dados["sensiveis_do_repo"] = ler_sensiveis(cliente, dados["base"])
-    dados = sim_herdado.herdar(os.environ.get("GITHUB_WORKSPACE") or ".", numero, dados)
+    if somente_api:
+        if sim_herdado.assinados_antes(dados["registros"], dados["head"]):
+            raise ErroDoGitHub("sim anterior: só o Actions pode conferir a junção com git")
+    else:
+        dados = sim_herdado.herdar(os.environ.get("GITHUB_WORKSPACE") or ".", numero, dados)
     prova = ler_prova(cliente, numero, dados)
     if not prova and "herdado" in dados:
         prova = ler_prova(cliente, numero, dict(dados, head=dados["herdado"]))
