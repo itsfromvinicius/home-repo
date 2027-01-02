@@ -1,7 +1,9 @@
 import base64
 import http.client
+import json
 import os
 import threading
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -18,6 +20,7 @@ except ImportError:
 NAVEGADORES = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
 COMMIT = "c" * 40
 PERGUNTA = dict(PRODUTO, pergunta="Qual versão?", opcoes=["Versão A", "Versão B"], recomendada="Versão A")
+TODOS_SAO_O_DONO = types.SimpleNamespace(atender=lambda *_: False, dono=lambda _: None, Recusa=PermissionError)
 MALICIOSO = """<!doctype html><meta name="viewport" content="width=device-width"><h1>Versões A e B</h1><p id="fim"></p>
 <script>
 const corpo = JSON.stringify({id: "ID", opcao: "Versão B", versao: "VERSAO", confirmado: true});
@@ -48,9 +51,10 @@ class ComPrototipo(Fabrica):
 
 
 class Servida(Caso):
-    def servir(self, api):
+    def servir(self, api, conversa=None):
         self.t.varrer(api)
         servidor = self.crew.module("crew_decisoes_servidor").montar(0, ["http://127.0.0.1"])
+        servidor.conversa = conversa
         self.casa = f"http://127.0.0.1:{servidor.server_port}"
         servidor.origens = frozenset([self.casa])
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
@@ -172,12 +176,38 @@ class Link(Servida):
             urllib.request.urlopen(self.casa + "/prototipo/7")
         self.assertEqual([], api.lidos)
 
+    def test_outra_pergunta_aberta_nao_serve_arquivo(self):
+        api = ComPrototipo()
+        self.servir(api)
+        api.lidos.clear()
+        for caso in ("fluxo", "merge", "produto"):
+            outra = dict(status="open", destrava=dict(caso=caso, numero=7, sha=COMMIT))
+            with self.subTest(caso), mock.patch.object(self.t, "feitas", return_value=[outra]):
+                self.assertIsNone(self.crew.module("crew_prototipo").pagina("/prototipo/7"))
+        self.assertEqual([], api.lidos)
+
+    def test_resposta_com_a_origem_do_prototipo_e_recusada(self):
+        self.servir(ComPrototipo(), conversa=TODOS_SAO_O_DONO)
+        cartao = self.cartao()
+        corpo = json.dumps(dict(id=cartao["id"], versao=cartao["versao"], opcao="Versão B")).encode()
+        for origem, codigo, estado_final in (("null", 403, "open"), (self.casa, 200, "answered")):
+            cabecalhos = {"Content-Type": "application/json", "Origin": origem}
+            pedido = urllib.request.Request(self.casa + "/api/responder", data=corpo, headers=cabecalhos)
+            try:
+                with urllib.request.urlopen(pedido) as resposta:
+                    dito = resposta.status
+            except urllib.error.HTTPError as erro:
+                dito = erro.code
+            with self.subTest(origem):
+                self.assertEqual(codigo, dito)
+                self.assertEqual(estado_final, self.crew.decisions()[cartao["id"]]["status"])
+
 
 @unittest.skipUnless(sync_playwright and os.path.isdir(NAVEGADORES), "playwright não está instalado")
 class NoCelular(Servida):
     def test_toca_ve_volta_e_o_prototipo_nao_responde(self):
         api = ComPrototipo()
-        self.servir(api)
+        self.servir(api, conversa=TODOS_SAO_O_DONO)
         cartao = self.cartao()
         for marca, valor in (("ID", cartao["id"]), ("VERSAO", cartao["versao"]), ("CASA", self.casa)):
             api.html = (api.html if "<script>" in api.html else MALICIOSO).replace(marca, valor)
@@ -195,8 +225,8 @@ class NoCelular(Servida):
         with tela.expect_popup() as aberta:
             tela.get_by_role("button", name="Abrir versões").tap()
         versoes = aberta.value
-        versoes.locator("#fim", has_text="barrado").wait_for()
-        self.assertEqual("barrado", versoes.inner_text("#fim").split()[-1])
+        versoes.locator("#fim:not(:empty)").wait_for()
+        self.assertEqual("barrado barrado barrado", versoes.inner_text("#fim"))
         self.assertEqual("null", versoes.evaluate("self.origin"))
         self.foto(versoes, "versoes")
         versoes.close()
