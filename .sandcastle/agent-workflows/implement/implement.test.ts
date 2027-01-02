@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { claudeCode, run } = vi.hoisted(() => ({ claudeCode: vi.fn(), run: vi.fn() }));
 
+vi.mock("node:child_process", () => ({ execFileSync: () => "null" }));
 vi.mock("@ai-hero/sandcastle", () => ({ claudeCode, run }));
 vi.mock("@ai-hero/sandcastle/sandboxes/no-sandbox", () => ({ noSandbox: vi.fn() }));
 
