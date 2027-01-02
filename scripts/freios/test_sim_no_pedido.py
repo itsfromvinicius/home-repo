@@ -1,8 +1,11 @@
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts.freios import sim_no_pedido as regra
-from scripts.freios.github_api import ErroDoGitHub
+from scripts.freios import test_registrar_na_pr as registrar
+from scripts.freios.github_api import ErroDoGitHub, Registro
+from scripts.freios.graves import sim_registrado
 
 HEAD = "a" * 40
 REPO = "dono/repo"
@@ -236,6 +239,20 @@ class SemPedidoAutorizado(unittest.TestCase):
         api = Api()
         api.pr["head"]["sha"] = "b" * 40
         self.assertFalse(cobre(api))
+
+
+class NoRegistro(unittest.TestCase):
+    def test_porta_e_alcance_so_entram_quando_ditos_e_nao_estragam_o_sim(self):
+        cliente = registrar.ClienteFalso()
+        self.assertNotIn("Blast Radius", registrar.rodar(cliente, *registrar.REVISAO_ARGS)[1])
+        porta = ("--porta", "one-way", "--alcance", "grande")
+        com_sim = ("--publicar", "--exige-pessoa", "sim", "--sim-do-dono", "pode")
+        with mock.patch.dict("os.environ", GITHUB_ACTIONS=""):
+            registrar.rodar(cliente, *registrar.REVISAO_ARGS, *porta, *com_sim)
+        oficial = Registro(cliente.escritas[0][2]["body"])
+        self.assertIn("Door: one-way\nBlast Radius: grande\nExige pessoa: sim\n", oficial)
+        oficial.revisao_do_dono = registrar.HEAD
+        self.assertTrue(sim_registrado(oficial, registrar.HEAD))
 
 
 class ProvaDepois(unittest.TestCase):

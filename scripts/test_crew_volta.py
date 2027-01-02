@@ -199,6 +199,15 @@ class Painel(VoltaCase):
         self.assertNotIn("1011", na_tela)
         self.assertNotIn("#11", corpo)
 
+    def test_entrega_sem_volta_diz_como_desfazer_e_as_outras_nao(self):
+        self.pedido()
+        self.gh.entregar(11, body="Closes #11\n\nDoor: one-way\nDesfazer: ligar <de novo>.\n")
+        self.gh.entregar(12)
+        corpo = self.painel()
+        aviso = '<p class="aviso-entrada">Entrou sem volta. Como desfazer: ligar &lt;de novo&gt;.</p>'
+        self.assertIn(aviso, corpo)
+        self.assertEqual(1, corpo.count("aviso-entrada"))
+
     def test_issue_fechada_a_mao_nao_conta_nem_deixa_dizer_tudo(self):
         self.pedido()
         self.gh.entregar(11)
