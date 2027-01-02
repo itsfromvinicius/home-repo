@@ -270,6 +270,13 @@ class Catalogo(unittest.TestCase):
             for alvo in um["alvo"]:
                 self.assertTrue((RAIZ / alvo).is_file(), alvo)
 
+    def test_textos_do_revisor_de_escrita_apontam_o_ensaio_que_ja_existe(self):
+        for alvo in ("perguntas.md", "identidade.md"):
+            saida = io.StringIO()
+            pedido = ensaio.Pedido(RAIZ, [f"docs/video/revisor/{alvo}"], "HEAD")
+            self.assertEqual(ensaio.ensaiar(pedido, None, saida), ensaio.NAO_ENSAIOU)
+            self.assertIn("python3 -m scripts.video comparar-revisores", saida.getvalue())
+
     def test_selecao_de_rota_tem_caso(self):
         self.assertTrue(caso.ligados(caso.carregar(caso.PASTA), SELECAO))
 
