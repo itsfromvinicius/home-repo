@@ -278,9 +278,9 @@ class PublicadoComOSimDoDono(unittest.TestCase):
         api = GitHub(publicado(DA_1629))
         api.pr["number"] = 9
 
-        def entregar(repo, pendencia, pr, pasta):
+        def entregar(cliente, pendencia, pr, pasta):
             (pasta / "pr-reply.md").write_text(f"{PROVA}\n", encoding="utf-8")
-            return espera_fluxo.atualizar_pr(repo, pr, pendencia, pasta)
+            return espera_fluxo.atualizar_pr(cliente.repositorio, pr, pendencia, pasta)
 
         def comentar(*args):
             texto = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
