@@ -1,6 +1,8 @@
 import ast
+import io
 import subprocess
 import tempfile
+import tokenize
 from pathlib import Path
 
 from scripts.freios.listas_juntadas import CODIGO, juntado
@@ -23,6 +25,8 @@ def conflitos_e_arvore(pasta, anterior, trazido):
 
 
 def separar(texto):
+    if tokenize.detect_encoding(io.BytesIO(texto.encode("utf-8")).readline)[0] != "utf-8":
+        raise ValueError("o arquivo declara outra codificação")
     arvore = ast.parse(texto)
     linhas = texto.split("\n")
     nomes, fora = set(), set()

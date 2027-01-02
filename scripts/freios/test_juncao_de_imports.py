@@ -54,6 +54,7 @@ class ConflitoDeImport(unittest.TestCase):
             "import da PR sumiu": DA_MAIN,
             "import da main sumiu": DA_PR,
             "import a mais": JUNTOS.replace("a, b,", "a, b, c,"),
+            "outra codificação": "# coding: latin-1\n" + JUNTOS,
             "não é Python": JUNTOS + "def (\n",
         }
         for caso, texto in casos.items():

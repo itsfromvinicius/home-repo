@@ -54,6 +54,7 @@ class SoAcrescentou(unittest.TestCase):
             "soma pasta": ANTES.replace('    "scripts/a.py",\n', '    "scripts/a.py",\n    "scripts/",\n'),
             "soma e muda código": somado().replace("n in GRAVES", "False"),
             "outra lista": ANTES.replace('    "x",\n', '    "x",\n    "scripts/novo.py",\n'),
+            "soma e troca a codificação": "# coding: utf-7\n# +AAo-x = 1\n" + somado(),
             "nada": ANTES.replace("def grave(n):", "def grave( n ):"),
         }
         for caso, depois in casos.items():

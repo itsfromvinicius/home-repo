@@ -56,7 +56,7 @@ def arquivo_novo(item, antigos):
 
 
 def so_cresceu(antes, depois, nome):
-    velha, nova = ast.parse(antes), ast.parse(depois)
+    velha, nova = (ast.parse(texto.encode("utf-8")) for texto in (antes, depois))
     antiga, crescida = lista_de(velha, nome), lista_de(nova, nome)
     antigos = [ast.dump(item) for item in antiga.elts]
     falta, somados = list(antigos), 0
