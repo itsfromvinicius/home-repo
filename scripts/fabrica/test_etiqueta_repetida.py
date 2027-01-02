@@ -54,6 +54,12 @@ class PedidoRepetido(Reserva):
                 self.assertEqual([estado.ATIVA, *extras], self.marcas())
                 self.assertEqual([], self.api.efeitos)
 
+    def test_so_a_repetida_sai_das_etiquetas_devolvidas(self):
+        self.repetir("wayfinder:task")
+        self.repetir(REVIEW)
+        pr = reserva_pr.vigiar(self.api, self.evento, "77", HEAD)
+        self.assertEqual([estado.ATIVA, "wayfinder:task"], [marca["name"] for marca in pr["labels"]])
+
     def test_reserva_que_mudou_nao_retira_a_etiqueta(self):
         self.repetir(REVIEW)
         self.eventos[-1]["id"] = 78
@@ -110,10 +116,10 @@ class Presas(unittest.TestCase):
                 self.assertEqual(("POST", pedido), api.escritas[-1])
 
     def test_execucao_viva_segue_sozinha(self):
-        for campo in ("execucoes", "atualizacoes"):
+        for campo, situacao in (("execucoes", "in_progress"), ("atualizacoes", "action_required")):
             with self.subTest(campo):
                 api = Api([REVIEW, estado.ATIVA])
-                setattr(api, campo, [dict(id=1, status="in_progress")])
+                setattr(api, campo, [dict(id=1, status=situacao)])
                 self.acertar(api)
                 self.assertEqual([], api.escritas)
 
@@ -121,6 +127,8 @@ class Presas(unittest.TestCase):
         for marcas in (
             [estado.ATIVA],
             [REVIEW, FIX],
+            [REVIEW],
+            [estado.ATIVA, REVIEW, estado.BLOQUEIO],
             [estado.ATIVA, estado.BLOQUEIO],
             [estado.ATIVA, REVIEW, FIX],
             [estado.ATIVA, REVIEW, "agent:chief"],
@@ -128,6 +136,15 @@ class Presas(unittest.TestCase):
             with self.subTest(marcas=marcas):
                 api = Api(marcas)
                 self.acertar(api)
+                self.assertEqual([], api.escritas)
+
+    def test_etiqueta_que_muda_durante_a_conferencia_nao_e_mexida(self):
+        for depois in ([REVIEW, estado.ATIVA, "outra"], [REVIEW]):
+            with self.subTest(depois=depois):
+                api = Api([REVIEW, estado.ATIVA])
+                item = api.item()
+                api.marcas = depois
+                etiqueta_repetida.acertar(destravar.Contexto(api, api, {}, None), item)
                 self.assertEqual([], api.escritas)
 
     def test_rascunho_e_issue_ficam_como_estao(self):

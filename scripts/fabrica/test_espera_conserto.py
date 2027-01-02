@@ -299,6 +299,27 @@ class UmaEtiqueta(Esperando):
         self.assertEqual([estado.ATIVA], self.api.marcas)
         self.assertFalse(destravar.retomada(self.api, 7, self.api.comentarios[-1]))
 
+    def test_item_ja_em_andamento_sai_da_espera_sem_comentario_novo(self):
+        self.esperar()
+        self.api.marcas = [estado.ATIVA, ESPERA]
+        self.api.comentarios.append(Marca.comentario(self, recibo.ENTROU))
+        antes = len(self.api.comentarios)
+        self.vigiar()
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+        self.assertEqual(antes, len(self.api.comentarios))
+
+    def test_item_fechado_perde_a_espera(self):
+        self.esperar()
+        pedir = self.api.pedir
+
+        def fechado(metodo, rota, corpo=None):
+            lido = pedir(metodo, rota, corpo)
+            return lido | {"state": "closed"} if (metodo, rota) == ("GET", "issues/7") else lido
+
+        self.api.pedir = fechado
+        self.vigiar()
+        self.assertEqual([], self.api.marcas)
+
     def test_pr_que_o_chief_segura_continua_so_esperando(self):
         self.esperar()
         self.api.fechar(100, entrou=True)
