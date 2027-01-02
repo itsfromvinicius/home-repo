@@ -13,15 +13,19 @@ PARTE_DO_PRAZO = 0.2
 PARTE_SEM_PROPRIO = 0.5
 
 
+def _nomes_proprios(arquivo):
+    *pastas, base = posixpath.splitext(arquivo)[0].split("/")
+    nomes = set()
+    for corte in range(len(pastas) + 1):
+        for nome in (base, "_".join([*pastas[corte:], base])):
+            proprios = (f"test_{nome}", f"{nome}.test", f"{nome}.spec")
+            nomes |= {"/".join([*pastas[:corte], proprio]) for proprio in proprios}
+    return nomes
+
+
 def obrigatorios(arquivo, testes, mudados):
-    base = posixpath.splitext(posixpath.basename(arquivo))[0]
-    pasta = posixpath.dirname(arquivo)
-    exatos = [
-        t
-        for t in testes
-        if posixpath.dirname(t) == pasta
-        and posixpath.splitext(posixpath.basename(t))[0] in (f"test_{base}", f"{base}.test", f"{base}.spec")
-    ]
+    nomes = _nomes_proprios(arquivo)
+    exatos = [t for t in testes if posixpath.splitext(t)[0] in nomes]
     proprios = exatos or [t for t in testes if ligados._homonimo(t, arquivo)]
     return [t for t in testes if t in proprios or t in mudados]
 

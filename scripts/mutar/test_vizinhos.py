@@ -95,6 +95,12 @@ class Obrigatorios(unittest.TestCase):
             vizinhos.obrigatorios("p/crew.py", testes, {"p/test_z.py": {1}}), ["p/test_crew.py", "p/test_z.py"]
         )
 
+    def test_teste_proprio_na_pasta_de_cima_tambem_e_obrigatorio(self):
+        testes = ["v/test_gravar_tomada.py", "v/test_outro.py", "w/test_tomada.py"]
+        self.assertEqual(vizinhos.obrigatorios("v/gravar/tomada.py", testes, {}), ["v/test_gravar_tomada.py"])
+        self.assertEqual(vizinhos.obrigatorios("v/janela/roteiro.py", ["v/test_roteiro.py"], {}), ["v/test_roteiro.py"])
+        self.assertEqual(vizinhos.obrigatorios("v/a/m.mjs", ["v/a/m.test.mjs"], {}), ["v/a/m.test.mjs"])
+
     def test_sem_homonimo_exato_valem_os_de_sufixo(self):
         testes = ["p/test_a.py", "p/test_m_bordas.py"]
         self.assertEqual(vizinhos.obrigatorios("p/m.py", testes, {}), ["p/test_m_bordas.py"])
