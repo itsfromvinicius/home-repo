@@ -17,8 +17,7 @@ AVISAR, PARAR, COMENTAR, PUBLICAR = "avisar", "parar", "comentar", "publicar"
 
 
 def sem_prova(proposta, dados, motivo):
-    com_fluxo = any(map(fluxos.e_fluxo, dados["arquivos"]))
-    if com_fluxo or not falta_da_prova_no_head(proposta):
+    if fluxos.fora_do_alcance(dados["arquivos"]) or not falta_da_prova_no_head(proposta):
         return paradas.Aviso(motivo, "chief", travas.REGISTRAR_PROVA)
     return "agent:implement"
 

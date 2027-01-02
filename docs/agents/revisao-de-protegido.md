@@ -29,8 +29,14 @@ No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como d
 
 - O parecer vale mesmo quando o revisor consertou, também em arquivo grave ou de `DA_FABRICA` (regra do dono, de 01/01). Os commits dele saem no registro.
 - A segunda revisão só existe no caso sério, decidido por `ultima_revisao.caso_serio`: o revisor consertou achado de Perigo 5, mudou código sem teste que a Fábrica viu falhar sem o conserto e passar com ele, ou deixou um commit sem o Perigo declarado. Conserto só de Markdown ou de teste segue com os checks. Não há terceira.
-- `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, continua recusado só o fluxo que roda num ramo e pede permissão de escrita.
+- `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, `scripts/fabrica/mudanca_de_fluxo.py` segura só o que pede o dono ([abaixo](#fluxo-antes-de-publicar)).
 - São protegidos (pedem o caminho rigoroso): tudo fora de `scripts/` e `docs/`, instruções, freios, mutação e `docs/agents/` (salvo imagem).
+
+### Fluxo antes de publicar
+
+`scripts/fabrica/mudanca_de_fluxo.py` compara o fluxo antes e depois. Pergunta ao dono quando há segredo ou permissão de escrita nova, gatilho trocado, ação de terceiros nova, mudança em quem aprova ou mescla, ou código da PR que pode rodar com chave; também com arquivo ilegível ou ação própria. Segue sem perguntar quando só muda `run-name` ou comentário, e quando nenhum item vale. Fluxo que roda num ramo com escrita, ou sem declarar só leitura, pergunta em qualquer outra mudança.
+
+Segredo, environment e escrita contam por trabalho (`job`); sem `permissions`, vale como escrita. Trabalho que tem chave e baixa código (ponta da PR, `git fetch`, artefato) pergunta em qualquer mudança. Nome novo de trabalho igual ao de um check da mescla, ou montado por expressão, também pergunta. O script não lê o que os comandos chamados fazem por dentro: isso fica com a revisão.
 
 ## Caminho rigoroso
 

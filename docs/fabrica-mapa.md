@@ -23,8 +23,6 @@ flowchart TB
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
-  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
-  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
 ### 1B. Da PR aberta até ficar sem achado
@@ -51,7 +49,6 @@ flowchart TB
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
-  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
 O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
@@ -81,7 +78,7 @@ flowchart TB
   Z -- "sim: a prova do commit guarda comando e resultados" --> M
   Z -- "não: volta com a saída, no teto de 2 consertos" --> R
   Z -- "teto gasto" --> X["agent:blocked com o motivo"]:::stop
-  E -- "perigoso e muda workflow, sem prova" --> Y["agent:blocked: chief registra a prova"]:::stop
+  E -- "perigoso, workflow fechado aos robôs, sem prova" --> Y["agent:blocked: chief registra a prova"]:::stop
   E -- "um caso de quem dá o sim, sem o sim" --> N["needs-a-human"]:::dono
   N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
   S --> T["A Fábrica retira a etiqueta"]:::ok
@@ -98,7 +95,7 @@ flowchart TB
 
 Falta de prova não abre review. Quem revisa escreve o teste na mesma revisão e conserta o defeito que ele revelar. Se não conseguir, o implement-pr tenta, mexendo só em arquivos de teste (`scripts/**/test_*.py`); qualquer outro arquivo não é publicado. Nos dois casos um script mede: o teste falha por asserção sem a mudança e passa com ela (`scripts/fabrica/prova_pedida.py`). O teste entra na suíte de todas as PRs.
 
-Prova que só cabe depois do merge, em arquivo perigoso, só pede o sim [fora do pedido autorizado](agents/revisao-de-protegido.md#prova-que-só-existe-depois-da-mescla). Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente em PR que muda workflow, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
+Prova que só cabe depois do merge, em arquivo perigoso, só pede o sim [fora do pedido autorizado](agents/revisao-de-protegido.md#prova-que-só-existe-depois-da-mescla). Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado, ou prova ausente em workflow fechado aos robôs, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
 
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 
@@ -147,7 +144,7 @@ flowchart TB
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
   R -- "sem commit, com pergunta" --> N
   N -- "o dono respondeu a pergunta" --> V
-  R -- "mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
+  R -- "mudou fluxo que pede o dono" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim publica o mesmo commit" --> P
   R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   R -- "limite ou impedimento" --> C["agent:blocked: chief"]:::stop
@@ -175,7 +172,7 @@ flowchart TB
   R --> V["review de novo (Opus 5.6) ou implement-pr de novo (Sonnet 5.6)"]:::run
   U --> V
   D -- "decisão do dono" --> N["needs-a-human"]:::dono
-  D -- "a review ou o implement-pr mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
+  D -- "a review ou o implement-pr mudou fluxo que pede o dono" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim atualiza o ramo com o mesmo commit" --> V
   D -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   D -- "limite, impedimento ou o próprio leitor falhou" --> C["agent:blocked: chief"]:::stop
@@ -185,6 +182,8 @@ flowchart TB
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+`mudanca_de_fluxo.py` compara antes e depois e diz quais fluxos pedem o dono ([regra](agents/revisao-de-protegido.md#fluxo-antes-de-publicar)).
 
 A entrega recusada por fluxo não é falha: não gasta diagnóstico, não conta tentativa nem recebe `agent:blocked` (`scripts/fabrica/espera_fluxo.py`). Vale também para os consertos da review; em PR em rascunho, ela segue para `agent:blocked`. O sim vale para o SHA do comentário e só publica; a mescla pede o dela. Artefato vencido, ramo da PR que andou, worker, chefe de frente ou Actions recusam o comando.
 
