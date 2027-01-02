@@ -322,7 +322,7 @@ class Gravavel(Protegida):
         return {um["name"] for um in self.pr["labels"]}
 
 
-class SimDaMescla(Caso):
+class CasoDaMescla(Caso):
     rodar, parada = espera.Espera.rodar, espera.Espera.parada
     editar, posta = espera.Espera.editar, espera.Espera.posta
     nomes, agenda = espera.Espera.nomes, espera.Espera.agenda
@@ -331,8 +331,12 @@ class SimDaMescla(Caso):
         super().setUp()
         self.enterContext(mock.patch.dict("os.environ", GITHUB_ACTIONS=""))
         espera.Espera.setUp(self)
-        self.api = Gravavel(espera.TRAVA)
-        self.api.revisoes = [oficial()]
+        self.parar(oficial())
+
+    def parar(self, revisao, arquivo=espera.TRAVA, corpo=None):
+        self.api = Gravavel(arquivo)
+        self.api.pr["body"] = corpo or self.api.pr["body"]
+        self.api.revisoes = [revisao]
         self.rodar(self.api)
         self.api.pr.update(state="open", body=CARTAO + "\n## Summary\n" + self.api.pr.get("body", ""))
         self.api.repositorio = getattr(self.api, "repositorio", "dono/home-repo")
@@ -340,12 +344,14 @@ class SimDaMescla(Caso):
     def sims(self):
         return [um["body"] for um in self.api.revisoes if "Sim do dono" in um["body"]]
 
+
+class SimDaMescla(CasoDaMescla):
     def test_pode_entrar_registra_o_sim_e_a_fabrica_mescla(self):
         self.t.varrer(self.api)
         d = self.aberta()
         self.assertEqual("merge", d["tipo"])
         self.assertIn("a trava fica mais firme", d["saber"])
-        self.assertEqual("reverter a PR", d["se_errar"])
+        self.assertEqual("Desfazer: reverter a PR", d["se_errar"])
         self.recusa("falta confirmar", d["id"], opcao="Pode entrar")
         self.responde("Pode entrar")
         self.t.aplicar(self.api)

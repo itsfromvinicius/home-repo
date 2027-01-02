@@ -349,7 +349,7 @@ function marcada(peca, nome) {
 }
 
 function mostrarSaber(d, pe, linha) {
-  if (d.destrava && d.saber) pe.append(criar("p", d.saber, "risco"));
+  if (d.destrava && d.saber) pe.append(...d.saber.split("\n").map((dito) => criar("p", dito, "risco")));
   else if (d.saber) linha.append(atalho("Saber mais", "", () => abrirFolha(d.titulo, criar("p", d.saber))));
 }
 

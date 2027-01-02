@@ -1,14 +1,20 @@
 import re
 
 from scripts import crew
-from scripts.fabrica import atualiza_falha, espera_fluxo, espera_sim, estado, laco, pergunta_do_dono
+from scripts.fabrica import atualiza_falha, espera_fluxo, espera_sim, estado, laco, pergunta_do_dono, rigor
 from scripts.freios import github_api
+from scripts.freios.registro_da_pr import com_veredito, do_head_de
 from scripts.freios.registro_texto import linhas_do_corpo, trecho_da_secao, valores_de
 
 SIM, NAO = "Pode entrar", "Não entra"
 PROTOTIPO = "wayfinder:prototype"
 MUDA_FLUXO = re.compile(r"^- Quer mudar: (.{1,600})$", re.M)
 PROIBIDO = re.compile(r"\b(gast|dinheiro|pag(ar|o|amento)|public|senha|segredo|token|credencia|permiss)", re.I)
+AREAS_DA_TELA = ("produto", "regra de mescla", "ação sem volta", "skill novo")
+REVISADO = "<!-- factory:reviewed "
+DA_REVISAO = re.compile(r"^## Para o dono decidir\n\n\*\*([^*\n]+):\*\* ([^\n]+)\n\nRecomendo: ([^\n]+)$", re.M)
+PROVA_ADIADA = re.compile(r"^- Próxima ação: (Autoriza entrar na main .+)$", re.M)
+FORA_DA_TELA = "gasto, publicação, senha ou permissão não passa pela tela"
 SIM_REGISTRADO = "o sim deste commit já está registrado e a etiqueta continua"
 POR_PAGINA = 100
 
@@ -69,10 +75,48 @@ def cartao_para_decidir(corpo):
     return {nome: (valores_de(linhas, nome) or [""])[0].strip("* ") for nome in nomes}
 
 
-def da_mescla(cliente, numero):
+def decisao_da_revisao(comentarios, so_a_ultima):
+    revisoes = [um["body"].replace("\r\n", "\n") for um in comentarios if REVISADO in (um["body"] or "")]
+    achadas = [DA_REVISAO.findall(corpo) for corpo in (revisoes[-1:] if so_a_ultima else revisoes)]
+    return next((lidas[-1] for lidas in reversed(achadas) if lidas), None)
+
+
+def pedido_da_revisao(dados, comentarios):
+    registros, head = dados["registros"], dados["head"]
+    if not laco.pergunta(dados) and not rigor.pede_pessoa(registros, head, dados["arquivos"]):
+        return None
+    pediu_agora = rigor.ditos_de_pessoa(do_head_de(com_veredito(registros), head))
+    if not (decisao := decisao_da_revisao(comentarios, so_a_ultima=bool(pediu_agora))):
+        return "a revisão pede o dono e não deixou a pergunta escrita"
+    area, pergunta, _ = decisao
+    return decisao if area in AREAS_DA_TELA and not PROIBIDO.search(pergunta) else FORA_DA_TELA
+
+
+def ficha_da_mescla(numero, dados, pedido, aviso):
+    cartao = cartao_para_decidir(dados["corpo"])
+    if not all(cartao[nome] for nome in ("Muda", "Blast Radius", "Desfazer")):
+        return "a PR não tem o cartão Para decidir completo"
+    _, pergunta, conselho = pedido or ("", "pode entrar?", cartao["Recomendo"])
+    linhas = [f"Muda: {cartao['Muda']}", f"Risco: {cartao['Blast Radius']}"]
+    if adiada := PROVA_ADIADA.search(aviso):
+        linhas.append(adiada[1])
+    if pedido:
+        linhas.append(f"A revisão recomenda: {conselho}")
+    return sim_ou_nao(
+        f"entrar o commit {dados['head'][:7]} da PR #{numero}",
+        titulo=f"PR #{numero}: {pergunta}",
+        saber="\n".join(linhas),
+        se_errar=f"Desfazer: {cartao['Desfazer']}",
+        recomendada=NAO if conselho.casefold().startswith(("não", "nao")) else SIM,
+        motivo=" ".join((conselho or "a revisão aprovou este commit").split()[:8]),
+    )
+
+
+def da_mescla(cliente, numero, comentarios, aviso):
     dados = github_api.ler_pr(cliente, numero)
-    if laco.pergunta(dados):
-        return "a revisão pede mais que o sim de mesclar"
+    pedido = pedido_da_revisao(dados, comentarios)
+    if isinstance(pedido, str):
+        return pedido
     sim = crew.module("crew_sim")
     try:
         sim.parecer_que_aprova(dados)
@@ -80,18 +124,9 @@ def da_mescla(cliente, numero):
         return "o commit atual não tem parecer que aprove"
     if sim.sim_no_head(dados):
         return SIM_REGISTRADO
-    cartao, head = cartao_para_decidir(dados["corpo"]), dados["head"]
-    if not all(cartao[nome] for nome in ("Muda", "Blast Radius", "Desfazer")):
-        return "a PR não tem o cartão Para decidir completo"
-    contra = cartao["Recomendo"].casefold().startswith(("não", "nao"))
-    ficha = sim_ou_nao(
-        f"entrar o commit {head[:7]} da PR #{numero}",
-        titulo=f"A PR #{numero} pode entrar?",
-        saber=f"Muda: {cartao['Muda']} Risco: {cartao['Blast Radius']}",
-        se_errar=cartao["Desfazer"],
-        recomendada=NAO if contra else SIM,
-        motivo=" ".join((cartao["Recomendo"] or "a revisão aprovou este commit").split()[:8]),
-    )
+    ficha, head = ficha_da_mescla(numero, dados, pedido, aviso), dados["head"]
+    if isinstance(ficha, str):
+        return ficha
     return dict(caso="merge", sha=head, chave=f"merge:{numero}:{head}", ficha=ficha)
 
 
@@ -107,7 +142,7 @@ def ficha_do_bloco(bloco):
     if not bloco:
         return "a pergunta veio sem bloco válido"
     if PROIBIDO.search(" ".join([bloco["pergunta"], *bloco["opcoes"]])):
-        return "gasto, publicação, senha ou permissão não passa pela tela"
+        return FORA_DA_TELA
     opcoes = [dict(nome=nome) for nome in bloco["opcoes"]]
     return dict({campo: bloco[campo] for campo in pergunta_do_dono.CAMPOS}, titulo=bloco["pergunta"], opcoes=opcoes)
 
@@ -141,7 +176,7 @@ def classificar(cliente, item):
         if achada and achada[3] == espera_sim.RESPOSTA:
             return de_produto(cliente, numero, comentarios)
         if achada:
-            return da_mescla(cliente, numero)
+            return da_mescla(cliente, numero, comentarios, achada.string)
     if PROTOTIPO in etiquetas(item):
         return do_prototipo(cliente, numero, comentarios)
     return "parada sem pergunta que a tela entenda"
