@@ -45,7 +45,8 @@ class Publicacao(unittest.TestCase):
             "anterior.md": (resumo(integral.replace("<SHA>", anterior)), "Refs"),
             "ausente.md": (resumo("Sem declaração."), "Refs"),
             "falta-prova.md": (resumo(falta_a_prova, "caso real."), "Refs"),
-            "ressalva.md": (resumo(certa + "\nProva parcial."), "Refs"),
+            "ressalva.md": (resumo(certa + "\nProva parcial."), "Closes"),
+            "dupla.md": (resumo(certa + "\nEntrega: parcial"), "Refs"),
             "pendente.md": (resumo(certa, "critério 2 não verificado"), "Refs"),
             "duvida.md": (resumo(certa, "talvez nada"), "Refs"),
             "sem-cartao.md": (certa, "Refs"),
@@ -140,7 +141,7 @@ class Tempo(unittest.TestCase):
             "when in doubt, write `Entrega: parcial`",
             "what remains to be built",
             "proof that can only exist after the merge is not parcial",
-            "The word `parcial` anywhere in the body",
+            "Only the `Entrega` field decides",
         ):
             self.assertIn(regra, prompt)
 
