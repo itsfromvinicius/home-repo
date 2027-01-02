@@ -6,6 +6,7 @@ from urllib.parse import quote, unquote
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import paradas
+from scripts.fabrica.motivo import ESPERA_DE_PR, FALTA_DECISAO
 from scripts.fabrica.recibo import lidos
 from scripts.freios import saida_utf8
 from scripts.freios.github_api import Cliente, ler_pr
@@ -38,16 +39,28 @@ def anteriores(nova, historico):
     return [t for t in historico if t.pr == nova.pr and not (t.execucao and t.execucao == nova.execucao)]
 
 
+def sem_retomada(tentativa):
+    return tentativa.achado.chave.startswith((ESPERA_DE_PR, FALTA_DECISAO))
+
+
+def falha(tentativa):
+    achado = tentativa.achado
+    return d.SEM_COMMIT if achado.causa == d.SEM_COMMIT and not sem_retomada(tentativa) else achado.chave
+
+
 def mesma_falha(nova, historico):
     antes = anteriores(nova, historico)
-    return bool(antes) and antes[-1].achado.chave == nova.achado.chave
+    return bool(antes) and falha(antes[-1]) == falha(nova)
 
 
 def esgotada(nova, historico):
+    antes = anteriores(nova, historico)
+    if sem_retomada(nova):
+        return any(t.achado.chave == nova.achado.chave for t in antes)
     if mesma_falha(nova, historico):
         return True
-    antes = anteriores(nova, historico)
     conta = MESMA_CONTA.get(nova.achado.causa, nova.achado.causa)
+    antes = [t for t in antes if not sem_retomada(t)]
     feitas = [t for t in antes if MESMA_CONTA.get(t.achado.causa, t.achado.causa) == conta and not t.achado.travada]
     no_commit = sum(t.head == nova.head for t in feitas)
     return no_commit >= POR_COMMIT or len(feitas) >= POR_PR[nova.achado.causa]

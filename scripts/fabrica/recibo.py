@@ -3,6 +3,7 @@ from datetime import datetime
 
 BOT = "github-actions[bot]"
 AGE = {"comenta": False, "ligada": True}
+MARCA_DA_ESPERA = re.compile(r"(?m)^<!-- fabrica:espera #(\d+) -->$")
 VOLTA = re.compile(r"(?m)^<!-- fabrica:volta (\S+) -->$")
 FLUXO = re.compile(r"\A<!-- fabrica:fluxo-espera-sim ([0-9a-f]{40}) ([0-9a-f]{40}) (\d+) -->")
 MARCA = re.compile(
