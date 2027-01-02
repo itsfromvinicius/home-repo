@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 from scripts.freios import execucao_da_pr
@@ -26,3 +27,13 @@ def alvo_da_fabrica():
 
 def caminho_da_fabrica():
     return f"repos/{da_fabrica('{owner}/{repo}')}"
+
+
+@contextlib.contextmanager
+def no_trabalho():
+    fabrica = os.environ.pop(DA_FABRICA, None)
+    try:
+        yield
+    finally:
+        if fabrica is not None:
+            os.environ[DA_FABRICA] = fabrica
