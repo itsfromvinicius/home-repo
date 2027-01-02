@@ -7,6 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.achado import arquivos_do_onde
 
 LIMITE = 16000
@@ -169,4 +170,5 @@ def main(comando):
 
 
 if __name__ == "__main__":
+    rt.entrar(os.environ)
     sys.exit(main(sys.argv[1]))

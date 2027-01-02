@@ -8,6 +8,7 @@ from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_aviso, atualiza_falha, espera_sim, estado, paradas
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.atualiza_espera import OCUPADA, TRAVADA, etiquetas, impedimento, ler_com_calma, novo_folego
 from scripts.fabrica.entrega import limpar_texto
@@ -84,9 +85,8 @@ class GitHub:
             raise arvore.RamoAndou("a PR mudou durante a leitura")
 
     def despachar(self, numero):
-        return gh(
-            "workflow", "run", "agent-update-branch.yml", "--repo", self.repo, "--ref", self.ramo, "-f", f"pr={numero}"
-        )
+        destino = ("--repo", rt.da_fabrica(self.repo), "--ref", self.ramo, "-f", f"pr={numero}")
+        return gh("workflow", "run", "agent-update-branch.yml", *destino)
 
     def autorizar(self, pessoa):
         dados = api(f"{self.raiz}/collaborators/{pessoa}/permission")
@@ -374,18 +374,24 @@ def avisar_falha_da_revisao(cliente, numero, ramo, novo):
     gh("pr", "comment", str(numero), "--body", corpo)
 
 
+def raiz_das_rodadas(cliente, filtro):
+    fabrica = rt.da_fabrica(None) if "workflow_dispatch" in filtro else None
+    return f"repos/{fabrica}/actions/runs" if fabrica else f"{cliente.raiz}/actions/runs"
+
+
 def cancelar(cliente, numero, head):
     filtros = (f"head_sha={head}", "branch=main&event=workflow_dispatch")
     for filtro, status in product(filtros, ("queued", "in_progress")):
-        paginas = api("--paginate", "--slurp", f"{cliente.raiz}/actions/runs?{filtro}&status={status}")
+        raiz = raiz_das_rodadas(cliente, filtro)
+        paginas = api("--paginate", "--slurp", f"{raiz}?{filtro}&status={status}")
         for rodada in do_numero((uma for pagina in paginas for uma in pagina["workflow_runs"]), numero):
             if rodada["head_sha"] == head:
-                cancelar_rodada(cliente, rodada["id"])
+                cancelar_rodada(raiz, rodada["id"])
 
 
-def cancelar_rodada(cliente, rodada):
+def cancelar_rodada(raiz, rodada):
     try:
-        gh("api", "-X", "POST", f"{cliente.raiz}/actions/runs/{rodada}/cancel")
+        gh("api", "-X", "POST", f"{raiz}/{rodada}/cancel")
     except subprocess.CalledProcessError:
         print(f"::warning::Não foi possível cancelar a rodada {rodada}.")
 
@@ -469,4 +475,5 @@ def publicar_resultado(cliente, acao):
 
 
 if __name__ == "__main__":
+    rt.entrar(os.environ)
     sys.exit(main(*sys.argv[1:]))

@@ -2,6 +2,7 @@ import logging
 
 from scripts.fabrica import destravar, estado, liberacao, recibo, tentativas
 from scripts.fabrica import diagnostico as d
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import ErroDoGitHub
 
 ENTROU, ABERTA, FECHOU = "entrou", "aberta", "fechou"
@@ -53,7 +54,8 @@ def voltar(contexto, alvo, numero, instrucao):
     nova = tentativas.Tentativa(parada.numero, tentativa.head, achado, tentativa.execucao)
     texto = f"O #{numero} entrou na main; retomo."
     destravar.gravar(contexto, nova, f"{texto}\n\n{instrucao}", contexto.agora)
-    execucao = contexto.cliente.pedir("GET", f"actions/runs/{tentativa.execucao.partition(':')[0]}")
+    rota = f"actions/runs/{tentativa.execucao.partition(':')[0]}"
+    execucao = rt.cliente_da_fabrica(contexto.cliente).pedir("GET", rota)
     return destravar.retomar(contexto, parada, nova, execucao)
 
 
