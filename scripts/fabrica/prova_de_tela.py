@@ -38,7 +38,8 @@ def roda_na_suite(commit, arquivo):
         if not (arquivo.startswith("scripts/") and arquivo.endswith((".test.cjs", ".test.mjs"))):
             return False
         marcas = ("-e", '"--test"', "-e", Path(arquivo).name)
-        git("grep", "-qF", "--all-match", *marcas, commit, "--", ":(glob)scripts/**/test_*.py")
+        da_pasta_ou_acima = [f":(glob){pasta.as_posix()}/test_*.py" for pasta in Path(arquivo).parents[:-1]]
+        git("grep", "-qF", "--all-match", *marcas, commit, "--", *da_pasta_ou_acima)
     except subprocess.CalledProcessError:
         return False
     return True

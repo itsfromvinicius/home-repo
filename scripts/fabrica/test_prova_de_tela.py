@@ -101,6 +101,12 @@ class TesteDeNode(Repositorio):
                 self.assertFalse(prova_de_tela.roda_na_suite(ponta, nome))
         self.assertTrue(prova_de_tela.roda_na_suite(ponta, TESTE))
 
+    def test_mesmo_nome_em_pasta_que_ninguem_roda_nao_conta(self):
+        outro, dentro = "scripts/outro/conta.test.cjs", "scripts/tela/partes/conta.test.cjs"
+        ponta = self.commit({outro: caso(6), dentro: caso(6)})
+        self.assertFalse(prova_de_tela.roda_na_suite(ponta, outro))
+        self.assertTrue(prova_de_tela.roda_na_suite(ponta, dentro))
+
     def test_pr_com_python_e_js_cobra_cada_commit(self):
         self.commit({CONTA: DOBRO, TESTE: caso(6)})
         sem = self.commit({"scripts/soma.py": "def mais(n):\n    return n\n"})
