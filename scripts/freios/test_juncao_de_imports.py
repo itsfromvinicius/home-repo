@@ -69,6 +69,25 @@ class ConflitoDeImport(unittest.TestCase):
         self.assertFalse(self.vale(self.herdar(self.resolver(JUNTOS, email="pessoa@example.org"))))
 
 
+class MesmoNomeDosDoisLados(unittest.TestCase):
+    arquivo = "modulo.py"
+    git = base.Repositorio.git
+    commit = base.Repositorio.commit
+    herdar = base.Repositorio.herdar
+    vale = base.Repositorio.vale
+    resolver = ConflitoDeImport.resolver
+
+    def setUp(self):
+        da_pr = mock.patch.dict(globals(), DA_PR="from q import novo\n" + INICIO)
+        da_main = mock.patch.dict(globals(), DA_MAIN="from r import novo\n" + INICIO)
+        with da_pr, da_main:
+            ConflitoDeImport.setUp(self)
+
+    def test_um_import_que_esconde_o_outro_derruba_o_sim(self):
+        juntos = "from r import novo\nfrom q import novo\n" + INICIO
+        self.assertFalse(self.vale(self.herdar(self.resolver(juntos))))
+
+
 class ConflitoForaDePython(unittest.TestCase):
     arquivo = "modulo.txt"
     git = base.Repositorio.git
