@@ -17,6 +17,7 @@ from scripts.fabrica import (
     porteiro,
     prova_pedida,
     rigor,
+    sem_terceira,
     sino,
     travas,
     vermelho,
@@ -345,6 +346,8 @@ def encaminhar(cliente, pr, alvo, decisao):
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):
         if motivo == entrada.REPETIDA:
             return avisar(cliente, pr, motivo)
+        if pedido == "agent:review":
+            return sem_terceira.seguir(alvo, pr, decisao, (publicar, concluir))
         return paradas.parar(alvo, prova_pedida.desistencia(decisao.dados, motivo), gravado=True)
     if pedido == "agent:review" and reposta(cliente, pr):
         return avisar(cliente, pr, "já houve tentativa de repor a revisão neste commit")

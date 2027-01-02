@@ -185,7 +185,7 @@ class Conserto(unittest.TestCase):
                 if provas:
                     self.assertIn("AssertionError: 6 != 3", texto)
         self.assertFalse(self.saida.exists())
-        self.run.assert_not_called()
+        self.assertNotIn("registrar_na_pr", str(self.run.call_args_list))
 
     def test_segunda_tentativa_usa_o_parecer_do_commit_revisado(self):
         origem = "c" * 40

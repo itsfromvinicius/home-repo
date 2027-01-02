@@ -7,10 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, selecao
+from scripts.fabrica import achado, depois_das_revisoes, divisao, estado, laco, pedido_da_pr, porteiro
+from scripts.fabrica import recibo, rigor, rodadas, selecao
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
-from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
+from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem, ler_pr
 
 FLUXOS = (
     "agent-implement.yml",
@@ -148,9 +149,13 @@ def encerradas(cliente, pr, fluxo):
 
 
 def execucoes(cliente, fluxo, pr, fora=()):
+    return cobrar(cliente, fluxo, rodadas.todas(cliente, fluxo, pr), fora)
+
+
+def cobrar(cliente, fluxo, lidas, fora):
     ler = functools.cache(functools.partial(cliente.pedir, "GET"))
     cobradas = []
-    for uma in rodadas.todas(cliente, fluxo, pr):
+    for uma in lidas:
         if str(uma.get("id")) not in fora and contou(uma, fluxo, ler, uso="pr"):
             cobradas.append(laco.Rodada(uma.get("head_sha"), laco.publicou(uma, fluxo, ler)))
         if laco.acabou(cobradas):
@@ -176,7 +181,24 @@ def teto_sem(cliente, pr, pedido, descontos):
         if atual is None and laco.no_commit(revisoes, pr):
             return REPETIDA
         consertos = revisoes
+    elif pedido == "agent:implement" and laco.acabou(revisoes) and (novos := desde_a_pessoa(cliente, pr)):
+        fluxo = "agent-implement-pr.yml"
+        lidas = (uma for uma in rodadas.todas(cliente, fluxo, pr) if uma.get("head_sha") in novos)
+        consertos = cobrar(cliente, fluxo, lidas, fora)
     return "teto de rodadas da PR atingido; confira o último parecer" if laco.acabou(consertos) else None
+
+
+def revisoes_gastas(cliente, pr):
+    return laco.acabou(execucoes(cliente, "agent-review.yml", pr))
+
+
+def desde_a_pessoa(cliente, pr):
+    dados = ler_pr(cliente, pr["number"])
+    head = dados["head"]
+    if depois_das_revisoes.julgado(dados, head):
+        return None
+    feito = depois_das_revisoes.novo(cliente, pr["number"], dados, head)
+    return feito and {um["sha"] for um in feito.commits}
 
 
 clean = rigor.clean
@@ -297,16 +319,20 @@ def liberar(ambiente):
         "hoje": execucoes_de_hoje(repo, fila_ligada, limite) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
+    terceira = None
     if not motivo and "pull_request" in evento and ambiente.get("GITHUB_RUN_ID"):
         motivo = teto_da_pr(
             Cliente(ambiente), evento["pull_request"], evento["label"]["name"], ambiente["GITHUB_RUN_ID"]
         )
+        terceira = motivo if evento["label"]["name"] == "agent:review" else None
     if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = porteiro.onde_vedado(evento["issue"].get("body"), ambiente)
     if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = falta_no_achado(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
-        saida.write(resultado(evento, repo, motivo) + "\n")
+        if terceira:
+            print(f"::warning::Sem terceira revisão: {terceira}.")
+        saida.write(("limpo=sim" if terceira else resultado(evento, repo, motivo)) + "\n")
 
 
 def ler_issue(repo, numero):

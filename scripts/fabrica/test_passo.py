@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from scripts.fabrica import entrada, paradas, passo
+from scripts.fabrica import entrada, passo
 from scripts.fabrica.simulador import Interrompido, Simulador
 from scripts.freios.github_api import ErroDoGitHub
 from scripts.freios.test_cartao_da_pr import CARTAO
@@ -101,11 +101,18 @@ class GitHub:
             return implementacao if caminho == "actions/runs/99" else {"run_attempt": self.tentativa}
         if caminho.startswith("contents/"):
             raise ErroDoGitHub(f"o GitHub respondeu 404 a {caminho}")
-        if caminho.startswith("git/trees/"):
-            return {"truncated": getattr(self, "cortada", False), "tree": getattr(self, "arvore", [])}
+        if caminho.startswith(("compare/", "git/trees/")):
+            return self.do_git(caminho)
         if caminho.startswith(f"commits/{self.pr['head']['sha']}/"):
             return {"check_runs": self.checks}
         return {"pulls/12": self.pr}[caminho]
+
+    def do_git(self, caminho):
+        if caminho.startswith("git/trees/"):
+            return {"truncated": getattr(self, "cortada", False), "tree": getattr(self, "arvore", [])}
+        quem = {"name": "agent-factory[bot]", "email": "48294278+itsfromvinicius@users.noreply.github.com"}
+        commit = {"sha": HEAD, "commit": {"author": quem, "committer": quem}}
+        return {"status": "ahead", "total_commits": 1, "commits": [commit]}
 
     def todas(self, caminho):
         if caminho == "issues/12/events":
@@ -143,7 +150,7 @@ class Passo(unittest.TestCase):
         self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
         self.assertEqual(self.rodar(), "agent:blocked")
         self.api.revisoes = []
-        self.assertEqual(self.rodar(), "agent:blocked")
+        self.assertIsNone(self.rodar())
 
     def test_bloqueios_e_evento_nao_autorizado(self):
         self.api.revisoes = []
@@ -396,34 +403,3 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
                 github.trocar_depois(DECIDIU, MUDANCAS[nome])
                 self.operar(github)
                 self.assertEqual([], github.efeitos)
-
-
-class EnsaioDoAvisoDeParada(Ensaios, unittest.TestCase):
-    def operar(self, github):
-        alvo = paradas.Alvo(github, 12, HEAD, github.gh)
-        paradas.explicar(alvo, github.pedir("GET", "pulls/12"), True)
-
-    def test_um_comentario_na_pr_certa_apesar_do_corte(self):
-        github = simulado()
-        self.cortar_e_repetir(github)
-        ((verbo, destino, corpo),) = github.efeitos
-        self.assertEqual(("POST", "issues/12/comments"), (verbo, destino))
-        self.assertEqual([corpo["body"]], [um["body"] for um in github.todas("issues/12/comments")])
-
-    def test_aviso_antigo_e_editado_no_lugar(self):
-        antigo = {"id": 5, "body": f"{paradas.MARCA}\nvelho", "user": {"login": "github-actions[bot]"}}
-        github = simulado(comentarios=[antigo])
-        self.cortar_e_repetir(github)
-        ((verbo, destino, corpo),) = github.efeitos
-        self.assertEqual(("PATCH", "issues/comments/5"), (verbo, destino))
-        self.assertEqual([dict(antigo, body=corpo["body"])], github.todas("issues/12/comments"))
-
-    def test_editar_o_comentario_de_uma_pr_nao_toca_no_da_outra(self):
-        github = simulado()
-        github.recursos["issues/13/comments"] = []
-        for numero in (12, 13):
-            github.pedir("POST", f"issues/{numero}/comments", {"body": f"PR {numero}"})
-        (da_outra,) = github.todas("issues/13/comments")
-        github.pedir("PATCH", f"issues/comments/{da_outra['id']}", {"body": "editado"})
-        self.assertEqual(["PR 12"], [um["body"] for um in github.todas("issues/12/comments")])
-        self.assertEqual(["editado"], [um["body"] for um in github.todas("issues/13/comments")])

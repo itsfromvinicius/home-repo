@@ -3,11 +3,11 @@ from pathlib import Path
 
 from scripts.fabrica.entrega import git
 from scripts.fabrica.retorno import MARCA
+from scripts.fabrica.rigor import TESTES_DE_TELA, de_teste
 from scripts.freios.registro_da_pr import PERIGO_QUE_SEMPRE_CONSERTA
 
 NOME = "prova-do-revisor.json"
 ARQUIVO = Path("/tmp") / NOME
-TESTES_DE_TELA = (".test.cjs", ".test.mjs", ".test.ts")
 PEDE_SEGUNDA = "- Pede segunda revisão: "
 SEM_TESTE = "- Sem teste na segunda revisão: "
 
@@ -23,10 +23,6 @@ def commits_do_revisor(inicial, ponta):
 def mexidos(commit):
     nomes = git("diff", "--name-only", "--no-renames", "-z", f"{commit}^", commit)
     return [nome for nome in nomes.split("\0") if nome]
-
-
-def de_teste(nome):
-    return nome.startswith("scripts/") and Path(nome).name.startswith("test_") and nome.endswith(".py")
 
 
 def muda_codigo(commit):

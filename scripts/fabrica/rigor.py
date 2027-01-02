@@ -59,6 +59,11 @@ TRAVAS = (
 )
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
+TESTES_DE_TELA = (".test.cjs", ".test.mjs", ".test.ts")
+
+
+def de_teste(nome):
+    return nome.startswith("scripts/") and posixpath.basename(nome).startswith("test_") and nome.endswith(".py")
 
 
 def da_fabrica(nomes):

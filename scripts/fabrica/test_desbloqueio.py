@@ -72,22 +72,17 @@ class Desbloqueio(unittest.TestCase):
         self.assertFalse(self.rodar())
         self.conferir("falta revisão", "chief")
 
-    def test_1233_teto_nao_vira_falha_apos_receber_o_bloqueio(self):
+    def test_1233_teto_de_revisoes_so_comenta_e_nao_vira_falha(self):
         self.api.revisoes = [dict(registro(VELHO), commit_id=VELHO)]
         self.api.revisado = VELHO
         self.api.arquivos = [dict(filename="docs/chefes/README.md")]
         self.api.execucoes["agent-review.yml"] = ["success", "success"]
         self.api.pr["labels"] = []
         with patch.object(passo, "merge_puro", return_value=False):
-            chamadas = self.rodar("agenda")
-            self.assertEqual(chamadas[:5], ["pr", "edit", "12", "--add-label", paradas.BLOQUEIO])
-            self.assertEqual(chamadas[5:-1], ["pr", "comment", "12", "--body"])
-            self.assertIn("teto de rodadas", chamadas[-1])
-        self.api.rotular(paradas.BLOQUEIO)
-        for acao in ("labeled", "agenda"):
-            self.assertFalse(self.rodar(acao))
-            self.conferir("teto de rodadas", "chief")
-        self.assertEqual(len(self.api.escritas), 1)
+            for acao in ("agenda", "labeled", "agenda"):
+                self.assertFalse(self.rodar(acao))
+                self.conferir("não há terceira", "chief")
+        self.assertEqual(self.api.escritas, [("POST", "issues/12/comments")])
 
     def test_conflito_marcado_nao_ganha_pedido(self):
         for mergeavel, pede in ((False, False), (None, False), (True, True)):

@@ -1,7 +1,8 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, prova_pedida, rigor
+from scripts.fabrica import depois_das_revisoes, entrada, espera_sim, fluxos, laco, paradas, porteiro
+from scripts.fabrica import prova_pedida, rigor
 from scripts.freios.registro_da_pr import (
     SoFaltaOSim,
     com_veredito,
@@ -171,6 +172,9 @@ def travar(cliente, pr, dados, pedido):
     if (not pessoa or pessoa.endswith(": sim")) and so_falta_adiar_a_prova(cliente, pr, dados, pedido):
         return pergunta_do_adiamento(dados, pessoa), False
     motivo = pessoa or (prova and pedido.motivo)
+    if so_falta_o_sim(pedido, pessoa) and depois_das_revisoes.registrado_depois(dados):
+        aviso = paradas.Aviso(pessoa, "chief", f"{mudanca_da_trava(dados)} {PEDIR_SIM}")
+        return a_espera(aviso, espera_sim.SO_O_SIM), False
     if motivo and (antes or exige_caminho_rigoroso(cliente, pr, dados)):
         if so_falta_o_sim(pedido, pessoa):
             aviso = paradas.Aviso(pessoa, "chief", paradas.acao_de(pessoa))

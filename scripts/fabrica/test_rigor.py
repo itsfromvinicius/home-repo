@@ -213,8 +213,8 @@ class Caminho(unittest.TestCase):
         api = Protegida(DA_FABRICA)
         api.revisoes = [oficial(1, head=VELHO, achado=ACHADO), oficial(1)]
         api.execucoes["agent-review.yml"] = ["success"] * 4
-        self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
-        self.assertIn("teto de rodadas", self.parada(api))
+        self.assertEqual([], self.etiquetas(self.rodar(api)))
+        self.assertIn("não há terceira", self.parada(api))
 
     def test_fluxo_da_proposta_nao_mescla(self):
         api = Protegida(FLUXO)

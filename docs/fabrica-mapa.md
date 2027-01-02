@@ -93,6 +93,8 @@ flowchart TB
 
 Falta de prova não abre review. Quem revisa escreve o teste na mesma revisão e conserta o defeito que ele revelar. Se não conseguir, o implement-pr tenta, mexendo só em arquivos de teste (`scripts/**/test_*.py`); qualquer outro arquivo não é publicado. Nos dois casos um script mede: o teste falha por asserção sem a mudança e passa com ela (`scripts/fabrica/prova_pedida.py`). O teste entra na suíte de todas as PRs.
 
+Com as duas revisões gastas, commit de pessoa (de fora da Fábrica) nunca abre a terceira nem trava a PR pelo teto: texto ou teste segue com os checks; código precisa do mesmo teste; arquivo perigoso ou trava pede também o sim, dizendo o que mudou ([regra](agents/revisao-de-protegido.md)).
+
 Prova que só cabe depois do merge, em arquivo perigoso, pede o sim. Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente em PR que muda workflow, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
 
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.

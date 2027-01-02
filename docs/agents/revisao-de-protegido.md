@@ -67,7 +67,22 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 
 - **Exceção:** segurança (Perigo 1 a 4; na segunda revisão, também 5) sem fecho recebe `agent:blocked`; quem age é o chief, e o comentário omite o detalhe.
 
-Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
+Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação: com as duas revisões gastas, vale "Commit de pessoa depois das duas revisões".
+
+## Commit de pessoa depois das duas revisões
+
+Regra do dono, de 02/01/2027 (#1434). Pessoa é qualquer commit cujo autor ou committer não seja o robô da Fábrica: dono, chief ou worker. Com o teto de duas revisões gasto, o commit novo não pede a terceira nem ganha `agent:blocked` pelo teto.
+
+| O que entrou | Para mesclar |
+|---|---|
+| só texto (`.md`) ou teste | checks verdes; a prova do commit revisado continua valendo |
+| código | teste que falha no commit revisado, unido à principal, e passa com o commit; o mesmo script do pedido de prova |
+| arquivo perigoso ou trava da Fábrica | o teste e o `Sim do dono`: `needs-a-human` com o que o commit mudou |
+
+- Sem o teste, o `implement-pr` escreve um, mexendo só em testes; entrega que toca outro arquivo não é publicada. O limite é o de dois consertos, contados a partir dos commits da pessoa.
+- O registro do commit novo diz qual commit foi revisado, o que entrou depois e o teste que provou. Aprovação anterior não passa sozinha.
+- Commit sem aprovação nem pessoa, ou com achado de segurança aberto, recebe só um comentário ao chief.
+- O código é `depois_das_revisoes.py` e `sem_terceira.py`.
 
 ## Junção da Fábrica
 
@@ -79,7 +94,7 @@ Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. De
 Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
 
 - **Quando o revisor volta:** conserto sério do revisor, recusa do robô, resposta ou teste que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
-- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda; se ela ainda tinha achado, o registro sai e a parada vem depois do último conserto.
+- **Quando para no chief:** consertos esgotados (dois publicados, ou três rodadas sem publicar). O teto de revisões, sozinho, não põe `agent:blocked`. O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda; se ela ainda tinha achado, o registro sai e a parada vem depois do último conserto.
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
@@ -97,7 +112,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` espera o sim do dono como as outras travas. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
 
-`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), dúvida sobre pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
+`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), dúvida sobre pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de consertos. O comentário diz o motivo e quem age.
 
 - Instruções, skills, `.claude/` e `.mcp.json` são copiados da principal por `abrir_revisao.sh`, mesmo quando a proposta os apaga. Links novos viram texto.
 - `.sandcastle/.env` não chega ao Claude: cada chamada para se ele for arquivo e repassa só as variáveis do agente (`without-env-file.ts`). Para ler a versão proposta, use `git show HEAD:<caminho>`.
