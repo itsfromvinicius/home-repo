@@ -136,10 +136,9 @@ def separar(entregas):
     return faltam, respondidas, so_informa
 
 
-def topo(dados):
+def topo(dados, quantas):
     numeros = []
     if dados and dados["pedido"]:
-        quantas = len(separar(dados["entregas"])[0])
         rotulo = "entrega para testar" if quantas == 1 else "entregas para testar"
         numeros.append(numero("#pronto", quantas, rotulo))
         if "abertas" in dados:
@@ -241,8 +240,8 @@ def pronta(entrega, respostas):
     )
 
 
-def listas(dados, em_duvida):
-    faltam, respondidas, so_informa = separar(dados["entregas"])
+def listas(dados, separadas, em_duvida):
+    faltam, respondidas, so_informa = separadas
     vazia = "Nada para testar." if dados["entregas"] else "Nada para testar ainda."
     partes = secao("pronto", "Pronto para testar", faltam, vazia)
     if "abertas" in dados:
@@ -254,8 +253,8 @@ def listas(dados, em_duvida):
     return partes
 
 
-def manchete(dados, em_duvida):
-    if dados["pedido"] and dados["tudo"] and not separar(dados["entregas"])[0]:
+def manchete(dados, quantas, em_duvida):
+    if dados["pedido"] and dados["tudo"] and not quantas:
         return nada_falta(em_duvida)
     return frase(dados, em_duvida)
 
@@ -276,15 +275,17 @@ def aviso(lido, falha):
 def miolo(dados, falha):
     if not dados:
         titulo = "Não consegui ler o GitHub." if falha else "Ainda não li o GitHub."
-        return ["<h1>%s</h1>" % titulo, topo(dados), "<p>Abra de novo em instantes.</p>"]
+        return ["<h1>%s</h1>" % titulo, topo(dados, 0), "<p>Abra de novo em instantes.</p>"]
     lido = datetime.datetime.fromisoformat(dados["lido_em"])
     atencao = aviso(lido, falha)
     partes = [atencao] if atencao else []
     if dados["pedido"]:
         partes.append('<p class="pedido">%s</p>' % html.escape(dados["pedido"]))
-    partes += ["<h1>%s</h1>" % manchete(dados, atencao), topo(dados)]
+    separadas = separar(dados["entregas"])
+    quantas = len(separadas[0])
+    partes += ["<h1>%s</h1>" % manchete(dados, quantas, atencao), topo(dados, quantas)]
     if dados["pedido"]:
-        partes += listas(dados, atencao)
+        partes += listas(dados, separadas, atencao)
     partes.append('<p class="lido">Lido do GitHub em %s.</p>' % lido.strftime("%d/%m às %H:%M"))
     return partes
 

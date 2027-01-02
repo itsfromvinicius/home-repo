@@ -97,6 +97,12 @@ class Lista(TresEntregas):
         self.assertIn("Já respondidas (<span>2</span>)", corpo)
         self.assertNotIn("<li>", self.secao("pronto"))
 
+    def test_titulo_numero_e_lista_saem_da_mesma_leitura_das_respostas(self):
+        respostas = self.crew.module("crew_volta_respostas")
+        with mock.patch.object(respostas, "ler", wraps=respostas.ler) as ler:
+            self.abrir()
+        self.assertEqual(ler.call_count, 1)
+
     def test_com_tarefa_sem_terminar_nao_diz_que_nao_falta_nada(self):
         self.gh.tarefa(14, 7, 4, "Ainda por fazer")
         self.painel()
