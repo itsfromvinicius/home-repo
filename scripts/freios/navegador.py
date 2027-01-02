@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 import subprocess
@@ -29,12 +30,32 @@ NAO_COBRE = (
     ".sandcastle/",
     "scripts/mutar/",
     "scripts/radar/",
+    "scripts/ensaio_de_agente/",
+    "scripts/observabilidade/",
+    "scripts/prova_dos_checks/",
+    "scripts/stress/",
     "AGENTS.md",
     "CLAUDE.md",
     "CODING_STANDARDS.md",
     "GLOSSARY.md",
     "model_routing.json",
 )
+DOS_FREIOS = tuple(
+    f"scripts/freios/{nome}"
+    for nome in (
+        "__init__.py",
+        "aberturas.py",
+        "contexto.py",
+        "navegador.py",
+        "package-lock.json",
+        "package.json",
+        "partes.py",
+        "requirements.txt",
+        "saida_utf8.py",
+        "tempos.json",
+    )
+)
+COMO_COBRIR = "tire de NAO_COBRE ou ponha em DOS_FREIOS"
 DO_ROBO = (
     "scripts/robo_facebook/",
     "scripts/coletor/",
@@ -87,7 +108,22 @@ COMPILADO = re.compile(r"__pycache__/([^/]+?)\.cpython-\d+\.pyc$")
 
 
 def coberto(arquivo):
+    arquivo = COMPILADO.sub(r"\1.py", arquivo)
+    if arquivo.startswith("scripts/freios/"):
+        return arquivo in DOS_FREIOS
+    if arquivo.startswith(".github/"):
+        return arquivo == ".github/workflows/freios.yml" or arquivo.startswith(".github/actions/")
     return not arquivo.startswith(NAO_COBRE)
+
+
+def marcas(raiz=RAIZ):
+    pedido = ["git", "-c", f"safe.directory={raiz}", "-c", "core.quotePath=false", "ls-tree", "-r", "HEAD"]
+    feito = subprocess.run(pedido, cwd=raiz, capture_output=True, text=True, encoding="utf-8", check=True)
+    linhas = [(linha.partition("\t")[2], linha) for linha in feito.stdout.splitlines()]
+    return {
+        job: hashlib.sha256("\n".join(linha for arquivo, linha in linhas if cobre(arquivo)).encode()).hexdigest()
+        for job, cobre in (("navegador", coberto), ("robo", do_robo))
+    }
 
 
 def mudados(base, raiz=RAIZ):
@@ -151,7 +187,7 @@ def conferir_o_que_abre(vistos):
             self.assertEqual(
                 sorted(vistos),
                 [],
-                "tire estes de NAO_COBRE, em scripts/freios/navegador.py: mudá-los precisa rodar o navegador",
+                f"{COMO_COBRIR}, em scripts/freios/navegador.py: mudar estes precisa rodar o navegador",
             )
 
     return OQueOsTestesAbrem("test_nada_que_a_lista_diz_nao_cobrir")
@@ -182,6 +218,8 @@ def main(argumentos):
         return 1
     saida, aviso = decidir(mudados(os.environ.get("BASE", "")))
     print(saida)
+    for job, marca in marcas().items():
+        print(f"{job}_marca={marca}")
     print(aviso, file=sys.stderr)
     return 0
 

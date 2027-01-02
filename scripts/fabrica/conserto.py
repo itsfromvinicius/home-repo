@@ -3,13 +3,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
+from scripts.fabrica import prova_pedida, registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.entrega import git, mexidos_no_conserto
-from scripts.fabrica.observador import executar
+from scripts.fabrica.observador import Alvo, executar
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -29,6 +31,7 @@ MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
 MAXIMO = 10
+RECUSADO = 3
 
 
 class Fecho(NamedTuple):
@@ -63,10 +66,29 @@ def testes_citados(fechos):
 
 def falhava_e_passa(teste, inicial, ponta):
     try:
-        antes = executar(inicial, "", teste, ponta)[1]
-        return antes == "asserção" and executar(ponta, "", teste, ponta)[1] == "passou"
+        antes = executar(inicial, "", Alvo(teste, ponta))[1]
+        return antes == "asserção" and executar(ponta, "", Alvo(teste, ponta))[1] == "passou"
     except subprocess.CalledProcessError:
         return False
+
+
+def medir_prova(teste, base, ponta):
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as eco:
+        try:
+            antes = executar(base, "", Alvo(teste, ponta, eco))[1]
+            depois = executar(ponta, "", Alvo(teste, ponta, eco))[1]
+        except subprocess.CalledProcessError:
+            antes = depois = "erro"
+        eco.seek(0)
+        return {"antes": antes, "depois": depois, "saida": prova_pedida.saida_publica(eco.read())}
+
+
+def medir_provas(resposta, ponta):
+    citados = prova_pedida.citados(resposta)
+    if not citados:
+        return {}
+    base = git("merge-base", "refs/remotes/origin/main", ponta).strip()
+    return {teste: medir_prova(teste, base, ponta) for teste in citados}
 
 
 def falta_no_fecho(posicao, achado, feito):
@@ -119,15 +141,22 @@ def commits_do_conserto(inicial, ponta):
     return git("rev-list", "--no-merges", ponta, f"^{inicial}", "^refs/remotes/origin/main").split()
 
 
-def registrar(ambiente, registro):
+def dispensa(ambiente, regra):
+    cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
+    return regra(cliente, numero, ler_pr(cliente, numero))
+
+
+def registrar(ambiente, registro, provas=""):
     textos = textos_do_registro(registro)
     campos = {nome: valores_de(textos, nome)[-1] for nome in ("Risco", "Muda o produto", "Exige pessoa")}
-    pessoa = "sim" if SO_DEPOIS in registro else campos["Exige pessoa"]
+    pessoa = (
+        "sim" if SO_DEPOIS in registro and not dispensa(ambiente, sim_no_pedido.adia_prova) else campos["Exige pessoa"]
+    )
     achados, nota = Path("/tmp/achados.json"), Path("/tmp/achados.md")
     achados.write_text("[]", encoding="utf-8")
     nota.write_text(
         f"Sem segunda revisão. Parecer de {ambiente['HEAD_SHA']}; cada achado que segura a PR tem resposta "
-        "com commit deste conserto. Os checks deste commit continuam obrigatórios.",
+        f"com commit deste conserto. Os checks deste commit continuam obrigatórios.{provas}",
         encoding="utf-8",
     )
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--publicar"]
@@ -140,8 +169,29 @@ def registrar(ambiente, registro):
         raise registro_do_revisor.Recusa("o registrador não confirmou a publicação")
 
 
+def recusar_fora_do_teste(ambiente):
+    cliente, numero, head = Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"]
+    mexidos = mexidos_no_conserto(head, ambiente["LEFT_SHA"])
+    fora = [nome for nome in mexidos if not ultima_revisao.de_teste(nome)]
+    if not fora:
+        return False
+    dados = ler_pr(cliente, numero)
+    origem = prova_pedida.origem_do_conserto(cliente, numero, dados, head) if dados["head"] == head else None
+    if not origem:
+        return False
+    nomes = ", ".join(re.sub(r"[^\w./-]", "?", nome) for nome in fora[:MAXIMO])
+    motivo = f"o pedido de prova só aceita arquivo de teste, e o conserto mexeu em {nomes}: nada foi publicado"
+    corpo = {"commit_id": head, "event": "COMMENT", "body": prova_pedida.recusa(origem, motivo, {})}
+    cliente.pedir("POST", f"pulls/{numero}/reviews", corpo)
+    return True
+
+
 def avisar(ambiente):
-    if not travas.muda_trava(mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])):
+    if recusar_fora_do_teste(ambiente):
+        sys.exit(RECUSADO)
+    mexidos = mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
+    decide = any(map(sim_no_pedido.decide_a_mescla, mexidos))
+    if not decide and (not travas.muda_trava(mexidos) or dispensa(ambiente, sim_no_pedido.cobre)):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
     frase = re.sub(r"[^\w ,.:;()/-]", "", ditas[-1])[:200] if ditas else "o robô não disse; leia o diff"
@@ -154,21 +204,27 @@ def decidir(ambiente):
     dados = ler_pr(cliente, ambiente["PR_NUMBER"])
     if dados["head"] != ponta:
         return print("a PR recebeu outro commit: o conserto não libera nada")
-    registro = parecer_de(dados["registros"], inicial)
+    origem = prova_pedida.origem_do_conserto(cliente, ambiente["PR_NUMBER"], dados, inicial)
+    registro = parecer_de(dados["registros"], origem or inicial)
+    medidas = json.loads(ambiente.get("MEDIDOS") or "{}")
+    provas = medidas.get("provas", {})
     motivo, aberta = "não há parecer único do commit que o conserto recebeu", False
     sem_teste = ultima_revisao.sem_teste_na_segunda(registro or "")
     if registro:
         fechos = ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace"))
-        medidos = json.loads(ambiente.get("MEDIDOS") or "[]")
+        medidos = medidas.get("fechos", [])
         commits = commits_do_conserto(inicial, ponta)
         segunda = ultima_revisao.foi_a_segunda(dados["registros"]) or rigor.grave_na_segunda(
             dados["registros"], inicial
         )
         feito = Conserto(fechos, commits, medidos, segunda)
-        motivo = sem_achado(registro) or falta(registro, feito)
+        motivo = (None if origem else sem_achado(registro)) or falta(registro, feito)
         aberta = bool(motivo) and seguranca_sem_fecho(registro, feito)
         motivo = motivo or (None if segunda else ultima_revisao.segunda_pedida(registro))
     reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])
+    if origem and registro and (motivo := motivo or prova_pedida.reprovada(provas)) and not aberta:
+        corpo = {"commit_id": ponta, "event": "COMMENT", "body": prova_pedida.recusa(origem, motivo, provas)}
+        return cliente.pedir("POST", f"pulls/{ambiente['PR_NUMBER']}/reviews", corpo)
     if motivo:
         texto = f"Este conserto não dispensa revisão: {motivo}. Se a segunda já foi usada, a PR vai ao chief."
         if aberta:
@@ -181,17 +237,19 @@ def decidir(ambiente):
         return registro_do_revisor.parar_sem_prova(ambiente, sem_teste)
     if motivo:
         return None
-    registrar(ambiente, registro)
+    registrar(dict(ambiente, HEAD_SHA=origem or inicial), registro, prova_pedida.linhas_da_prova(provas))
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         print(f"liberado={ponta}", file=saida)
     return None
 
 
 def medir(ambiente):
-    citados = testes_citados(ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace")))
+    resposta = ENTREGA.read_text(encoding="utf-8", errors="replace")
+    citados = testes_citados(ler_resposta(resposta))
     bons = [t for t in citados if falhava_e_passa(t, ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])]
+    medidas = {"fechos": bons, "provas": medir_provas(resposta, ambiente["LEFT_SHA"])}
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
-        print("medidos=" + json.dumps(bons), file=saida)
+        print("medidos=" + json.dumps(medidas), file=saida)
 
 
 if __name__ == "__main__":

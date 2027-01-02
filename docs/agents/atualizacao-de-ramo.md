@@ -8,7 +8,7 @@
 
 Regra do dono (02/01/2027): quem junta a main pode mudar, criar, mover ou apagar qualquer arquivo versionado que a junção exigir, inclusive `.github/`, `scripts/freios/` e as instruções dos agentes. Ficam fora `.git/`, segredos e o que está fora do repositório (`scripts/fabrica/atualiza_escrita.py`). A liberdade é de escrita, não de escopo: ele só reconcilia os dois lados.
 
-A proteção fica na saída. O comentário da PR lista, por script, cada arquivo mudado fora do conflito e o motivo. Arquivo protegido que passa a mudar pede o sim na mescla, como em qualquer PR.
+A proteção fica na saída. O comentário da PR lista, por script, cada arquivo mudado fora do conflito e o motivo. Arquivo protegido que passa a mudar segue, na mescla, [quem dá o sim](revisao-de-protegido.md#quem-dá-o-sim), como em qualquer PR.
 
 Antes de publicar, o job `prova`, sem segredo, roda os testes Python que alcançam os arquivos mexidos, pelo mapa de `scripts/mutar/ligados.py` (`scripts/fabrica/atualiza_prova.py`). O agente já os roda e conserta na mesma execução o que a junção quebrou; teste que ainda falhar segura a publicação.
 
@@ -16,9 +16,9 @@ Antes de publicar, o job `prova`, sem segredo, roda os testes Python que alcanç
 
 - Commit anterior com CLEAN: o CLEAN continua valendo, sem review, quando a mudança da PR só trocou de lugar, mesmo em arquivo fora do conflito; só os checks decidem. PR que ainda não tinha CLEAN segue para a primeira revisão dela.
 - Código novo (linha que nem a PR nem a main traziam) precisa de teste que falhe sem ele e passe com ele. Sem isso, vai para revisão se a PR teve menos de duas; com duas, pergunta ao dono (`needs-a-human`). Nunca há terceira. Se sumiu parte da mudança da PR que a main também não trazia, vale a mesma regra, mesmo com teste. Código novo em arquivo que estava em conflito não dá para provar por script e segue a mesma regra.
-- Arquivo de trava continua pedindo o `Sim do dono` no commit novo.
+- O que pede o `Sim do dono` ([quem dá o sim](revisao-de-protegido.md#quem-dá-o-sim)) continua pedindo no commit novo.
 - Check de código reprovado vai a `agent:implement`, mesmo com `FABRICA_DESTRAVA` desligada. O `Sim do dono` pendente não segura o conserto: ele volta a ser pedido na mescla.
-- Conserto de parecer sem achado sempre pede revisão: o código novo ninguém leu.
+- Conserto de parecer sem achado sempre pede revisão: o código novo ninguém leu. Exceção: o pedido de prova, que só publica arquivo de teste e libera com o teste medido (`scripts/fabrica/prova_pedida.py`).
 
 ## Quando não junta
 

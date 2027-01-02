@@ -56,7 +56,9 @@ the owner decides. The chief is not an answer to a doubt. The owner decides:
 - secrets;
 - permissions;
 - an action that cannot be undone;
-- the merge rules: what may enter main, who approves it, which checks it needs;
+- the merge rules: who may approve or merge, and the rule for when the owner must
+  approve (`docs/agents/revisao-de-protegido.md`). A check, lock or agent
+  instruction the ticket asked for is not one: the request already carries the yes;
 - what `CODING_STANDARDS.md` lists under "O que é do dono", naming the `ownerDecision` area:
   - answer the merge rules area for a new exception in `scripts/freios/excecoes.json`,
     or a changed number in `scripts/freios/limites.json`;
@@ -115,9 +117,22 @@ Without credentials, `scripts.mutar` cannot publish. Test mutants locally
 and report the official measurement as pending, not passed.
 The proof is yours: list in `proofs` each command you ran on the final commit and
 its result. Do not report a PR body without `## Prova real` as a finding.
-If a robot could still produce a proof before the merge, such as a test, report it
-as a finding of 5 or more: the implementer adds it. List in `proofAfterMerge` only
-what cannot exist before the merge; it takes the owner's approval.
+Missing proof never asks for another review: on a dangerous change, you write the
+test yourself, in this review. Build the scenario of your `Se estiver errada` line
+as one test in `scripts/**/test_*.py` (a test already in the suite is enough when it
+covers it), and fix on this branch any defect it reveals: your CLEAN still counts.
+Write in the verdict, alone on its line:
+
+    - Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
+
+A script runs it: it must fail by assertion (not by import error or skip) on the
+merge base with `{{BASE_REF}}` and pass on your last commit. Commit a new test and
+list that commit in `fixed`, with the Danger of the defect it revealed, or 1 when it
+revealed none. If you cannot write it, say why and leave no finding for the missing
+proof alone: the implementer gets the scenario and may change only test files. List in `proofAfterMerge` only
+what cannot exist before the merge; `docs/agents/revisao-de-protegido.md` says when it
+needs the owner. Give each item with the command that will check it. On a dangerous change, write one line in the verdict,
+in Portuguese: `Se estiver errada: <what breaks>; cenário: <what would show it>.`
 
 {{SCRIPTS_NOTE}}
 

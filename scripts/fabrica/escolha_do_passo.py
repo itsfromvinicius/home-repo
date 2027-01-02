@@ -1,6 +1,6 @@
 import collections
 
-from scripts.fabrica import entrada, fluxos, paradas, rigor, travas
+from scripts.fabrica import entrada, fluxos, paradas, prova_pedida, rigor, travas
 from scripts.freios.registro_da_pr import (
     Pr,
     com_veredito,
@@ -20,7 +20,7 @@ def sem_prova(proposta, dados, motivo):
     com_fluxo = any(map(fluxos.e_fluxo, dados["arquivos"]))
     if com_fluxo or not falta_da_prova_no_head(proposta):
         return paradas.Aviso(motivo, "chief", travas.REGISTRAR_PROVA)
-    return "agent:review"
+    return "agent:implement"
 
 
 def decidir(pr, dados, acao):
@@ -31,8 +31,9 @@ def decidir(pr, dados, acao):
         return "agent:blocked"
     ruim = veredito_que_reprova(todos, head)
     if not ruim and not entrada.clean(registros, head, dados["autor"]):
-        return "agent:review"
+        return "agent:implement" if prova_pedida.anterior(registros, head) else "agent:review"
     proposta = Pr(dados["corpo"], head, registros=registros, prova=dados.get("prova"), herdado=dados.get("herdado"))
+    proposta.adia_prova = dados.get("adia_prova", False)
     if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.sim_so_na_mescla(dados)):
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
@@ -74,7 +75,7 @@ def escolher(cliente, pr, decisao, ja_reposta):
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):
         if motivo == entrada.REPETIDA:
             return Escolha(AVISAR, motivo)
-        return Escolha(PARAR, motivo, True)
+        return Escolha(PARAR, prova_pedida.desistencia(decisao.dados, motivo), True)
     if pedido == "agent:review" and ja_reposta(cliente, pr):
         return Escolha(AVISAR, "já houve tentativa de repor a revisão neste commit")
     return Escolha(PUBLICAR, pedido)

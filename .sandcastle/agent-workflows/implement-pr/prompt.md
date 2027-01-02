@@ -59,7 +59,8 @@ Decide technical doubts yourself: take the safest option that is easiest to undo
 apply it and write in the reply "Decidi X porque Y; para desfazer, Z". Never leave a
 question for the chief: settle a technical doubt by testing. The owner decides only
 money, publishing, secrets, permissions, an action that cannot be undone, the merge
-rules (what may enter main, who approves it, which checks it needs), what
+rules (who may approve or merge, and the rule for when the owner
+must approve), what
 `CODING_STANDARDS.md` lists under "O que é do dono" (a new exception in
 `scripts/freios/excecoes.json`, a changed number in `scripts/freios/limites.json`, an
 unrequested skill), or a real product choice users would notice. When a finding needs one of those, or depends on code that is not in this
@@ -81,6 +82,26 @@ criterion of the ticket is built and tested, add to the reply, as its own paragr
 prove), or `Entrega: falta só a prova` followed on the next line, with no blank
 line, by `Primeiro caso real: <which and how to check>`. The factory then rewrites
 the PR link so the merge closes the issue. Otherwise write no `Entrega:` line.
+
+## Proof request
+
+When /tmp/pr-feedback.md has a `## Proof request` section, a dangerous change has
+no proof yet. Change only `scripts/**/test_*.py` files: the factory publishes
+nothing when the delivery touches any other file, and that spends one of the two
+attempts. When the test shows a defect, do not fix it; describe it in the reply. Build the scenario of the verdict (`Se estiver errada: ...`) as one
+test, following the reproduction step of `.agents/skills/diagnosing-bugs/SKILL.md`:
+one fast, deterministic command, at the simplest level that proves it (function,
+flow with a fake GitHub, real browser). A test already in the suite that covers the
+scenario is enough. The factory copies the test file from your last commit onto the
+merge base with `main`: there it must fail by assertion (not by import error or
+skip), and on your commit it must pass. Every pull request will run it. Add to the reply:
+
+```
+- Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
+```
+
+Always leave a commit: when no file needs to change, use `git commit --allow-empty`.
+A previous attempt in that section shows why it failed and the output; fix that.
 
 Write /tmp/pr-reply.md. The factory reads one line per finding, with the number
 the verdict gave it, in exactly one of these forms:
