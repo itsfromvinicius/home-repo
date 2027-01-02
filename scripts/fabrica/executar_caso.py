@@ -69,6 +69,8 @@ def medir():
         return 2
     resultado = Medicao(metodo)
     unittest.TestSuite([caso]).run(resultado)
+    for _, rastro in resultado.failures + resultado.errors:
+        print(rastro, file=sys.stderr)
     estado = resultado.estado()
     Path(sys.argv[1]).write_text(json.dumps([type(caso).__qualname__, caso._testMethodName, estado]), encoding="utf-8")
     return estado

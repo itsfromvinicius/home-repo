@@ -29,6 +29,7 @@ ACHADO = {
 class Registro(unittest.TestCase):
     def setUp(self):
         self.head = HEAD
+        self.arquivos, self.medido = ["scripts/x.py"], None
         self.publicados = []
         self.bloqueios = []
         self.reserva = self.enterContext(mock.patch("scripts.fabrica.reserva_pr.main"))
@@ -68,6 +69,22 @@ class Registro(unittest.TestCase):
         self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
         self.assertEqual("", self.marca())
 
+    def test_arquivo_grave_so_ganha_a_marca_com_o_teste_medido_e_o_registro_guarda_os_resultados(self):
+        self.arquivos = ["scripts/freios/graves.py"]
+        self.parecer["proofs"] = [{"command": "x", "result": "OK"}]
+        teste = "scripts.test_conta.Conta.test_dobro"
+        for ponta, antes, marca in (
+            (HEAD, "passou", ""),
+            (OUTRO, "asserção", ""),
+            (HEAD, "asserção", "prova=completa\n"),
+        ):
+            with self.subTest(ponta=ponta[0], antes=antes):
+                provas = {teste: {"antes": antes, "depois": "passou", "saida": ""}}
+                self.medido = {"ponta": ponta, "provados": [], "provas": provas}
+                self.assertEqual(marca, self.marca())
+        linha = f"- Comando: python3 -m unittest {teste} | sem a mudança: asserção | com a mudança: passou"
+        self.assertIn(f"Provas medidas pelo script:\n{linha}", self.publicados[-1])
+
     def gravar(self, dados):
         self.assertEqual(self.head, dados["commit_id"])
         self.assertEqual("COMMENT", dados["event"])
@@ -89,9 +106,10 @@ class Registro(unittest.TestCase):
                 "auto_merge": self.armada,
                 "labels": [{"name": "agent:in-progress"}],
             },
-            "pulls/12/files": [{"filename": "scripts/x.py"}],
+            "pulls/12/files": [{"filename": nome} for nome in self.arquivos],
             "pulls/12/reviews": [{"body": um, "author_association": "OWNER"} for um in self.publicados],
             "issues/12/comments": [],
+            "actions/runs/9": {},
         }[caminho.split("?")[0]]
 
     def processo(self, comando, **_):
@@ -117,6 +135,8 @@ class Registro(unittest.TestCase):
                 Path(pasta, "review-comments.json").write_text(json.dumps(dados), encoding="utf-8")
             Path(pasta, "review-findings.json").write_text(json.dumps(self.parecer), encoding="utf-8")
             Path(pasta, "review-verdict.md").write_text(self.texto, encoding="utf-8")
+            if self.medido:
+                Path(pasta, alvo.ultima_revisao.NOME).write_text(json.dumps(self.medido), encoding="utf-8")
             with (
                 mock.patch.object(alvo, "ACHADOS", f"{pasta}/achados.json"),
                 mock.patch.object(alvo.Cliente, "pedir", side_effect=self.pedir),
