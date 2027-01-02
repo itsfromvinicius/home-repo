@@ -147,6 +147,14 @@ class Codigo(Caso):
         self.assertEqual(["agent:implement"], self.etiquetas(chamadas))
         self.assertNotIn(ARMA, chamadas)
 
+    def test_codigo_renomeado_para_texto_continua_sendo_codigo(self):
+        self.preparar(DuasGastas("docs/x.md"))
+        renomeado = {"filename": "docs/x.md", "previous_filename": "scripts/x.py", "sha": "1"}
+        with patch.object(self.api, "linhas_da_pr", lambda ponta: [] if ponta == VELHO else [renomeado]):
+            chamadas = self.rodar()
+        self.assertEqual(["agent:implement"], self.etiquetas(chamadas))
+        self.assertNotIn(ARMA, chamadas)
+
     def test_tentativas_gastas_param_pela_prova_e_sem_mescla(self):
         self.preparar(DuasGastas("scripts/x.py"))
         self.api.execucoes["agent-implement-pr.yml"] = ["success"] * 2

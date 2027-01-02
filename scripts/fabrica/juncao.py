@@ -20,7 +20,7 @@ from scripts.freios.registro_da_pr import (
     risco_do_revisor,
 )
 from scripts.freios.registro_texto import igual, valores_de
-from scripts.freios.sim_no_pedido import porta_herdada
+from scripts.freios.sim_no_pedido import nomes_de, porta_herdada
 
 
 def estava_aprovado(dados, antes):
@@ -92,7 +92,11 @@ def linhas_da_proposta(lida):
     arquivos = lida["files"]
     if len(arquivos) >= segunda.CHEIA:
         return None
-    return {um["filename"]: segunda.so_o_mudado(um["patch"]) if "patch" in um else um.get("sha") for um in arquivos}
+    return {
+        nome: segunda.so_o_mudado(um["patch"]) if "patch" in um else um.get("sha")
+        for um in arquivos
+        for nome in nomes_de([um])
+    }
 
 
 def iguais_as_aprovadas(cliente, dados, lidos):
