@@ -347,12 +347,17 @@ function marcada(peca, nome) {
   return peca;
 }
 
+function mostrarSaber(d, pe, linha) {
+  if (d.destrava && d.saber) pe.append(criar("p", d.saber, "risco"));
+  else if (d.saber) linha.append(atalho("Saber mais", "", () => abrirFolha(d.titulo, criar("p", d.saber))));
+}
+
 function rodape(d) {
   const pe = criar("footer");
   if (d.se_errar) pe.append(marcada(criar("p", d.se_errar, "risco"), "se der errado"));
   const linha = criar("nav");
   linha.setAttribute("aria-label", "Outras saídas");
-  if (d.saber) linha.append(atalho("Saber mais", "", () => abrirFolha(d.titulo, criar("p", d.saber))));
+  mostrarSaber(d, pe, linha);
   if (d.link) linha.append(atalho("Abrir versões", "", () => globalThis.open(d.link, "_blank", "noopener")));
   if (!d.pagina) {
     const escreve = atalho("Escrever", "", () => escrever(d));

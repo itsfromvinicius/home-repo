@@ -183,7 +183,7 @@ def cartao(d, lavish):
     sessao = sessao_de(d, lavish)
     viva = lavish is None or (sessao or {}).get("status", "ended") != "ended"
     solto = "" if d.get("opcoes") else " ".join(filter(None, (d["question"], d.get("recommend"))))
-    dados = {campo: d.get(campo) or "" for campo in ("motivo", "se_errar", "trava", "tipo", "efeito", "link")}
+    dados = {campo: d.get(campo) or "" for campo in ("motivo", "se_errar", "trava", "tipo", "efeito", "link", "destrava")}
     return dict(dados, id=d["id"], versao=d.get("reaberta_at") or d["at"], titulo=titulo_de(d), saber=d.get("saber") or solto, opcoes=[dict(o, confirma=confirma(d, o)) for o in opcoes_de(d)], visual=d.get("visual"),
                 recomendada=d.get("recomendada") or (None if d.get("opcoes") else RECOMENDADO), pagina=d.get("pagina") if viva else None, prazo=d.get("prazo"))
 
