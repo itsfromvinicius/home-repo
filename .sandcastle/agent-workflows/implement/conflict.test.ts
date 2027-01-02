@@ -46,7 +46,10 @@ beforeEach(() => {
   vi.stubEnv("BASE_REF", "main");
   vi.stubEnv("OUTPUT_DIR", out);
   vi.stubEnv("FABRICA_BASE", join(import.meta.dirname, "../../.."));
-  claudeCode.mockReturnValue({ parseStreamLine: () => [] });
+  claudeCode.mockReturnValue({
+    buildPrintCommand: () => ({ command: "claude --print", stdin: "prompt" }),
+    parseStreamLine: () => [],
+  });
   process.chdir(repo);
 });
 
@@ -113,6 +116,11 @@ it("tells the session which files stopped and what to do with them", async () =>
   }
 
   expect(run).toHaveBeenCalledTimes(2);
+  expect(run.mock.calls[1]![0].agent.buildPrintCommand({})).toEqual({
+    command: "timeout -k 10s 180s claude --print",
+    stdin: "prompt",
+  });
+  expect(run.mock.calls[0]![0].agent.buildPrintCommand({}).command).toBe("claude --print");
   expect(run.mock.calls[1]![0].prompt).toBe(
     [
       "The main branch moved. The workflow started merging it into your branch and git stopped on: other.txt, shared.txt.",

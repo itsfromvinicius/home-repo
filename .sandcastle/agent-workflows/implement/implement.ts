@@ -14,6 +14,7 @@ let final = "";
 const factory = process.env.FABRICA_BASE ?? "/var/lib/fabrica-base";
 const cleanupMs = 2 * 60_000;
 const leastResolutionMs = 3 * 60_000;
+const abortGraceMs = 30_000;
 const out = outputDir();
 delete process.env.OUTPUT_DIR;
 const options = {
@@ -52,14 +53,26 @@ function junction(action: "abrir" | "fechar", input?: string) {
   return JSON.parse(output);
 }
 
+function stoppedAfter(time: number) {
+  const limit = `timeout -k 10s ${Math.floor(time / 1000)}s`;
+  return {
+    ...options.agent,
+    buildPrintCommand(given: Parameters<typeof agent.buildPrintCommand>[0]) {
+      const built = agent.buildPrintCommand(given);
+      return { ...built, command: `${limit} ${built.command}` };
+    },
+  };
+}
+
 async function resolveConflict(files: string[], sessionId: string | undefined): Promise<void> {
   const time = killedAt.getTime() - Date.now() - cleanupMs;
   if (!sessionId || time < leastResolutionMs) return;
   await sandcastle.run({
     ...options,
+    agent: stoppedAfter(time),
     name: "implement (conflict)",
     resumeSession: sessionId,
-    signal: AbortSignal.timeout(time),
+    signal: AbortSignal.timeout(time + abortGraceMs),
     prompt: [
       `The main branch moved. The workflow started merging it into your branch and git stopped on: ${files.join(", ")}.`,
       "Resolve every conflict keeping the intent of both sides; you know what you meant to do.",

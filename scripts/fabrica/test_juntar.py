@@ -260,6 +260,12 @@ class Entrega(RamoDoAgente):
 
 
 class Fluxo(unittest.TestCase):
+    def test_o_prazo_mata_o_processo_da_resolucao(self):
+        texto = (FLUXO.parents[2] / ".sandcastle/agent-workflows/implement/implement.ts").read_text(encoding="utf-8")
+        resolucao = texto[texto.index("async function resolveConflict") : texto.index("async function joinMain")]
+        self.assertIn("agent: stoppedAfter(time)", resolucao)
+        self.assertIn("timeout -k 10s ${Math.floor(time / 1000)}s", texto)
+
     def test_publicador_le_a_main_atual_e_nao_a_do_disparo(self):
         texto = FLUXO.read_text(encoding="utf-8")
         publicar = texto[texto.index("\n  publish:\n") : texto.index("- name: Take the agent's work")]
