@@ -80,6 +80,12 @@ class Link(Servida):
         self.assertIn("connect-src 'none'", politica)
         self.assertNotIn("allow-same-origin", politica)
 
+    def test_arquivo_grande_vem_pelo_blob(self):
+        cheio = dict(encoding="base64", content=base64.b64encode(b"<h1>Grande</h1>").decode())
+        respostas = {"contents/prototipo.html?ref=c": dict(encoding="none", content="", sha="b"), "git/blobs/b": cheio}
+        api = mock.Mock(pedir=lambda _, caminho: respostas[caminho])
+        self.assertEqual(b"<h1>Grande</h1>", self.t.fabrica()[0].ler_prototipo(api, "c"))
+
     def test_commit_novo_no_ramo_troca_a_pergunta(self):
         api = ComPrototipo()
         self.t.varrer(api)
@@ -116,7 +122,14 @@ class Link(Servida):
         api = ComPrototipo()
         self.servir(api)
         api.lidos.clear()
-        recusados = ["/prototipo/8", "/prototipo/7/x", "/prototipo/7?ref=main", "/prototipo/..%2F7", "/prototipo/"]
+        recusados = [
+            "/prototipo/6",
+            "/prototipo/8",
+            "/prototipo/7/x",
+            "/prototipo/7?ref=main",
+            "/prototipo/..%2F7",
+            "/prototipo/",
+        ]
         for caminho in recusados:
             with self.subTest(caminho), self.assertRaises(urllib.error.HTTPError) as erro:
                 urllib.request.urlopen(self.casa + caminho)
