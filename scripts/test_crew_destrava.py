@@ -391,7 +391,7 @@ class SimDoFluxo(Caso):
     def parada(self):
         api = Fabrica(pr=False)
         api.comentar(
-            f"<!-- fabrica:fluxo-espera-sim {VELHO} {HEAD} 99 -->\nTexto\n\n- Quer mudar: `.github/workflows/a.yml`\n"
+            f"<!-- fabrica:fluxo-espera-sim {VELHO} {HEAD} 99 -->\nTexto\n\n{CARTAO}\n- Quer mudar: `.github/workflows/a.yml`\n"
         )
         self.t.varrer(api)
         return api
@@ -406,7 +406,7 @@ class SimDoFluxo(Caso):
 
     def test_pode_entrar_publica_pelo_caminho_do_sim(self):
         api = self.parada()
-        self.assertIn(".github/workflows/a.yml", self.aberta()["saber"])
+        self.assertIn("a trava fica mais firme", self.aberta()["saber"])
         self.responde("Pode entrar")
 
         def publica(cliente, pendencia, fala, ambiente):
