@@ -134,6 +134,16 @@ class JuncaoDoImplement(RamoDoAgente):
         self.assertIn(".github/x.yml", self.abrir()["motivo"])
         self.assertEqual(arvore.git("rev-parse", "HEAD"), head)
 
+    def test_resolucao_que_muda_fluxo_fechado_e_desfeita(self):
+        head = self.agente()
+        self.andar()
+        plano = self.abrir()
+        self.resolver()
+        self.commit(".github/workflows/x.yml", "on: push")
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": ""}):
+            self.assertIn(".github/workflows/x.yml, que a Fábrica não envia", juntar.fechar(plano) or "")
+        self.assertEqual(self.ponta(), head)
+
     def test_segredo_que_ja_esta_na_main_nao_derruba_a_entrega(self):
         self.agente()
         self.andar("compartilhado.txt", FALSA_CHAVE)
