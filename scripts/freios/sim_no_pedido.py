@@ -186,10 +186,10 @@ def pedido_autorizado(cliente, pr):
     return any(pedida(cliente, numero) for numero in issues_da_pr(cliente, pr))
 
 
-def julgar(cliente, numero, dados):
-    head = dados["head"]
+def julgar(cliente, numero, dados, pr=None):
     try:
-        pr = cliente.pedir("GET", f"pulls/{numero}")
+        head = dados["head"]
+        pr = pr or cliente.pedir("GET", f"pulls/{numero}")
         if pr["head"]["sha"] != head or not pedido_autorizado(cliente, pr):
             return None
         arquivos = cliente.todas(f"pulls/{numero}/files")
@@ -198,11 +198,15 @@ def julgar(cliente, numero, dados):
     return motivo_do_dono(dados.get("corpo") or "", arquivos, dados["registros"], head) or ""
 
 
-def cobre(cliente, numero, dados):
+def julgado(cliente, numero, dados):
     try:
-        return julgar(cliente, numero, dados) == ""
+        return julgar(cliente, numero, dados)
     except ErroDoGitHub:
-        return False
+        return None
+
+
+def cobre(cliente, numero, dados):
+    return julgado(cliente, numero, dados) == ""
 
 
 def diz(corpo, campo):

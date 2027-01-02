@@ -27,7 +27,9 @@ the owner's name, deleting or migrating data with no copy that comes back, or
 exposing or widening access to a secret. A reversible change enters alone, whatever
 its risk or file. Any disagreement with the author, or a missing line, counts as the
 more severe answer. A `one-way` change must say in the PR what was tried to make it
-reversible or smaller; that is one attempt, never an extra review.
+reversible or smaller; that is one attempt, never an extra review. `requiresHuman`
+still records the owner's areas above, but on an authorized request it does not hold
+the merge: `door` and `blastRadius` do.
 
 Read /tmp/review-previous.md first. When it names a commit, this is a follow-up:
 review only the correction. Check each finding of 5 or more it lists and read what

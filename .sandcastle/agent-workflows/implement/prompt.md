@@ -137,6 +137,14 @@ Count changes to user experience. Never assume "não" if unsure. For automatic
 merge, include completed evidence for the exact commit in "## Prova real"
 as specified by the PR template. Never claim a proof you did not run.
 
+The Door and Blast Radius lines are read by code. Start `**Blast Radius:**` with
+`pequeno` or `grande`. It is `grande` when the change can spend money, publish in the
+owner's name, delete or migrate data with no copy that comes back, or expose or widen
+access to a secret. A missing word counts as `grande`. Only `one-way` with `grande`
+reaches the owner. Before you declare `one-way`, try once to make it reversible or
+smaller (copy before deleting, two steps, a switch left off, a dry run, less reach)
+and say below `## Summary` what you tried.
+
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason
 belongs in Desfazer.

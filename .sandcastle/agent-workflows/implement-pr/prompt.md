@@ -121,3 +121,7 @@ claim a finding is closed when it is not. When you change a lock, a hook, a chec
 `.github/`, `.claude/`, `.pi/`, `.sandcastle/`, `.mcp.json` or agent instructions, also add one line the owner can
 understand without reading code: `- Trava: aperta: <one plain sentence>`, with
 `afrouxa` or `neutra` instead of `aperta` when that is the truth. Then add one line per failed check.
+
+When your fix makes the change `one-way`, try once to make it reversible or smaller
+first (copy before deleting, two steps, a switch left off, a dry run, less reach)
+and say in your reply what you tried.

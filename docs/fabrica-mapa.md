@@ -56,7 +56,7 @@ flowchart TB
 
 O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
 
-Não há terceira review. A porta pede o sim do dono (`needs-a-human`) só nos casos de [quem dá o sim](agents/revisao-de-protegido.md#quem-dá-o-sim).
+Não há terceira review. No pedido autorizado, o sim do dono (`needs-a-human`) é só para porta sem volta com blast radius grande: [quem dá o sim](agents/revisao-de-protegido.md#quem-dá-o-sim).
 
 ### 1C. Da porta até a main
 
@@ -98,7 +98,7 @@ Falta de prova não abre review. Quem revisa escreve o teste na mesma revisão e
 
 Prova que só cabe depois do merge, em arquivo perigoso, só pede o sim [fora do pedido autorizado](agents/revisao-de-protegido.md#prova-que-só-existe-depois-da-mescla). Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente em PR que muda workflow, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
 
-O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
+O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito, ou com CLEAN da junção da Fábrica, mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 
 ### 1D. Quem espera uma issue
 

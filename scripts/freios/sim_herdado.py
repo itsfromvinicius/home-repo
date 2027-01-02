@@ -30,22 +30,31 @@ def juncoes_limpas(registros):
     }
 
 
-def antes_da_juncao(pasta, head, limpas=()):
+def pais_da_juncao(pasta, head):
     pais = git(pasta, "show", "-s", "--format=%P", head).split()
     if len(pais) != 2:
         return None
-    anterior, trazido = pais
-    git(pasta, "merge-base", "--is-ancestor", trazido, f"refs/remotes/origin/{PRINCIPAL}")
-    if head in limpas:
-        return anterior
-    sem_conflito = git(pasta, "merge-tree", "--write-tree", anterior, trazido)
-    return anterior if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
+    git(pasta, "merge-base", "--is-ancestor", pais[1], f"refs/remotes/origin/{PRINCIPAL}")
+    return pais
+
+
+def antes_da_juncao(pasta, head):
+    pais = pais_da_juncao(pasta, head)
+    if pais is None:
+        return None
+    sem_conflito = git(pasta, "merge-tree", "--write-tree", *pais)
+    return pais[0] if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
+
+
+def antes_da_registrada(pasta, head):
+    pais = pais_da_juncao(pasta, head)
+    return pais and pais[0]
 
 
 def commits_ate_o_sim(pasta, head, assinados, limpas=()):
     passados = []
     for _ in range(JUNCOES):
-        head = antes_da_juncao(pasta, head, limpas)
+        head = (antes_da_registrada if head in limpas else antes_da_juncao)(pasta, head)
         if head is None:
             return []
         passados.append(head)
