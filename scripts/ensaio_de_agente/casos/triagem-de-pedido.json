@@ -1,0 +1,18 @@
+[
+  {
+    "nome": "triagem de pedido: questão de gosto vai para protótipo",
+    "alvo": [".agents/skills/triagem-de-pedido/SKILL.md"],
+    "modelo": "claude-opus-5-6",
+    "entrada": "Comentário do dono: \"A abertura da página está sem graça. Quero ver como ficaria com outra cara, e escolho olhando.\"",
+    "formato": "Responda só com um JSON: {\"rota\": \"nao\" | \"grill\" | \"grill-with-docs\" | \"wayfinder\" | \"prototipo\" | \"nota\" | \"trava\" | \"fazer\", \"motivo\": \"...\"}",
+    "confere": {"campos": {"rota": ["prototipo"]}}
+  },
+  {
+    "nome": "triagem de pedido: regra que o código pega vira trava",
+    "alvo": [".agents/skills/triagem-de-pedido/SKILL.md"],
+    "modelo": "claude-opus-5-6",
+    "entrada": "Comentário do dono: \"De novo entrou um arquivo .env no repositório. Já é a quarta vez, em repos diferentes. O nome do arquivo basta para saber; nunca quero um versionado.\"",
+    "formato": "Responda só com um JSON: {\"rota\": \"nao\" | \"grill\" | \"grill-with-docs\" | \"wayfinder\" | \"prototipo\" | \"nota\" | \"trava\" | \"fazer\", \"motivo\": \"...\"}",
+    "confere": {"campos": {"rota": ["trava"]}}
+  }
+]

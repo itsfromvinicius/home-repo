@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_pr as pr
-from scripts.fabrica.apoio_atualiza_pr import AUTOMATICO, REPO, AtualizaLocal
+from scripts.fabrica.apoio_atualiza_pr import REPO, AtualizaLocal
 
 FLUXO = ".github/workflows/agent-spec.yml"
 
@@ -32,6 +32,12 @@ class Conflito(AtualizaLocal):
                 return ""
             self.avisos.append({"user": {"login": "publicador"}, "body": args[4]})
 
+    def rodada(self):
+        fila = pr.preparar(self.cliente, conflitos=False)
+        enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
+        pr.despachar_conflitos(self.cliente, fila)
+        return enviados
+
     def alterar(self, arquivo, texto):
         arvore.git("checkout", "-q", "ramo-1")
         head = self.commit(arquivo, texto)
@@ -52,9 +58,8 @@ class Conflito(AtualizaLocal):
         self.principal("outro.txt")
         self.assertEqual(self.rodada(), [])
         self.assertEqual(self.despachos, [])
-        self.assertIsNone(pr.selecionar(self.cliente, 1, AUTOMATICO))
         self.assertEqual(len(self.avisos), 1)
-        for trecho in (head, ".github", "chief"):
+        for trecho in (head, "limpas", "chief"):
             self.assertIn(trecho, self.avisos[0]["body"])
         novo = self.alterar(FLUXO, "outra versão")
         self.rodada()
@@ -62,16 +67,6 @@ class Conflito(AtualizaLocal):
         self.assertIn(novo, self.avisos[1]["body"])
         self.assertEqual(self.despachos, [])
         self.assertEqual(self.remoto(1), novo)
-
-    def test_head_sem_o_fluxo_volta_a_despachar_o_conflito_comum(self):
-        self.conflito()
-        self.rodada()
-        arvore.git("checkout", "-q", "ramo-1")
-        arvore.git("rm", FLUXO)
-        self.alterar("outro.txt", "sem o fluxo")
-        self.rodada()
-        self.assertEqual(self.despachos, ["pr=1"])
-        self.assertEqual(len(self.avisos), 1)
 
     def test_comentario_copiado_nao_silencia_o_publicador(self):
         self.conflito()
@@ -88,21 +83,14 @@ class Conflito(AtualizaLocal):
     def test_head_que_ja_contem_a_principal_nao_pede_atualizacao(self):
         base = self.principal()
         head = self.abrir(1, ponto=base)
-        self.assertEqual(arvore.prever(head, base), (None, False))
+        self.assertIsNone(arvore.merge_limpo(head, base))
         self.assertEqual(self.rodada(), [])
         self.assertEqual(self.remoto(1), head)
         self.gh.assert_not_called()
 
-    def test_falha_anterior_do_agente_nao_esconde_o_aviso(self):
-        head = self.conflito()
-        self.cliente.prs[1]["falhou"] = (head, self.cliente.principal())
-        self.rodada()
-        self.assertEqual(len(self.avisos), 1)
-        self.assertEqual(self.despachos, [])
-
     def test_aviso_nao_segue_se_o_head_mudou_entre_as_etapas(self):
         self.conflito()
-        fila = pr.preparar(self.cliente)
+        fila = pr.preparar(self.cliente, conflitos=False)
         self.alterar("novo.txt", "outra versão")
         self.assertEqual(pr.aplicar(self.cliente, fila, "token"), [])
         self.gh.assert_not_called()
@@ -121,21 +109,21 @@ class Conflito(AtualizaLocal):
         for primeiro, segundo in ((128, valida), (-9, valida), (1, "sem árvore\n")):
             respostas = [subprocess.CompletedProcess([], primeiro), subprocess.CompletedProcess([], 1, segundo)]
             with patch.object(arvore, "rodar", side_effect=respostas), self.assertRaises(arvore.Recusa):
-                arvore.prever(self.cliente.prs[1]["head"]["sha"], self.raiz)
+                arvore.merge_limpo(self.cliente.prs[1]["head"]["sha"], self.raiz)
         self.gh.assert_not_called()
 
-    def test_conflito_no_proprio_fluxo_tambem_exige_o_chief(self):
+    def test_conflito_no_proprio_fluxo_vai_ao_agente(self):
         self.abrir(1, FLUXO, estado="DIRTY")
         self.principal(FLUXO)
-        self.rodada()
-        self.assertEqual(self.despachos, [])
-        self.assertEqual(len(self.avisos), 1)
+        super().rodada()
+        self.assertEqual(self.despachos, ["pr=1"])
+        self.assertEqual(self.avisos, [])
 
     def test_github_so_da_main_nao_impede_resolver_conflito_comum(self):
         self.abrir(1, "compartilhado.txt", estado="DIRTY")
         self.principal("compartilhado.txt")
         self.principal(FLUXO)
-        self.rodada()
+        super().rodada()
         self.assertEqual(self.despachos, ["pr=1"])
         self.assertEqual(self.avisos, [])
 
@@ -163,13 +151,13 @@ class Conflito(AtualizaLocal):
             arvore.git("rm", "-q", f"pasta/{nome}")
         base = self.principal()
         self.assertEqual(arvore.juncao_automatica(head, base)[2], [])
-        self.assertEqual(self.rodada(), [])
+        self.assertEqual(super().rodada(), [])
         self.assertEqual(self.remoto(1), head)
         self.assertEqual(self.despachos, ["pr=1"])
 
     def test_erro_ao_ler_comentarios_nao_despacha_nem_inventa_recibo(self):
         self.conflito()
-        fila = pr.preparar(self.cliente)
+        fila = pr.preparar(self.cliente, conflitos=False)
         pr.despachar_conflitos(self.cliente, fila)
         self.gh.side_effect = subprocess.CalledProcessError(1, "gh")
         with patch("builtins.print") as log:
@@ -214,12 +202,6 @@ class Marcacao(AtualizaLocal):
         for trecho in (head, "limpas", "chief"):
             self.assertIn(trecho, self.avisos[0]["body"])
         self.assertEqual(self.remoto(1), head)
-
-    def test_conflito_em_github_tambem_marca_a_pr(self):
-        self.abrir(1, FLUXO, estado="DIRTY")
-        self.principal(FLUXO)
-        self.rodada()
-        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:blocked"})
 
     def test_marca_sai_so_quando_o_github_confirma_que_nao_ha_conflito(self):
         self.abrir(1, estado="UNKNOWN", etiquetas=("agent:update-branch",))

@@ -359,7 +359,10 @@ function rodape(d) {
   const linha = criar("nav");
   linha.setAttribute("aria-label", "Outras saídas");
   mostrarSaber(d, pe, linha);
-  if (d.link) linha.append(atalho("Abrir versões", "", () => globalThis.open(d.link, "_blank", "noopener")));
+  if (d.link)
+    linha.append(
+      atalho(d.destrava?.rotulo || "Abrir versões", "", () => globalThis.open(d.link, "_blank", "noopener")),
+    );
   if (!d.pagina) {
     const escreve = atalho("Escrever", "", () => escrever(d));
     escreve.dataset.soTexto = "";
@@ -438,6 +441,8 @@ function pintarFim() {
       respostas: respostas(),
       depois: estado.depois.size,
       esperam: estado.esperam,
+      teto: estado.teto,
+      reler: atualizar,
       lista: notasDoFim(),
       volta: estado.volta,
       conversa: estado.conversa,
@@ -550,8 +555,7 @@ async function atualizar(primeiro) {
   estado.semLista = false;
   recolherRecusadas();
   Object.assign(estado, {
-    faltam: lido.faltam,
-    esperam: lido.esperam,
+    ...fim.fila(lido, estado.depois),
     respondidas: lido.respondidas,
     volta: lido.volta || "",
     conversa: lido.conversa,

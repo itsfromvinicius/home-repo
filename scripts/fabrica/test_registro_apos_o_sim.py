@@ -64,10 +64,13 @@ class DepoisDoSim(test_espera_fluxo.Base):
 
 
 class Guardada(unittest.TestCase):
-    def test_registra_o_pacote_guardado_sem_reserva(self):
-        github = test_registro_do_revisor.Registro("rodar")
-        github.setUp()
-        self.addCleanup(github.doCleanups)
+    def setUp(self):
+        self.github = test_registro_do_revisor.Registro("rodar")
+        self.github.setUp()
+        self.addCleanup(self.github.doCleanups)
+
+    def registrar(self):
+        github = self.github
         pasta = Path(github.saida).parent
         (pasta / "review-comments.json").write_text(json.dumps({"commit_id": HEAD}), encoding="utf-8")
         (pasta / "review-findings.json").write_text(json.dumps(github.parecer), encoding="utf-8")
@@ -83,9 +86,33 @@ class Guardada(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
         ):
             alvo.registrar_guardada(github, ambiente, pasta)
+        return github
+
+    def test_registra_o_pacote_guardado_sem_reserva(self):
+        github = self.registrar()
         self.assertEqual(1, len(github.publicados), github.bloqueios)
         self.assertIn("agent-review (execução 9)", github.publicados[0])
         self.assertEqual([], github.bloqueios)
+
+    def test_guardada_que_nao_funciona_para_a_pr_sem_reserva(self):
+        github, ler = self.github, self.github.pedir
+        github.parecer["works"] = {"answer": "não", "used": "ensaio", "result": "quebrou", "where": "log"}
+
+        def esperando_o_dono(metodo, caminho, dados=None):
+            resposta = ler(metodo, caminho, dados)
+            if (metodo, caminho) == ("GET", "pulls/12"):
+                resposta |= {"number": 12, "labels": [{"name": estado.PESSOA}]}
+            return resposta
+
+        github.pedir = esperando_o_dono
+        with mock.patch.object(alvo.estado, "gh") as gh:
+            self.registrar()
+        github.reserva.assert_not_called()
+        gh.assert_not_called()
+        self.assertEqual([], github.publicados)
+        marca, dito = github.bloqueios
+        self.assertEqual(("issues/12/labels", {"labels": [estado.BLOQUEIO]}), marca)
+        self.assertIn("A PR parou: ", dito[1]["body"])
 
 
 if __name__ == "__main__":

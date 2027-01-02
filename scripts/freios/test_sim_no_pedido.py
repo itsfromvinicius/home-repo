@@ -121,6 +121,8 @@ class ContinuaPedindoODono(unittest.TestCase):
             "scripts/fabrica/laco.py",
             "scripts/fabrica/prova_do_revisor.py",
             "scripts/fabrica/atualiza_git.py",
+            "scripts/fabrica/atualiza_prova.py",
+            "scripts/fabrica/atualiza_escrita.py",
             "scripts/freios/achados.py",
             "scripts/freios/registro_texto.py",
             "scripts/freios/execucao_da_pr.py",

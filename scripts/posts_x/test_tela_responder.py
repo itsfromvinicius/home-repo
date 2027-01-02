@@ -124,7 +124,7 @@ class Responder(Tela):
             "[...document.querySelectorAll('article img')].length === 5 && [...document.querySelectorAll('article img')].every(i => i.complete && i.naturalWidth)"
         )
         self.assertEqual(self.pagina.inner_text(".dele"), "Primeira linha.\n\nOutra linha.")
-        self.assertIn("Ana Exemplo @exemplo_ana", self.pagina.inner_text("article > .quem"))
+        self.assertIn("Ana Exemplo @exemplo_ana", self.pagina.inner_text(".ler > .quem"))
         self.assertIn("O post de cima.", self.pagina.inner_text(".acima"))
         self.assertIn("Segunda linha.", self.pagina.inner_text(".citado"))
         self.assertEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
@@ -140,6 +140,9 @@ class Responder(Tela):
         self.assertEqual((self.pagina.locator(".abas").count(), erros), (0, []))
         self.assertGreater(self.pagina.locator("#app .mesa, #app .faixa, #app p").count(), 0)
 
+    def ver_tipo(self, numero, tipo):
+        self.pagina.click(f'article[data-id="{numero}"] [data-ver="{tipo}"]')
+
     def destino(self, numero, tipo):
         href = self.pagina.get_attribute(f'article[data-id="{numero}"] [data-tipo="{tipo}"] a', "href")
         return urlsplit(href).path, {chave: valor[0] for chave, valor in parse_qs(urlsplit(href).query).items()}
@@ -153,12 +156,12 @@ class Responder(Tela):
         self.assertEqual(
             self.pagina.evaluate("[window.furo, document.querySelectorAll('article img').length]"), [None, 0]
         )
-        self.assertEqual(self.pagina.locator("article:first-of-type .selo").all_inner_texts(), ["REPLY", "QUOTE"])
-        ordem = "[...document.querySelector('article').querySelectorAll('.arroba, .dele, .ver, .selo, textarea')].map(e => e.className || e.tagName)"
-        self.assertEqual(self.pagina.evaluate(ordem), ["arroba", "dele", "ver", "selo", "TEXTAREA", "selo", "TEXTAREA"])
+        self.assertEqual(self.pagina.locator("article:first-of-type .tipo").all_inner_texts(), ["Reply", "Quote"])
+        ordem = "[...document.querySelector('article').querySelectorAll('.arroba, .dele, .ver, .tipo, textarea')].map(e => e.className || e.tagName)"
+        self.assertEqual(self.pagina.evaluate(ordem), ["arroba", "dele", "ver", "tipo", "tipo", "TEXTAREA", "TEXTAREA"])
         self.assertIn("há 1 h", self.pagina.inner_text("article:first-of-type .quem"))
         self.assertEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
-        baixos = "[...document.querySelectorAll('a, button')].filter(b => b.getBoundingClientRect().height < 44).map(b => b.textContent)"
+        baixos = "[...document.querySelectorAll('a, button')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 44).map(b => b.textContent)"
         self.assertEqual(self.pagina.evaluate(baixos), [])
         self.foto("responder-1-lista")
 
@@ -171,6 +174,7 @@ class Responder(Tela):
         )
         quote = f'article[data-id="{numero}"] [data-tipo="quote"]'
         self.contexto.grant_permissions(["clipboard-read"])
+        self.ver_tipo(numero, "quote")
         self.pagina.fill(f"{quote} textarea", "Citação editada & pronta")
         self.assertEqual(self.pagina.locator(f"{quote} a").count(), 0)
         self.pagina.click(f"{quote} .copiar")
@@ -181,6 +185,7 @@ class Responder(Tela):
         self.abrir_popup(f"{quote} a")
         self.pagina.wait_for_selector(f"{quote} .aberto")
         caixa = f'article[data-id="{numero}"] [data-tipo="reply"]'
+        self.ver_tipo(numero, "reply")
         self.abrir_popup(f"{caixa} a")
         self.pagina.wait_for_selector(f"{caixa} .aberto")
         self.pagina.reload()
@@ -219,6 +224,8 @@ class Responder(Tela):
         self.contexto.grant_permissions(["clipboard-read"])
         a = 'article[data-id="2006000000000000001"] [data-tipo="quote"]'
         b = 'article[data-id="2006000000000000002"] [data-tipo="quote"]'
+        for numero in ("2006000000000000001", "2006000000000000002"):
+            self.ver_tipo(numero, "quote")
         self.pagina.fill(f"{a} textarea", "Texto A")
         self.pagina.fill(f"{b} textarea", "Texto B")
         for atual, outro, texto in ((a, b, "Texto A"), (b, a, "Texto B"), (a, b, "Texto A")):
@@ -238,6 +245,7 @@ class Responder(Tela):
         abertas = []
         self.contexto.on("page", lambda pagina: abertas.append(pagina))
         quote = 'article[data-id="2006000000000000001"] [data-tipo="quote"]'
+        self.ver_tipo("2006000000000000001", "quote")
         self.pagina.click(f"{quote} .copiar")
         self.pagina.wait_for_selector(f"{quote} .falhou")
         selecao = "e => e.value.slice(e.selectionStart, e.selectionEnd)"

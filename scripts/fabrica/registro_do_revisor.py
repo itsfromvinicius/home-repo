@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-from scripts.fabrica import estado, prova_pedida, reserva_pr, segunda, ultima_revisao
+from scripts.fabrica import estado, funciona, prova_pedida, reserva_pr, segunda, ultima_revisao
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
@@ -180,6 +180,25 @@ def parar_sem_prova(ambiente, faltam):
     return texto
 
 
+def responder_se_funciona(ambiente, parecer):
+    if not (resposta := parecer.get("works")):
+        return None
+    cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
+    pr = cliente.pedir("GET", f"pulls/{numero}")
+    corpo = funciona.no_alto(pr["body"] or "", funciona.secao(parecer))
+    cliente.pedir("PATCH", f"pulls/{numero}", {"body": corpo})
+    if not (motivo := funciona.motivo_da_parada(resposta)):
+        return None
+    if ambiente.get("SEM_RESERVA"):
+        cliente.pedir("POST", f"issues/{numero}/labels", {"labels": [estado.BLOQUEIO]})
+    else:
+        reserva_pr.main(dict(ambiente, PONTA=ambiente["LEFT_SHA"]), ["vigiar"])
+    estado.na_pr(estado.gh, pr, estado.BLOQUEIO, motivo=motivo)
+    texto = f"A PR parou: {motivo} ([execução]({ambiente['RUN_URL']})). Não abre outra revisão por isso."
+    cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+    return texto
+
+
 def na_segunda(ambiente):
     return ultima_revisao.foi_a_segunda(ler_pr(Cliente(ambiente), ambiente["PR_NUMBER"])["registros"])
 
@@ -213,6 +232,8 @@ def registrar(ambiente, pasta):
         raise recusa("o registrador não aceitou os achados deste parecer", parecer, saida)
     limpo = "CLEAN" in ensaio
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), limpo)
+    if parada := responder_se_funciona(ambiente, parecer):
+        return parada
     if inicial != head:
         ambiente, encaminhado = julgar_conserto(ambiente, pasta, parecer, limpo)
         if encaminhado:
