@@ -4,11 +4,11 @@ import time
 from pathlib import Path
 
 from scripts.fabrica import disparo, laco, passo, porteiro
+from scripts.fabrica.reserva_passo import LIGADA, MODO, reservar
 from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 
-MODO = "FABRICA_VPS"
-LIGADA = "ligada"
+REVISAO = "FABRICA_VPS_REVISAO"
 
 
 class Leitura(Cliente):
@@ -35,12 +35,14 @@ def avaliar(cliente, numero, head):
     if dados["head"] != head or dados["etiquetas"] or laco.pergunta(dados):
         return None
     dados["adia_prova"] = sim_no_pedido.adia_prova(cliente, numero, dados)
-    pedido, _ = passo.proposta(cliente, pr, dados, "agenda")
+    pedido, segunda = passo.proposta(cliente, pr, dados, "agenda")
+    if pedido == "agent:review":
+        return passo.Decisao(pedido, dados, "agenda", segunda)
     if pedido != "mesclar":
         return None
     atual = cliente.pedir("GET", f"pulls/{numero}")
     if candidata(cliente, atual) and passo.confirma_mescla(cliente, atual, dados):
-        return dados
+        return passo.Decisao(pedido, dados, "agenda", segunda)
     return None
 
 
@@ -63,7 +65,7 @@ def prontas(cliente, abertas, vistos, agora):
 
 
 def configuracao(cliente):
-    nomes = (MODO, "FABRICA_AGENTES", "FABRICA_REVISAO", "FABRICA_DESTRAVA")
+    nomes = (MODO, "FABRICA_AGENTES", "FABRICA_REVISAO", "FABRICA_DESTRAVA", REVISAO)
     valores = {}
     for nome in nomes:
         try:
@@ -75,7 +77,49 @@ def configuracao(cliente):
     return valores
 
 
-def rodada(cliente, vistos):
+def ligada(config):
+    return all(config[nome] == LIGADA for nome in (MODO, "FABRICA_AGENTES", "FABRICA_REVISAO"))
+
+
+def revisar(cliente, pr, decisao):
+    dados = decisao.dados
+    if any(getattr(r, "revisao_do_dono", None) not in (None, dados["head"]) for r in dados["registros"]):
+        return
+    escolha = passo.escolher(cliente, pr, decisao, passo.reposta)
+    if escolha.tipo == "publicar" and escolha.valor == "agent:review":
+        passo.publicar(cliente, pr, escolha.valor, dados)
+
+
+def agir(cliente, escrita, numero, head):
+    with reservar(escrita, numero, head) as livre:
+        if not livre:
+            return False
+        config = configuracao(cliente)
+        if not ligada(config):
+            return False
+        decisao = avaliar(cliente, numero, head)
+        if not decisao:
+            return True
+        if decisao.pedido == "mesclar":
+            resposta = escrita.pedir("PUT", f"pulls/{numero}/merge", {"sha": head, "merge_method": "merge"})
+            if not resposta["merged"]:
+                raise ErroDoGitHub("GitHub não confirmou a mescla")
+            print(f"mesclada #{numero} {head} {resposta['sha']}")
+        elif config[REVISAO] == LIGADA:
+            pr = cliente.pedir("GET", f"pulls/{numero}")
+            if candidata(cliente, pr) and pr["head"]["sha"] == head:
+                revisar(cliente, pr, decisao)
+        return True
+
+
+def observar(cliente, numero, head):
+    decisao = avaliar(cliente, numero, head)
+    if decisao and decisao.pedido == "mesclar":
+        print(f"pronta #{numero} {head}")
+    return True
+
+
+def rodada(cliente, vistos, escrita=None):
     agora = time.time()
     config = configuracao(cliente)
     if config[MODO] not in ("observar", LIGADA):
@@ -86,9 +130,10 @@ def rodada(cliente, vistos):
     abertas = cliente.todas("pulls")
     for numero, head, chave in prontas(cliente, abertas, vistos, agora):
         try:
-            if avaliar(cliente, numero, head):
-                print(f"pronta #{numero} {head}")
-            vistos[str(numero)] = [chave, agora]
+            ativa = ligada(config) and escrita
+            feita = agir(cliente, escrita, numero, head) if ativa else observar(cliente, numero, head)
+            if feita:
+                vistos[str(numero)] = [chave, agora]
         except (ErroDoGitHub, OSError) as erro:
             print(f"#{numero}: adiada ({erro})")
 
@@ -96,7 +141,8 @@ def rodada(cliente, vistos):
 def main():
     arquivo = Path(os.environ["STATE_DIRECTORY"]) / "vistos.json"
     vistos = json.loads(arquivo.read_text()) if arquivo.exists() else {}
-    rodada(Leitura(os.environ), vistos)
+    escrita = Cliente(os.environ) if os.environ.get("VPS_PERMITE_AGIR") == "sim" else None
+    rodada(Leitura(os.environ), vistos, escrita)
     temporario = arquivo.with_suffix(".tmp")
     temporario.write_text(json.dumps(vistos))
     temporario.replace(arquivo)

@@ -125,6 +125,8 @@ jobs:
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}
           FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
+          FABRICA_VPS: ${{ vars.FABRICA_VPS }}
+          RESERVA_PAT: ${{ secrets.RESERVA_PAT }}
           ACAO: agenda
           LIGADA: 'true'
           PR: ${{ matrix.pr.number }}

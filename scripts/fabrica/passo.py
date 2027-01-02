@@ -14,6 +14,7 @@ from scripts.fabrica import (
     laco,
     paradas,
     porteiro,
+    reserva_passo,
     sino,
     travas,
     vermelho,
@@ -429,6 +430,8 @@ def clean_anterior(cliente, env):
 def main(env):
     cliente = Cliente(env)
     if traduzido := sino.traduzir(cliente, env):
+        if traduzido.get("ACAO") == "agenda":
+            return reserva_passo.agenda(traduzido, lambda: seguir(cliente, traduzido))
         return seguir(cliente, traduzido)
     print("aviso sem PR que confira")
 

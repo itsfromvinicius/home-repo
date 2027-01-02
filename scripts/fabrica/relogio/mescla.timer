@@ -1,0 +1,10 @@
+[Unit]
+Description=Confere as PRs a cada 25 segundos
+
+[Timer]
+OnActiveSec=1s
+OnUnitActiveSec=25s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

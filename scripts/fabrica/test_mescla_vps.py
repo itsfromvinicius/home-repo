@@ -15,7 +15,7 @@ def pronta():
     pr["base"]["sha"] = VELHO
     api.recursos["issues/12/events"] = GitHub().eventos
     api.recursos["pulls"] = [pr]
-    for nome in (vps.MODO, "FABRICA_AGENTES", "FABRICA_REVISAO", "FABRICA_DESTRAVA"):
+    for nome in (vps.REVISAO, vps.MODO, "FABRICA_AGENTES", "FABRICA_REVISAO", "FABRICA_DESTRAVA"):
         valor = "observar" if nome == vps.MODO else "ligada"
         api.recursos[f"actions/variables/{nome}"] = {"value": valor}
     return api
