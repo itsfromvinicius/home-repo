@@ -189,7 +189,7 @@ flowchart TB
   M["Teste quebrado na main: abre uma issue de parada"]:::wait --> J
   P -- "sim" --> C["agent:blocked: chief"]:::stop
   P -- "não" --> J{"Essa chave já tem conserto?"}
-  J -- "sim, aberto" --> E["agent:in-progress + fabrica:espera-conserto, com o número do conserto"]:::wait
+  J -- "sim, aberto" --> E["só fabrica:espera-conserto, com o número do conserto"]:::wait
   J -- "sim, entrou na main, e este item esperou por ele" --> O["needs-a-human: o dono é chamado com a causa"]:::dono
   J -- "sim, fechado, e este item não esperou por ele" --> C
   J -- "não" --> L["agent:in-progress: destrava compara os logs e reproduz (Opus 5.6)"]:::run
@@ -209,7 +209,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-Quem parou espera o conserto sozinho, sem ocupar vaga. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. O conserto ainda aberto em que falta só a prova (quadro 1D) também conta como entrado: ninguém volta a esperar por ele, e a main que quebra de novo abre outra parada. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
+Quem parou espera o conserto sozinho, sem ocupar vaga, só com `fabrica:espera-conserto`: `agent:in-progress` volta quando um robô volta a trabalhar nele. Pedido repetido da mesma etapa, no mesmo commit, é retirado pela execução viva, que segue até publicar; PR que ficou com `agent:in-progress` e o pedido sem execução viva é pedida de novo pela varredura. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. O conserto ainda aberto em que falta só a prova (quadro 1D) também conta como entrado: ninguém volta a esperar por ele, e a main que quebra de novo abre outra parada. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
 
 ## 3. Etapas pedidas por etiqueta
 

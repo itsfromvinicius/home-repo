@@ -4,7 +4,7 @@ from scripts.fabrica import estado
 from scripts.fabrica.porteiro import da_pr
 
 TRAVADA = {"do-not-merge", estado.PESSOA, "agent:chief"}
-OCUPADA = (estado.ESTADOS - {estado.BLOQUEIO}) | TRAVADA
+OCUPADA = (estado.ABERTOS - {estado.BLOQUEIO}) | TRAVADA
 SEM_RESPOSTA = "UNKNOWN"
 VEZES, SEGUNDOS = 5, 4
 
