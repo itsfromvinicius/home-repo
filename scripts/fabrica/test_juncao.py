@@ -59,7 +59,7 @@ class Depois(unittest.TestCase):
         api.pedir("POST", "pulls/12/reviews", {"body": corpo, "commit_id": head})
         return subprocess.CompletedProcess(comando, 0, "Publicado; ")
 
-    def juntar(self, api):
+    def juntar(self, api, extras=()):
         if not importlib.util.find_spec("scripts.fabrica.juncao"):
             return None
         from scripts.fabrica import juncao
@@ -76,8 +76,15 @@ class Depois(unittest.TestCase):
                     return self.publicar(api, comando)
                 return rodar(comando, **opcoes)
 
+            self.comparados = mock.Mock(return_value=list(extras))
             trocas = mock.patch.multiple(juncao, Cliente=mock.Mock(return_value=api), sleep=mock.DEFAULT)
-            with trocas, mock.patch.object(juncao.subprocess, "run", falso), contextlib.redirect_stdout(io.StringIO()):
+            comparar = mock.patch.object(juncao, "ajustes_extras", self.comparados)
+            with (
+                trocas,
+                comparar,
+                mock.patch.object(juncao.subprocess, "run", falso),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 juncao.registrar(ambiente)
             selo = saida.read_text(encoding="utf-8").strip().removeprefix("selo=")
         if selo:
@@ -105,6 +112,12 @@ class Depois(unittest.TestCase):
                 self.assertEqual(1, len(api.revisoes))
                 self.laco.rodar(api)
                 self.assertNotIn(base.ARMA, [chamada.args for chamada in self.laco.gh.call_args_list])
+
+    def test_ajuste_fora_do_conflito_nao_herda_o_clean(self):
+        api = Juntada()
+        self.assertEqual("", self.juntar(api, ["scripts/usa.py"]))
+        self.assertEqual(1, len(api.revisoes))
+        self.comparados.assert_called_once_with(VELHO, PRINCIPAL, HEAD)
 
     def test_outro_commit_em_cima_da_juncao_nao_herda(self):
         api = Juntada()

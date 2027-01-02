@@ -118,6 +118,58 @@ class Resolucao(unittest.TestCase):
         for trecho in trechos:
             self.assertIn(trecho, self.ler("comment.md"))
 
+    def quebra_fora_do_conflito(self, outro="usa.py"):
+        self.divergir({"a.py": "0", outro: "velho"}, {"a.py": "pr", outro: "pr"}, {"a.py": "main"})
+        self.pede_agente()
+        (self.pr / "a.py").write_text("pr e main\n", encoding="utf-8")
+
+    def test_arquivo_da_pr_sem_conflito_aceita_o_ajuste_da_juncao(self):
+        self.quebra_fora_do_conflito()
+        (self.pr / "usa.py").write_text("ajustado\n", encoding="utf-8")
+        self.concluir()
+        self.assertEqual(self.ler("should_push.txt"), "true", self.ler("comment.md"))
+        os.chdir(self.limpo)
+        self.assertEqual(arvore.git("show", "HEAD:usa.py"), "ajustado")
+        self.assertEqual(arvore.git("status", "--porcelain"), "")
+        head, base = self.pais.split()
+        self.assertEqual(arvore.ajustes_extras(head, base, "HEAD"), ["usa.py"])
+
+    def test_juncao_sem_ajuste_nao_tem_extra(self):
+        self.quebra_fora_do_conflito()
+        self.concluir()
+        os.chdir(self.limpo)
+        self.assertEqual(self.ler("should_push.txt"), "true", self.ler("comment.md"))
+        self.assertEqual(arvore.ajustes_extras(*self.pais.split(), "HEAD"), [])
+
+    def test_arquivo_intocado_com_fim_de_linha_convertido_nao_vira_ajuste(self):
+        self.commit({".gitattributes": "*.bat text eol=crlf"})
+        self.quebra_fora_do_conflito("usa.bat")
+        self.assertEqual((self.pr / "usa.bat").read_bytes(), b"pr\r\n")
+        self.concluir()
+        os.chdir(self.limpo)
+        self.assertEqual(self.ler("should_push.txt"), "true", self.ler("comment.md"))
+        self.assertEqual(arvore.ajustes_extras(*self.pais.split(), "HEAD"), [])
+
+    def test_so_arquivo_gravavel_que_a_pr_mudou_e_ajustavel(self):
+        comum = {"a.py": "0", "sai.py": "0", "scripts/freios/x.py": "0", "so_main.py": "0"}
+        na_pr = {"a.py": "pr", "sai.py": None, "scripts/freios/x.py": "pr", "b.bin": b"\0", "novo.py": "pr"}
+        self.divergir(comum, na_pr, {"a.py": "main", "so_main.py": "main"})
+        self.pede_agente()
+        self.assertEqual(self.estado["ajustaveis"], ["novo.py"])
+
+    def test_arquivo_so_da_main_ou_dos_freios_segue_travado(self):
+        for nome in ("so_main.py", "scripts/freios/x.py"):
+            with self.subTest(nome=nome):
+                self.setUp()
+                na_pr = {"a.py": "pr"} | ({nome: "pr"} if "freios" in nome else {})
+                self.divergir({"a.py": "0", nome: "velho"}, na_pr, {"a.py": "main", "m.txt": "main"})
+                self.pede_agente()
+                (self.pr / "a.py").write_text("pr e main\n", encoding="utf-8")
+                self.destravar(self.pr)
+                (self.pr / nome).write_text("trocado\n", encoding="utf-8")
+                self.concluir()
+                self.recusado("fora do conflito", nome)
+
     def test_conflito_em_scripts_termina_resolvido(self):
         self.conflito()
         self.assertTrue(self.pede_agente())

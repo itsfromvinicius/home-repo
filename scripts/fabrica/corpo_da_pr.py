@@ -6,19 +6,23 @@ DESTINO = "Summary"
 
 def arrumar(corpo):
     linhas = linhas_do_corpo(corpo)
-    cruas = corpo.split("\n")
     fim = fim_do_cartao(linhas)
     destino = next((i for i, linha in enumerate(linhas) if linha.nivel == 2 and igual(linha.texto, DESTINO)), None)
     if fim is None or destino is None or destino < fim:
         return corpo
     corte = next(i for i in range(fim, destino + 1) if linhas[i].nivel in (1, 2))
-    inteiras = [linha._replace(crua=crua) for linha, crua in zip(linhas, cruas, strict=True)]
-    solto = aparar(inteiras[fim:corte])
+    todas = inteiras(corpo)
+    solto = aparar(todas[fim:corte])
     if not solto:
         return corpo
-    entrega, resto = separar_entrega(aparar(inteiras[destino + 1 :]), solto)
-    ate_o_titulo = juntar_blocos(aparar(inteiras[:fim]), inteiras[corte : destino + 1])
+    entrega, resto = separar_entrega(aparar(todas[destino + 1 :]), solto)
+    ate_o_titulo = juntar_blocos(aparar(todas[:fim]), todas[corte : destino + 1])
     return "\n".join(linha.crua for linha in [*ate_o_titulo, *juntar_blocos(entrega, resto)]) + "\n"
+
+
+def inteiras(corpo):
+    cruas = corpo.split("\n")
+    return [linha._replace(crua=crua) for linha, crua in zip(linhas_do_corpo(corpo), cruas, strict=True)]
 
 
 def fim_do_cartao(linhas):

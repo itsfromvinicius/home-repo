@@ -78,6 +78,19 @@ Outside the ticket's scope, do not build it: leave the finding with what
 the follow-up issue should ask for. It does not become a question. Something you
 could not read or run is missing proof, not a question.
 
+## Delivery declaration
+
+The PR body says `Entrega:`, and that decides whether the merge closes the issue.
+Only when it changes, add the new declaration to the verdict as its own paragraph,
+unquoted; the factory then rewrites the PR link:
+
+- your commits built what was missing and now every ticket criterion is built and
+  tested: `Entrega: integral <SHA>` (your final full `git rev-parse HEAD`, nothing
+  left to prove), or `Entrega: falta só a prova` followed on the next line, with no
+  blank line, by `Primeiro caso real: <which and how to check>`;
+- something the ticket asks is still not built: `Entrega: parcial`, then what is
+  missing on the next line. Proof that only exists after the merge is not parcial.
+
 ## Fix everything a person does not have to decide
 
 The owner gets only the decisions listed in "Who decides". Everything else you

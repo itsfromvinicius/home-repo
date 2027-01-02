@@ -3,7 +3,7 @@ import sys
 import time
 from datetime import datetime
 
-from scripts.fabrica import estado, partida, pedido_da_pr, porteiro
+from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro
 from scripts.freios.github_api import Cliente
 
 
@@ -181,14 +181,21 @@ def soltar_substituida(cliente, evento, env):
 def concluir_execucao(cliente, evento, env):
     if encerrada_com_bloqueio(cliente, evento, env["IDENTIDADE"], env["PONTA"]):
         print(f"Reserva já encerrada com {estado.BLOQUEIO} nesta execução; nada a soltar.")
+        revincular(cliente, evento, env)
         return
     if soltar_substituida(cliente, evento, env):
         return
     pr = vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
+    revincular(cliente, evento, env)
     if env["FAILED"] == "true" and env["PONTA"] == evento["pull_request"]["head"]["sha"]:
         falhou(env, pr)
     else:
         estado.soltar(estado.gh, pr)
+
+
+def revincular(cliente, evento, env):
+    if env["FAILED"] != "true":
+        entrega.tentar_revincular(cliente, evento["pull_request"]["number"], env["GITHUB_RUN_ID"], env["PONTA"])
 
 
 def depois_da_reserva(evento, env, etapa):
