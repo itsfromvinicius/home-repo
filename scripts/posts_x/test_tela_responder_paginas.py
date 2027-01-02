@@ -97,6 +97,26 @@ class UmPorTela(Tela):
                 self.pagina.set_viewport_size({"width": largura, "height": altura})
                 self.pagina.wait_for_selector("body:not(.teclado)")
 
+    def test_teclado_que_so_encolhe_a_area_visivel_deixa_campo_e_botao_nela(self):
+        self.pagina.add_init_script(
+            """const visivel = Object.assign(new EventTarget(), { height: innerHeight });
+            Object.defineProperty(window, 'visualViewport', { value: visivel });
+            window.teclado = (altura) => { visivel.height = altura; visivel.dispatchEvent(new Event('resize')); };"""
+        )
+        fim = "e => e.getBoundingClientRect().bottom"
+        for largura, altura, sobra in ((390, 844, 450), (320, 568, 300), (320, 568, 240)):
+            with self.subTest(largura=largura, sobra=sobra):
+                self.pagina.set_viewport_size({"width": largura, "height": altura})
+                self.pagina.reload()
+                self.na_tela(UM)
+                self.deslizar()
+                self.na_tela(DOIS)
+                self.artigo(DOIS, '[data-tipo="reply"] textarea').click()
+                self.pagina.evaluate("altura => teclado(altura)", sobra)
+                self.assertTrue(self.dentro(DOIS, '[data-tipo="reply"] textarea'))
+                self.assertTrue(self.dentro(DOIS, '[data-tipo="reply"] .abrir'))
+                self.assertLessEqual(self.artigo(DOIS, '[data-tipo="reply"] .abrir').evaluate(fim), sobra)
+
     def reler(self):
         with self.pagina.expect_response("**/responder.json"):
             self.pagina.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
@@ -147,6 +167,10 @@ class UmPorTela(Tela):
         self.pagina.wait_for_timeout(500)
         self.assertEqual(self.pagina.evaluate(NA_TELA), [UM])
         self.assertEqual(campo.input_value(), "Texto no meio da edição")
+        self.deslizar()
+        self.na_tela(DOIS)
+        self.reler()
+        self.assertEqual(self.pagina.evaluate(NA_TELA), [DOIS])
 
     def test_deitado_o_post_continua_legivel_e_o_botao_se_alcanca(self):
         self.pagina.set_viewport_size({"width": 568, "height": 320})
