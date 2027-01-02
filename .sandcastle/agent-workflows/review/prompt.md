@@ -204,6 +204,12 @@ Write your verdict on the branch, after your fixes, to /tmp/review-verdict.md:
     Anything you wanted to fail the change for that no standard covers.
     The retro reads this list.
 
+When your commits change `.github/workflows/` or `.github/actions/`, end the verdict
+with a `## Para decidir` section, in plain Portuguese: `- **Muda:**`,
+`- **Blast Radius:**` (what can go wrong) and `- **Desfazer:**`. The first sentence
+of `Muda:` is the title on the owner's screen: what the factory starts doing, at most
+12 words, no file name, number or technical term.
+
 The workflow adds the findings you left to each section, from your structured
 output. They appear there once, not in your text.
 
