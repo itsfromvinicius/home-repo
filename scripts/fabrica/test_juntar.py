@@ -196,10 +196,11 @@ class PedidoDeAtualizacao(unittest.TestCase):
 
     def test_escreve_o_motivo_e_pede_a_atualizacao(self):
         self.aviso.write_text("motivo\n", encoding="utf-8")
+        self.gh.return_value = '{"number": 7, "labels": []}'
         juntar.pedir("url", self.aviso)
         chamadas = [c.args for c in self.gh.call_args_list]
         self.assertEqual(chamadas[0], ("pr", "comment", "url", "--body-file", str(self.aviso)))
-        self.assertEqual(chamadas[-1], ("pr", "edit", "url", "--add-label", "agent:update-branch"))
+        self.assertEqual(chamadas[-1], ("pr", "edit", "7", "--add-label", "agent:update-branch"))
 
     def test_sem_aviso_nao_pede_nada(self):
         juntar.pedir("url", self.aviso)

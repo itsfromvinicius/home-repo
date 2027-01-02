@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import estado, sobras
+from scripts.fabrica import atualiza_aviso, estado, sobras
 from scripts.fabrica.entrega import recusadas_na_entrega
 
 AVISO = Path("/tmp/delivery/conflito.md")
@@ -60,8 +60,8 @@ def pedir(url, aviso=AVISO):
         return
     try:
         estado.gh("pr", "comment", url, "--body-file", str(aviso))
-        estado.gh("label", "create", estado.ATUALIZAR, "--color", "1D76DB", "--force")
-        estado.gh("pr", "edit", url, "--add-label", estado.ATUALIZAR)
+        pr = json.loads(estado.gh("pr", "view", url, "--json", "number,labels"))
+        atualiza_aviso.rotular(estado.gh, pr)
     except subprocess.CalledProcessError as erro:
         print(f"::warning::Não pedi a atualização da PR: {erro}")
 
