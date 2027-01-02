@@ -77,6 +77,31 @@ jobs:
           FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
         run: python3 -m scripts.fabrica.fila promover
 
+  outros-repos:
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && vars.FABRICA_AGENTES == 'ligada'
+      && github.ref_name == github.event.repository.default_branch
+    concurrency:
+      group: fabrica-ronda-de-outros-repos
+      cancel-in-progress: false
+    environment: ${{ vars.FABRICA_AMBIENTE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Responder os pedidos dos outros repositórios ligados
+        env:
+          FILA_PAT: ${{ secrets.FACTORY_PAT }}
+          VARIAVEIS: ${{ toJSON(vars) }}
+        run: python3 -m scripts.fabrica.ronda
+
   listar:
     if: >-
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
