@@ -1,3 +1,6 @@
+import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,6 +35,21 @@ class Leitura(unittest.TestCase):
 
     def test_segredo_que_sai_do_arquivo_nao_barra(self):
         self.assertEqual(self.recusa_do_diff("-", "token = 'ghp_" + "a1B2" * 9 + "'"), "")
+
+    def test_sobra_que_o_repositorio_ignora_nao_entra_salvo_em_conflito(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.temp)
+        subprocess.run(["git", "init", "-q"], check=True)
+        Path(".gitignore").write_text("*.log\n", encoding="utf-8")
+        entrega = self.temp / "entrega"
+        entrega.mkdir()
+        nomes = ("teste.log", "conflito.log", "novo.txt")
+        itens = [{"nome": n, "tipo": "arquivo", "modo": "100644", "numero": i} for i, n in enumerate(nomes)]
+        for item in itens:
+            (entrega / str(item["numero"])).write_text("x", encoding="utf-8")
+        (entrega / escrita.MANIFESTO).write_text(json.dumps(itens), encoding="utf-8")
+        self.assertEqual(escrita.aplicar(entrega, ["conflito.log"]), ["conflito.log", "novo.txt"])
+        self.assertFalse(Path("teste.log").exists())
 
     def test_leitura_recusa_pasta_trocada_por_link(self):
         (self.temp / "real").mkdir()

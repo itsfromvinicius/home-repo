@@ -75,6 +75,14 @@ class Prova(unittest.TestCase):
         self.assertEqual(prova.codigo_novo(self.head, self.base, novo), ["c.py"])
         self.assertEqual(self.provar(novo), ([], prova.SEM_PROVA))
 
+    def test_codigo_novo_no_arquivo_em_conflito_nao_se_prova_pelos_marcadores(self):
+        arvore.git("checkout", "-q", "main")
+        self.base = self.commit({"a.py": "def um():\n    return 5\n"})
+        arvore.git("checkout", "-q", "--detach", self.head)
+        arvore.rodar("merge", "--no-commit", self.base)
+        novo = self.commit({"a.py": "def um():\n    return 1 + 1\n"})
+        self.assertEqual(self.provar(novo), ([], prova.SEM_PROVA))
+
     def test_codigo_que_o_git_trata_como_binario_tambem_e_novo(self):
         casos = {
             "com nulo": {"c.py": "x = '\0'\nmal()\n"},
