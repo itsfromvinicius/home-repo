@@ -176,6 +176,27 @@ class NoCelular(TresEntregas):
         self.tela.get_by_text("Já respondidas (2)").tap()
         expect(self.cartao(1012).get_by_role("status")).to_have_text("Avaliação guardada: Ficou bom.")
 
+    def test_troca_que_falha_continua_mostrando_a_ultima_resposta_confirmada(self):
+        self.enviar("ajuste", "maior", entrega=1012)
+        self.tela.reload()
+        self.tela.get_by_text("Já respondidas (1)").tap()
+        situacao = self.cartao(1012).get_by_role("status")
+        confirmada = situacao.text_content()
+        self.assertIn("maior", confirmada)
+        self.tela.route("**/api/volta", lambda rota: rota.abort())
+        for _ in range(2):
+            self.cartao(1012).get_by_role("button", name="Ficou bom").tap()
+            expect(situacao).to_contain_text("Não confirmei.")
+        lida = situacao.text_content()
+        self.assertEqual(lida.count("Última resposta confirmada: " + confirmada), 1, lida)
+        self.foto("5-troca-falhou")
+        self.tela.unroute("**/api/volta")
+        self.cartao(1012).get_by_role("button", name="Ficou bom").tap()
+        expect(situacao).to_have_text("Avaliação guardada: Ficou bom.")
+        self.tela.route("**/api/volta", lambda rota: rota.abort())
+        self.cartao(1012).get_by_role("button", name="Ficou bom").tap()
+        expect(situacao).to_contain_text("Última resposta confirmada: Avaliação guardada: Ficou bom.")
+
 
 if __name__ == "__main__":
     unittest.main()

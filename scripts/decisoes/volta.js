@@ -8,6 +8,7 @@
     const campo = caixa.querySelector("textarea");
     const resposta = botao.dataset.resposta;
     const texto = resposta === "ajuste" ? campo.value : "";
+    caixa.dataset.confirmada ??= situacao.textContent;
     botao.disabled = true;
     situacao.textContent = "Enviando…";
     try {
@@ -21,16 +22,22 @@
       const lido = await volta.json();
       if (!volta.ok) throw new Error(lido.erro);
       situacao.textContent = lido.frase;
+      caixa.dataset.confirmada = lido.frase;
       caixa.querySelector('[data-resposta="bom"]').setAttribute("aria-pressed", String(lido.resposta === "bom"));
       if (lido.resposta === "bom") campo.value = "";
       abrirAjuste(caixa, false);
       guardarRespondida(caixa);
     } catch (erro) {
-      const semRede = erro instanceof TypeError || erro.name === "TimeoutError" || erro instanceof SyntaxError;
-      situacao.textContent = "Não confirmei. " + (semRede ? "Sem conexão com a máquina; toque de novo." : erro.message);
+      situacao.textContent = fraseDaFalha(erro, caixa.dataset.confirmada);
     } finally {
       botao.disabled = false;
     }
+  }
+
+  function fraseDaFalha(erro, confirmada) {
+    const semRede = erro instanceof TypeError || erro.name === "TimeoutError" || erro instanceof SyntaxError;
+    const motivo = semRede ? "Sem conexão com a máquina; toque de novo." : erro.message;
+    return "Não confirmei. " + motivo + (confirmada ? " Última resposta confirmada: " + confirmada : "");
   }
 
   function guardarRespondida(caixa) {
