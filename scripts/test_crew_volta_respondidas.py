@@ -57,6 +57,26 @@ class Lista(TresEntregas):
         self.assertLess(pronto.index('alt="depois"'), antes)
         self.assertGreater(pronto.index('alt="antes"'), antes)
 
+    def test_o_cartao_informativo_e_a_foto_antes_saem_inteiros(self):
+        informativo = '<div class="entrega"><b>nada muda na tela</b><p>Não há o que abrir.</p></div>'
+        self.assertIn(informativo, self.secao("saber"))
+        antes = '<img src="%santes" alt="antes" loading="lazy">' % CASA_DAS_FOTOS
+        self.assertIn('<details class="antes"><summary>Antes</summary>%s</details>' % antes, self.secao("pronto"))
+
+    def test_so_a_foto_que_se_chama_antes_fica_guardada(self):
+        volta = self.crew.module("crew_volta")
+        casos = {"Antes": True, "before_390": True, "tela": False, "depois, antes era outro": False, "gigantes": False}
+        for nome, guardada in casos.items():
+            with self.subTest(nome):
+                self.assertEqual(volta.de_antes(dict(nome=nome)), guardada)
+
+    def test_lista_vazia_so_diz_ainda_quando_nada_foi_entregue(self):
+        self.assertIn('<p class="vazia">Nada para testar.</p>', self.secao("pronto"))
+        for numero in (11, 12, 13):
+            self.gh.issues[numero].update(state="open", state_reason=None)
+        self.painel()
+        self.assertIn('<p class="vazia">Nada para testar ainda.</p>', self.secao("pronto"))
+
     def test_respondida_sai_da_lista_e_do_numero(self):
         self.assertIn('<details id="respondidas" data-limpa="Não falta nada." hidden>', self.abrir()[2])
         self.enviar("bom")
