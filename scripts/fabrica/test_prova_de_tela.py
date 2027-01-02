@@ -189,11 +189,18 @@ class ReciboDoVitest(unittest.TestCase):
             lidos = prova_de_tela.casos_do_vitest(recibo)
         self.assertEqual([("a", "passou"), ("b", "asserção"), ("c", "erro"), ("d", "erro")], lidos)
 
-    def test_nome_repetido_ou_saida_ruim_nao_prova(self):
+    def test_saida_ruim_nao_prova(self):
         antes = [("a", "asserção")]
         self.assertEqual(("asserção", "passou"), prova_de_tela.comparar(antes, [("a", "passou")], 0))
         self.assertEqual(("erro", "erro"), prova_de_tela.comparar(antes, [("a", "passou")], 1))
-        self.assertEqual(("erro", "erro"), prova_de_tela.comparar(antes, [("a", "passou"), ("a", "passou")], 0))
+
+    def test_nome_repetido_prova_so_quando_todos_os_iguais_rodam_e_passam(self):
+        passou, falhou, quebrou = ("a", "passou"), ("a", "asserção"), ("a", "erro")
+        self.assertEqual(("asserção", "passou"), prova_de_tela.comparar([passou, falhou], [passou, passou], 0))
+        self.assertEqual(("passou", "passou"), prova_de_tela.comparar([passou, passou], [passou, passou], 0))
+        for antes, depois in (([passou, falhou], [passou]), ([quebrou, falhou], [passou, passou])):
+            with self.subTest(antes=antes, depois=depois):
+                self.assertEqual(("erro", "passou"), prova_de_tela.comparar(antes, depois, 0))
 
 
 PAGINA = '<style>p {{ width: {}px; }}</style><p id="p">x</p>\n'

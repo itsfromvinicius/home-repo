@@ -107,17 +107,26 @@ def executar(head, arquivo, origem, eco=None):
 def estados(casos):
     ditos = {}
     for nome, estado in casos:
-        ditos[nome] = ERRO if nome in ditos else estado
+        ditos.setdefault(nome, []).append(estado)
     return ditos
 
 
+def afirmou_antes(antes, depois):
+    for nome, vistos in estados(antes).items():
+        if ASSERCAO in vistos and ERRO not in vistos and len(depois.get(nome, ())) == len(vistos):
+            return True
+    return False
+
+
+def todos_passaram(casos):
+    return bool(casos) and all(estado == PASSOU for _, estado in casos)
+
+
 def comparar(antes, depois, saida):
-    antes, depois = estados(antes), estados(depois)
-    inteiro = saida == 0 and bool(depois) and set(depois.values()) == {PASSOU}
-    if inteiro and any(estado == ASSERCAO and depois.get(nome) == PASSOU for nome, estado in antes.items()):
+    inteiro = saida == 0 and todos_passaram(depois)
+    if inteiro and afirmou_antes(antes, estados(depois)):
         return ASSERCAO, PASSOU
-    ja_passava = bool(antes) and set(antes.values()) == {PASSOU}
-    return PASSOU if ja_passava else ERRO, PASSOU if inteiro else ERRO
+    return PASSOU if todos_passaram(antes) else ERRO, PASSOU if inteiro else ERRO
 
 
 def medir(arquivo, base, ponta, eco=None):
