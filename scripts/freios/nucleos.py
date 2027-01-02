@@ -1,10 +1,12 @@
 import argparse
+import difflib
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -12,9 +14,9 @@ from scripts.freios import navegador, partes
 
 
 class Registro(unittest.TestSuite):
-    def __init__(self, suite, esperados, conferencia, destino):
+    def __init__(self, suite, plano, conferencia, destino):
         super().__init__([suite])
-        self.esperados = esperados
+        self.plano = plano
         self.conferencia = conferencia
         self.destino = destino
 
@@ -33,7 +35,7 @@ class Registro(unittest.TestSuite):
             result.startTest = iniciar
         if self.conferencia:
             self.conferencia.debug()
-        registro = {"ids": ids, "pulos": [t.id() for t, _ in result.skipped], "esperados": self.esperados}
+        registro = self.plano | {"ids": ids, "pulos": [t.id() for t, _ in result.skipped]}
         self.destino.write_text(json.dumps(registro), encoding="utf-8")
         return result
 
@@ -47,7 +49,9 @@ def load_tests(_carregador, _testes, _padrao):
         selecionados, conferencia = suite, None
     else:
         selecionados, conferencia = partes.por_nucleo(suite, indice, total, navegador if no_x else None)
-    return Registro(selecionados, esperados, conferencia, Path(destino))
+    tem_sozinho = not no_x and any(grupo.nome in partes.SOZINHOS for grupo in suite)
+    plano = {"esperados": esperados, "tem_sozinho": tem_sozinho}
+    return Registro(selecionados, plano, conferencia, Path(destino))
 
 
 def processo(raiz, indice, total, no_x):
@@ -70,8 +74,6 @@ def processo(raiz, indice, total, no_x):
 def conferir(registros):
     saida = {chave: sorted(item for r in registros for item in r[chave]) for chave in ("ids", "pulos")}
     if saida["ids"] != registros[0]["esperados"]:
-        from collections import Counter
-
         previstos = Counter(registros[0]["esperados"])
         rodados = Counter(saida["ids"])
         raise ValueError(f"Testes ausentes: {previstos - rodados}; extras: {rodados - previstos}")
@@ -82,7 +84,7 @@ def conferir(registros):
 def rodar(total, no_x, destino):
     with tempfile.TemporaryDirectory() as pasta, ThreadPoolExecutor(max_workers=total) as fila:
         registros = list(fila.map(lambda i: processo(Path(pasta), i, total, no_x), range(total)))
-        if not no_x and total > 1:
+        if total > 1 and any(r and r["tem_sozinho"] for r in registros):
             registros.append(processo(Path(pasta), -1, total, no_x))
     if None in registros:
         return 1
@@ -94,12 +96,28 @@ def rodar(total, no_x, destino):
     return 0
 
 
+def comparar(total, no_x):
+    with tempfile.TemporaryDirectory() as pasta:
+        antes, depois = (Path(pasta) / nome for nome in ("serial", "paralelo"))
+        if rodar(1, no_x, antes) or rodar(total, no_x, depois):
+            return 1
+        original = antes.read_text(encoding="utf-8").splitlines()
+        novo = depois.read_text(encoding="utf-8").splitlines()
+        for linha in difflib.unified_diff(original, novo, "serial", "paralelo", lineterm=""):
+            print(linha)
+        return int(original != novo)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("total", type=int)
     parser.add_argument("--navegador", action="store_true")
-    parser.add_argument("--registro", type=Path)
+    modos = parser.add_mutually_exclusive_group()
+    modos.add_argument("--registro", type=Path)
+    modos.add_argument("--comparar", action="store_true")
     args = parser.parse_args()
+    if args.comparar:
+        return comparar(args.total, args.navegador)
     return rodar(args.total, args.navegador, args.registro)
 
 

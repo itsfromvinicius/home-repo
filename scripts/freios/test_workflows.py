@@ -69,18 +69,23 @@ class WorkflowFreios(unittest.TestCase):
             2, self.texto.count('python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee')
         )
         self.assertIn(
-            "PARTE: ${{ matrix.parte }}/5\n        run: python -m unittest scripts.freios.partes\n", self.texto
+            'PARTE: ${{ matrix.parte }}/3\n        run: python -m scripts.freios.nucleos "$(nproc)"\n', self.texto
         )
         matriz = self.texto.split("\n  testes:\n")[1].split("\n  robo:\n")[0]
-        self.assertIn("parte: [1, 2, 3, 4, 5]\n", matriz)
+        self.assertIn("parte: [1, 2, 3]\n", matriz)
         self.assertIn("fail-fast: false", self.texto)
 
     def test_as_duas_matrizes_instalam_e_exigem_ffmpeg_com_cache(self):
         for arquivo, job in (("freios.yml", "testes"), ("suite-a-pedido.yml", "suite")):
             with self.subTest(arquivo=arquivo):
                 trecho = ler(arquivo).split(f"\n  {job}:\n")[1].split("\n\n")[0]
-                antes = trecho.split("python -m unittest scripts.freios.partes")[0]
-                self.assertIn("python -m unittest scripts.freios.partes", trecho)
+                comando = (
+                    "python -m unittest scripts.freios.partes"
+                    if job == "suite"
+                    else 'python -m scripts.freios.nucleos "$(nproc)"'
+                )
+                antes = trecho.split(comando)[0]
+                self.assertIn(comando, trecho)
                 self.assertIn("actions/cache@", antes)
                 self.assertIn("path: ~/apt-ffmpeg/*.deb", antes)
                 self.assertIn(
@@ -141,10 +146,10 @@ class WorkflowFreios(unittest.TestCase):
         self.exigir_imagem(job)
         self.assertIn("VOTAR_CHROMIUM=", job)
         self.assertIn("timeout-minutes: 15", job)
-        self.assertIn("PARTE: ${{ matrix.parte }}/5\n", job)
-        self.assertIn("parte: [1, 2, 3, 4, 5]\n", job)
-        comando = "python -m scripts.freios.aberturas python -m unittest -v scripts.freios.navegador"
-        self.assertEqual(job.count("python -m unittest"), 1)
+        self.assertIn("PARTE: ${{ matrix.parte }}/3\n", job)
+        self.assertIn("parte: [1, 2, 3]\n", job)
+        comando = 'python -m scripts.freios.aberturas python -m scripts.freios.nucleos "$(nproc)" --navegador'
+        self.assertEqual(job.count("python -m scripts.freios.nucleos"), 1)
         self.assertIn(comando + ' 2>&1 | tee "$RUNNER_TEMP/posts_x.txt"\n          ! grep -E', job)
         self.assertNotIn("strace", job)
         self.assertIn("        shell: bash\n", job)

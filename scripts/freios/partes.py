@@ -115,7 +115,6 @@ def da_parte(testes, medidas, qual, quantas):
 
 SOZINHOS = {
     "scripts.video.revisar.test_isolamento": "limpa o ambiente e compara HOME com a pasta real do usuário",
-    "scripts.test_crew_volta": "confere processos de fundo enquanto a thread termina um git remote",
     "scripts.video.conferir.test_memoria": "a assinatura do cache variou durante a execução concorrente",
 }
 

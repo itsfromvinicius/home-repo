@@ -9,12 +9,13 @@ from pathlib import Path
 from scripts.freios import navegador, nucleos, partes
 
 RAIZ = Path(__file__).resolve().parents[2]
-CASO = """import os, socket, tempfile, unittest
+CASO = """import os, socket, sys, tempfile, time, unittest
 from pathlib import Path
 
 class Caso(unittest.TestCase):
     def test_exemplo(self):
         print('saída de', __name__)
+        self.assertEqual(sys.modules['__main__'].__package__, 'unittest')
         ACAO
 """
 
@@ -29,8 +30,9 @@ class Processos(unittest.TestCase):
     def modulo(self, nome, acao):
         (self.raiz / f"test_{nome}.py").write_text(CASO.replace("ACAO", acao), encoding="utf-8")
 
-    def rodar(self, total):
-        comando = [sys.executable, "-m", "scripts.freios.nucleos", str(total), "--registro", str(self.registro)]
+    def rodar(self, total, comparar=False):
+        comando = [sys.executable, "-m", "scripts.freios.nucleos", str(total)]
+        comando += ["--comparar"] if comparar else ["--registro", str(self.registro)]
         return subprocess.run(
             comando,
             cwd=self.raiz,
@@ -57,6 +59,32 @@ class Processos(unittest.TestCase):
         a, b = [(self.raiz / nome).read_text().splitlines() for nome in ("test_a", "test_b")]
         self.assertTrue(set(a).isdisjoint(b))
 
+    def test_portas_simultaneas_ficam_reservadas_pelo_sistema(self):
+        for nome in ("a", "b"):
+            self.modulo(
+                nome,
+                """with socket.socket() as servidor:
+            servidor.bind(("127.0.0.1", 0))
+            servidor.listen()
+            Path(__name__).write_text(str(servidor.getsockname()[1]))
+            for _ in range(500):
+                if Path("test_a").exists() and Path("test_b").exists():
+                    break
+                time.sleep(0.01)
+            else:
+                self.fail("os dois servidores não rodaram juntos")""",
+            )
+        feito = self.rodar(2)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertNotEqual((self.raiz / "test_a").read_text(), (self.raiz / "test_b").read_text())
+
+    def test_comparar_reprova_pulo_novo_com_id_identico(self):
+        self.modulo("a", "pass")
+        self.modulo("b", 'if Path("marca").exists(): self.skipTest("novo")\n        Path("marca").touch()')
+        feito = self.rodar(2, comparar=True)
+        self.assertEqual(feito.returncode, 1, feito.stderr)
+        self.assertIn('+    "test_b.Caso.test_exemplo"', feito.stdout)
+
     def test_falha_morte_e_importacao_reprovam_e_preservam_saida(self):
         for acao, sinal in [
             ("self.fail('defeito')", "AssertionError: defeito"),
@@ -77,8 +105,24 @@ class Processos(unittest.TestCase):
         self.assertIn("ImportError: incompleto", feito.stderr)
 
     def test_troca_por_repetido_nao_passa_com_mesma_contagem(self):
-        with self.assertRaisesRegex(ValueError, "ausentes.*b.*extras.*a"):
-            nucleos.conferir([{"esperados": ["a", "b"], "ids": ["a", "a"], "pulos": []}])
+        for faltou, extra in [("a", "b"), ("b", "a")]:
+            with self.assertRaises(ValueError) as erro:
+                nucleos.conferir(
+                    [{"esperados": ["a", "b"], "ids": [extra], "pulos": []}, {"ids": [extra], "pulos": []}]
+                )
+            self.assertEqual(
+                str(erro.exception), f"Testes ausentes: Counter({{'{faltou}': 1}}); extras: Counter({{'{extra}': 1}})"
+            )
+
+    def test_sozinho_nao_se_mistura_nem_se_repete(self):
+        nomes = [*partes.SOZINHOS, "leve", "pesado"]
+        grupos = []
+        for nome in nomes:
+            caso = type("Caso", (unittest.TestCase,), {"__module__": nome})
+            grupos.append(partes.Cronometrada(nome, [caso()]))
+        suite = partes.Parte(grupos, {"leve": 1, "pesado": 10})
+        fatias = [[grupo.nome for grupo in partes.por_nucleo(suite, i, 2)[0]] for i in (-1, 0, 1)]
+        self.assertEqual(fatias, [list(partes.SOZINHOS), ["pesado"], ["leve"]])
 
     def test_auditoria_em_cada_nucleo_do_navegador(self):
         for indice in (0, 1):
