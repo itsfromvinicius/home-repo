@@ -1,3 +1,4 @@
+import re
 from typing import NamedTuple
 from collections.abc import Callable
 
@@ -43,6 +44,29 @@ class Aviso(NamedTuple):
     libera: str = ""
     gravado: bool = False
     espera: str = ""
+    decisao: str = ""
+
+
+PARA_O_DONO = re.compile(r"^## Para o dono decidir\n\n\*\*[^*\n]+:\*\* (.+)$", re.M)
+
+
+def pergunta_do_revisor(dados):
+    do_head = [r for r in dados["registros"] if f"Head: {dados['head']}" in r.splitlines()]
+    return next((achada[1] for r in reversed(do_head) if (achada := PARA_O_DONO.search(r.replace("\r", "")))), None)
+
+
+def decisao_do_dono(dados, pergunta):
+    do_revisor, motivo = pergunta_do_revisor(dados), dados.get("sim_do_pedido")
+    if do_revisor and motivo:
+        return f"{do_revisor} Por que chama: {motivo}."
+    return do_revisor or pergunta
+
+
+def linha_da_decisao(aviso):
+    decisao = aviso.decisao or (aviso.acao if aviso.quem == "dono" else "")
+    if aviso.etiqueta != PESSOA or not decisao:
+        return ""
+    return f"\n- Decisão nova: {' '.join(decisao.split())}"
 
 
 CONFIRA = "Veja a causa no comentário da execução; se não houver, confira o log e encaminhe o conserto."
@@ -120,7 +144,7 @@ def teto_da_parada(alvo, pr, dados):
 
 def diagnostico(alvo, pr, dados):
     if pedido := laco.pergunta(dados):
-        return Aviso("espera decisão", "dono", pedido, PESSOA)
+        return Aviso("espera decisão", "dono", pedido, PESSOA, decisao=decisao_do_dono(dados, pedido))
     if pr.get("mergeable") is False or pr.get("mergeable_state") == "dirty":
         return Aviso("conflito", "chief", "Resolva o conflito com a main e publique a atualização.")
     reservas = dados["etiquetas"] & {"agent:review", "agent:implement", "agent:in-progress"}
@@ -187,6 +211,7 @@ def comentar(alvo, aviso, tecnica=False, recibo=None):
         f"{MARCA}\n**Estado da PR** · `{alvo.head}`\n\n"
         f"- Motivo: {aviso.motivo}\n- Quem resolve: {aviso.quem}\n- Próxima ação: {aviso.acao}"
     )
+    texto += linha_da_decisao(aviso)
     if libera := aviso.libera or LIBERA.get(aviso.quem):
         texto += f"\n- O que libera: {libera}"
     if aviso.tambem:

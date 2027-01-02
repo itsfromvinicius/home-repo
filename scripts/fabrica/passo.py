@@ -267,7 +267,8 @@ def aplicar(cliente, pr, dados, acao):
         return desarmar(cliente, pr, "há trabalho ou parada")
     if pergunta := laco.pergunta(dados):
         desarmar(cliente, pr, "espera decisão")
-        return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)
+        decisao = paradas.decisao_do_dono(dados, pergunta)
+        return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), decisao, paradas.PESSOA)
     concluir(cliente, pr, dados, acao)
 
 

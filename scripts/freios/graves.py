@@ -168,8 +168,13 @@ def correcao_do_registro(registros, head):
     return None
 
 
+SEM_VOLTA = "a PR não escreve a volta (Desfazer)"
+
+
 def veto_do_pedido(pr, pessoa):
     if pessoa and pr.sim_do_pedido and not any(sim_registrado(r, pr.head) for r in pr.registros):
+        if pr.sim_do_pedido == SEM_VOLTA:
+            return SEM_VOLTA
         return f"one-way: falta o Sim do dono neste head ({pr.sim_do_pedido})"
     return correcao_do_registro(pr.registros, pr.head)
 

@@ -27,6 +27,10 @@ class Decisao(unittest.TestCase):
         linhas = decisao.em_texto("caiu", decisao.Decisao("chief", "Faça.", "isto.")).split("\n")
         self.assertEqual([c + v for c, v in zip(CAMPOS, ("caiu", "chief", "Faça.", "isto."), strict=True)], linhas)
 
+    def test_texto_para_o_dono_traz_a_decisao_em_uma_linha(self):
+        linhas = decisao.em_texto("caiu", decisao.Decisao("dono", "Gasta?\nSim ou não.", "x.")).split("\n")
+        self.assertIn("- Decisão nova: Gasta? Sim ou não.", linhas)
+
 
 class NaPr(unittest.TestCase):
     def test_cada_motivo_do_laco_traz_a_acao_dele(self):

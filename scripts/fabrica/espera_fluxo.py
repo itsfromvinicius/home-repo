@@ -91,6 +91,7 @@ def pergunta(repo, pendencia, mudanca, cartao):
         "O robô quer mudar um fluxo protegido, e a Fábrica não publica isso sozinha. "
         "O trabalho está guardado e nada foi publicado.\n\n"
         f"{cartao}"
+        f"- Decisão nova: publicar a mudança que o robô fez em {lista}?\n"
         f"- Quer mudar: {lista}\n"
         f"- Commit entregue: `{pendencia.sha}`\n"
         f"- Execução: {url_da_execucao(repo, pendencia.execucao)}\n"

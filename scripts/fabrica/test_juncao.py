@@ -137,6 +137,15 @@ class Depois(unittest.TestCase):
         self.assertIn("needs-a-human", ditos)
         self.assertIn("Recomendo", ditos)
 
+    def test_pergunta_da_juncao_diz_a_decisao_nova_em_uma_linha(self):
+        api = Juntada()
+        api.revisoes = [base.oficial(1, head=OUTRO), base.oficial(2, head=VELHO)]
+        self.juntar(api, ["scripts/usa.py"])
+        linhas = self.dono.call_args_list[-1].args[-1].split("\n")
+        decisoes = [linha for linha in linhas if linha.startswith("Decisão nova: ")]
+        self.assertEqual(1, len(decisoes))
+        self.assertRegex(decisoes[0], "mesclar.*conferir")
+
     def test_registro_de_juncao_anterior_nao_conta_como_revisao(self):
         api = Juntada()
         herdado = base.oficial(2, head=VELHO)

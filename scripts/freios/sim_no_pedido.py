@@ -2,6 +2,7 @@ import posixpath
 import re
 
 from scripts.freios.github_api import ErroDoGitHub, ler_pr
+from scripts.freios.graves import SEM_VOLTA
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
 
 DECIDEM_A_MESCLA = {
@@ -36,6 +37,10 @@ DECIDEM_A_MESCLA = {
     "scripts/freios/registrar_na_pr.py": "grava o CLEAN e o sim do dono",
     "scripts/freios/github_api.py": "decide de quem é o registro e a revisão que valem",
     "scripts/freios/sim_herdado.py": "leva o sim do dono para um commit novo",
+    "scripts/freios/juncao_de_imports.py": "diz que conflito resolvido mantém o sim do dono",
+    "scripts/freios/listas_juntadas.py": "diz que lista somada por script mantém o sim do dono",
+    "scripts/fabrica/prova_pedida.py": "mede o teste que dispensa nova revisão",
+    ".github/workflows/agent-conferir.yml": "confere depois da mescla o que entrou sem a prova",
     "scripts/fabrica/entrada.py": "diz se há revisão CLEAN no head",
     "scripts/fabrica/puro.py": "dispensa nova revisão depois de juntar a main",
     "scripts/freios/prova_da_fabrica.py": "aceita a prova do robô no lugar da escrita",
@@ -93,6 +98,9 @@ def acrescenta_acesso(arquivo):
     if "patch" not in arquivo:
         return arquivo.get("changes") != 0
     return any(linha.startswith("+") and ACESSO_NOVO.search(linha) for linha in arquivo["patch"].splitlines())
+
+
+SEM_PEDIDO = "a PR não saiu de um pedido seu, ou a Fábrica não conseguiu confirmar o pedido"
 
 
 def apaga_dado(arquivo):
@@ -159,10 +167,13 @@ def motivo_do_dono(corpo, arquivos, registros, head):
         return marca
     autor = [linha.texto for linha in linhas_que_valem(corpo)]
     ditos = ([autor], pareceres_do_head(registros, head))
-    if a_volta_escrita(autor) and all(todos_dizem(quem, "Door", COM_VOLTA) for quem in ditos):
+    com_volta = all(todos_dizem(quem, "Door", COM_VOLTA) for quem in ditos)
+    if com_volta and a_volta_escrita(autor):
         return None
     if all(todos_dizem(quem, "Blast Radius", PEQUENO) for quem in ditos):
         return None
+    if com_volta:
+        return SEM_VOLTA
     return "porta sem volta com blast radius grande, pelo autor, pelo revisor ou pela falta de declaração"
 
 
@@ -230,6 +241,11 @@ def cobre(cliente, numero, dados):
     return julgado(cliente, numero, dados) == ""
 
 
+def motivo_da_chamada(cliente, numero, dados):
+    motivo = julgado(cliente, numero, dados)
+    return SEM_PEDIDO if motivo is None else motivo or None
+
+
 def diz(corpo, campo):
     return bool(valores_de([linha.texto for linha in linhas_que_valem(corpo or "")], campo))
 
@@ -239,5 +255,6 @@ def promete_conferir(corpo):
 
 
 def adia_prova(cliente, numero, dados):
-    corpo = dados.get("corpo")
-    return promete_conferir(corpo) and diz(corpo, "Como desfazer") and cobre(cliente, numero, dados)
+    corpo = dados.get("corpo") or ""
+    volta = a_volta_escrita([linha.texto for linha in linhas_que_valem(corpo)])
+    return bool(volta) and promete_conferir(corpo) and cobre(cliente, numero, dados)

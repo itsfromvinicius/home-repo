@@ -32,9 +32,11 @@ A origem muda quando se olha, não o que o sim cobre. Tarefa de spec ou mapa con
 
 **PR de fora,** de fork ou sem issue autorizada continua como antes: `Door: one-way`, `Exige pessoa: sim` e, em `TRAVAS` de `rigor.py`, `.pi/`, `.mcp.json`, `.sandcastle/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` e `.agents/skills/`, o `Sim do dono`.
 
+Toda chamada numa PR, e a pergunta de protótipo, pesquisa ou diagnóstico numa issue, traz a linha `Decisão nova:`. Explore e triagem só pedem a conversa: o comentário já diz as decisões em aberto. Quando só falta escrever o `Desfazer`, não há decisão: a PR para no chief.
+
 ### Prova que só existe depois da mescla
 
-No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como desfazer`. Depois da mescla, `scripts/fabrica/conferencia.py` (`agent-conferir`) confere toda PR com `Primeiro caso real`, também a que só declara `Entrega: falta só a prova`:
+No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e a volta escrita (`Desfazer` ou `Como desfazer`). Depois da mescla, `scripts/fabrica/conferencia.py` (`agent-conferir`) confere toda PR com `Primeiro caso real`, também a que só declara `Entrega: falta só a prova`:
 
 - o resultado vem de um comentário `Conferência: passou` ou `Conferência: falhou`, de quem tem escrita; ou da primeira execução depois da mescla do fluxo citado em `Como conferir: fluxo <arquivo.yml>`;
 - falhou: abre um `fabrica:conserto` e a PR que desfaz, que passa pela revisão como as outras;
@@ -99,7 +101,13 @@ Quando o conserto pede o sim, antes do push `conserto.avisar` comenta na PR que 
 
 O dono disse sim? O chief roda `python3 scripts/crew.py sim <PR> "<fala do dono>"`. O comando copia risco, produto e achados do parecer CLEAN da ponta e grava `Sim do dono` nela. Recusa PR fechada, parecer ausente ou achado aberto. A Fábrica faz o resto, sem `crew.py mesclar`. O comando não retira `agent:blocked`.
 
-Na junção, cada commit juntado precisa já estar na `main`, e o resultado ser o que o git produz sozinho ou ter o CLEAN da junção da Fábrica sem mudança fora dos arquivos em conflito. Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
+Na junção, cada commit juntado precisa já estar na `main`. O sim continua num destes casos:
+
+- sem conflito, e o resultado é o que o git produz sozinho;
+- com o CLEAN da junção da Fábrica, sem mudança fora dos arquivos em conflito;
+- com conflito e sem esse CLEAN, se a junção é da Fábrica, nenhum outro arquivo foi ajustado (`juncao_de_imports.py`) e cada arquivo em conflito é só os imports de um Python (a resolução soma os dos dois lados e não muda o resto) ou lista de código em `scripts/` igual à que o script soma sozinho (`listas_juntadas.py`).
+
+Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
 
 ### Liberação do conserto
 

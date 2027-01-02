@@ -2,6 +2,7 @@ import re
 import subprocess
 
 from scripts.freios.graves import sim_registrado
+from scripts.freios.juncao_de_imports import so_juntou_os_lados
 
 CITADO = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
 PRINCIPAL = "main"
@@ -42,7 +43,12 @@ def antes_da_juncao(pasta, head):
     pais = pais_da_juncao(pasta, head)
     if pais is None:
         return None
-    sem_conflito = git(pasta, "merge-tree", "--write-tree", *pais)
+    try:
+        sem_conflito = git(pasta, "merge-tree", "--write-tree", *pais)
+    except subprocess.CalledProcessError as erro:
+        if erro.returncode != 1:
+            raise
+        return pais[0] if so_juntou_os_lados(pasta, *pais, head) else None
     return pais[0] if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
 
 

@@ -114,6 +114,11 @@ class EntraSozinha(unittest.TestCase):
                 self.assertFalse(cobre(arquivos=[decide, movida]))
                 self.assertTrue(cobre(arquivos=[decide, arquivo(prova, status="modified")]))
 
+    def test_fluxo_que_confere_depois_da_mescla_decide(self):
+        apagado = arquivo("scripts/freios/test_graves.py", status="removed")
+        self.assertFalse(cobre(arquivos=[arquivo(".github/workflows/agent-conferir.yml"), apagado]))
+        self.assertTrue(cobre(arquivos=[arquivo(".github/workflows/agent-etapa.yml"), apagado]))
+
     def test_pedido_vem_da_etiqueta_da_tarefa_de_spec_ou_do_refs(self):
         conserto = [{"event": "labeled", "label": {"name": "fabrica:conserto"}, "actor": PESSOA}]
         self.assertTrue(cobre(eventos=conserto))
@@ -217,6 +222,23 @@ class ContinuaPedindoODono(unittest.TestCase):
         self.assertTrue(cobre(corpo=SEM_VOLTA.replace("só a tela", "atinge a grandeza medida"), registros=sem_volta))
 
 
+class MotivoDaChamada(unittest.TestCase):
+    def motivo(self, api=None, corpo=CORPO, registros=None):
+        dados = {"head": HEAD, "corpo": corpo, "registros": registros or [registro()]}
+        return regra.motivo_da_chamada(api or Api(), 12, dados)
+
+    def test_so_a_volta_que_falta_tem_motivo_proprio(self):
+        so_a_porta = "- **Door:** two-way\n"
+        self.assertEqual(regra.SEM_VOLTA, self.motivo(corpo=so_a_porta))
+        self.assertIn("porta sem volta", self.motivo(corpo=so_a_porta, registros=[registro(porta="one-way")]))
+        fluxo = arquivo(".github/workflows/x.yml", "+  contents: write")
+        self.assertIn("permissão de escrita", self.motivo(Api(arquivos=[fluxo]), so_a_porta))
+
+    def test_pedido_coberto_nao_tem_motivo_e_o_de_fora_diz_que_nao_ha_pedido(self):
+        self.assertIsNone(self.motivo())
+        self.assertEqual(regra.SEM_PEDIDO, self.motivo(Api(eventos=[])))
+
+
 class SemPedidoAutorizado(unittest.TestCase):
     def test_fork_de_fora_ou_sem_issue_autorizada(self):
         fork = Api()
@@ -261,10 +283,12 @@ class ProvaDepois(unittest.TestCase):
         dados = {"head": HEAD, "corpo": CORPO + PROVA, "registros": [registro()]}
         self.assertTrue(regra.adia_prova(Api(), 12, dados))
         self.assertFalse(regra.adia_prova(Api(eventos=[]), 12, dados))
-        for falta in ("Primeiro caso real: a próxima PR.\n", "Como desfazer: reverter.\n"):
-            with self.subTest(falta):
-                sem = {**dados, "corpo": dados["corpo"].replace(falta, "")}
-                self.assertFalse(regra.adia_prova(Api(), 12, sem))
+        sem_caso = {**dados, "corpo": dados["corpo"].replace("Primeiro caso real: a próxima PR.\n", "")}
+        self.assertFalse(regra.adia_prova(Api(), 12, sem_caso))
+        so_o_cartao = {**dados, "corpo": dados["corpo"].replace("Como desfazer: reverter.\n", "")}
+        self.assertTrue(regra.adia_prova(Api(), 12, so_o_cartao))
+        sem_volta = {**so_o_cartao, "corpo": so_o_cartao["corpo"].replace("- **Desfazer:** reverter esta PR.\n", "")}
+        self.assertFalse(regra.adia_prova(Api(), 12, sem_volta))
 
 
 if __name__ == "__main__":

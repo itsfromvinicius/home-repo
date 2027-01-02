@@ -56,13 +56,23 @@ def arquivos(item):
     raise Recusa("campos inesperados ou ausentes na etapa")
 
 
+SEM_ESCOLHA = "este protótipo serve ou o que muda nele?"
+
+
 def pergunta_da_escolha(item):
     dados = item["material"].get("escolha")
     if item["kind"] != "prototype" or dados is None:
         return ""
     if not pergunta_do_dono.valida(dados):
         raise Recusa("escolha inválida")
-    return f"Escolha que espera o dono: {dados['pergunta']}\n\n{pergunta_do_dono.escrever(dados)}"
+    return f"Decisão nova: {dados['pergunta']}\n\n{pergunta_do_dono.escrever(dados)}"
+
+
+def decisao_da_etapa(etapa, aprendido, escolha):
+    tipo, linha = aprendido
+    if etapa == "prototype" and not escolha:
+        return f"\n\nDecisão nova: {SEM_ESCOLHA}"
+    return f"\n\nDecisão nova: {linha}" if tipo == "product" else ""
 
 
 def resposta(item, fonte):
@@ -161,9 +171,8 @@ def publicar(item, repo, base):
         versao = json.loads(os.getenv("VERSOES", "{}")).get(f"mapa:{n}")
     if versao:
         comentario += f"\n\n<!-- mapa:{versao} -->"
-    if tipo == "product":
-        comentario += f"\n\nPergunta ao dono: {linha}"
     escolha = pergunta_da_escolha(item)
+    comentario += decisao_da_etapa(item["kind"], (tipo, linha), escolha)
     privacidade([titulo, *material, *material.values(), comentario, pedido, corpo, escolha])
     if not guardar(ramo, base, titulo, material):
         print(f"::warning::Já existe {ramo}. Confira o comentário antes de retomar.")

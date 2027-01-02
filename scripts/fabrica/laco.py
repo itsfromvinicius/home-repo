@@ -3,6 +3,7 @@ import collections
 from scripts.freios.github_api import ErroDoGitHub
 from scripts.freios.registro_da_pr import Pr, com_veredito, do_head_de, veredito_que_reprova, veto
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
+from scripts.freios.sim_no_pedido import SEM_VOLTA
 
 VOLTAS = 3
 REVISAR, CORRIGIR, REEXECUTAR = "revisar", "corrigir", "reexecutar"
@@ -70,7 +71,7 @@ def pergunta(dados):
     if not veto(Pr(dados["corpo"], head, registros=registros, sim_do_pedido=julgado), pareceres):
         return None
     if julgado is not None:
-        limpo = julgado and pareceres and not veredito_que_reprova(pareceres, head)
+        limpo = julgado and julgado != SEM_VOLTA and pareceres and not veredito_que_reprova(pareceres, head)
         return f"Decida se a mudança sem volta e de grande alcance deve prosseguir: {julgado}." if limpo else None
     if sem_volta:
         return "Decida se a mudança irreversível deve prosseguir."

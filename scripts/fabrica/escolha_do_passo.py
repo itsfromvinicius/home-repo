@@ -35,6 +35,8 @@ def decidir(pr, dados, acao):
     proposta.adia_prova = dados.get("adia_prova", False)
     proposta.sim_do_pedido = dados.get("sim_do_pedido")
     if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.sim_so_na_mescla(dados)):
+        if motivo == travas.FALTA_A_VOLTA.motivo:
+            return travas.FALTA_A_VOLTA
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
         conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]
