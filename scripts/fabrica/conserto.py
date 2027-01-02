@@ -168,6 +168,7 @@ def registrar(ambiente, registro, provas=""):
     comando += ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["LEFT_SHA"], "--autor", "agent-implement-pr"]
     comando += ["--revisor", f"conserto conferido (execução {ambiente['GITHUB_RUN_ID']})", "--risco", campos["Risco"]]
     comando += ["--muda-produto", campos["Muda o produto"], "--exige-pessoa", pessoa]
+    comando += sim_no_pedido.porta_herdada([textos])
     comando += ["--achados", str(achados), "--nota", str(nota)]
     dito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", check=False).stdout
     if "Publicado; " not in dito:
@@ -200,7 +201,7 @@ def avisar(ambiente):
         sys.exit(RECUSADO)
     mexidos = mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
     decide = any(map(sim_no_pedido.decide_a_mescla, mexidos))
-    if not decide and (not travas.muda_trava(mexidos) or dispensa(ambiente, sim_no_pedido.cobre)):
+    if not (decide or travas.muda_trava(mexidos)) or dispensa(ambiente, sim_no_pedido.cobre):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
     frase = re.sub(r"[^\w ,.:;()/-]", "", ditas[-1])[:200] if ditas else "o robô não disse; leia o diff"

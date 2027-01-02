@@ -102,7 +102,7 @@ class Terminal(unittest.TestCase):
     def rodar(self, item, comentarios=(), pergunta=None, achado=None):
         achado = achado or d.Diagnostico(d.PASSAGEIRA, "rede", "queda")
         self.enterContext(patch.object(t, "Cliente", return_value=Cliente(item, comentarios)))
-        self.enterContext(patch.object(t, "ler_pr", return_value={"head": OUTRO}))
+        self.enterContext(patch.object(t, "ler_julgada", return_value={"head": OUTRO}))
         self.enterContext(patch.object(d, "espera_pessoa", return_value=pergunta))
         self.enterContext(patch.object(d, "diagnosticar", return_value=achado))
         lida = self.enterContext(patch.object(d, "ler", return_value=LIDA))

@@ -29,6 +29,27 @@ class Destino(unittest.TestCase):
 
 
 class Entrega(unittest.TestCase):
+    def test_o_painel_diz_que_entrou_sem_volta_ou_mexeu_na_mescla_e_como_desfazer(self):
+        tarefa = dict(number=3, title="x")
+        desfazer = "- **Desfazer:** reverter esta PR.\n"
+        sem_volta = painel_da_volta.entrega_de(tarefa, pr(desfazer + "- **Door:** one-way\n"))
+        self.assertEqual(sem_volta["aviso"], "Entrou sem volta. Como desfazer: reverter esta PR.")
+        trava = [dict(filename="scripts/fabrica/travas.py")]
+        mudou = painel_da_volta.entrega_de(tarefa, pr(desfazer), trava)
+        self.assertEqual(mudou["aviso"], "Mudou o que decide a entrada na main. Como desfazer: reverter esta PR.")
+        self.assertNotIn("aviso", painel_da_volta.entrega_de(tarefa, pr(desfazer), [dict(filename="docs/a.md")]))
+
+    def test_o_aviso_le_a_porta_do_revisor_o_nome_antigo_e_as_duas_formas_de_escrever_a_volta(self):
+        com_volta = dict(pr("Como desfazer: reverter a mudança.\nDoor: two-way\n"), head=dict(sha="a" * 40))
+        revisor = f"Veredito: CLEAN\nHead: {'a' * 40}\nDoor: one-way\n"
+        aviso = painel_da_volta.aviso_da_entrada
+        saiu = [dict(filename="scripts/novo.py", previous_filename="scripts/fabrica/travas.py")]
+        mudou = "Mudou o que decide a entrada na main. Como desfazer: reverter a mudança."
+        self.assertEqual(mudou, aviso(com_volta, saiu))
+        self.assertEqual("Entrou sem volta. Como desfazer: reverter a mudança.", aviso(com_volta, (), [revisor]))
+        self.assertIsNone(aviso(com_volta, (), [revisor.replace("a" * 40, "b" * 40)]))
+        self.assertIn("Como desfazer: a PR não diz.", aviso(pr("Door: one-way\n")))
+
     def test_imagens_so_entram_sem_destino_e_do_github(self):
         corpo = "## Evidence\n![antes](%s) ![mau](https://github.com.mau.test/x) ![local](/tmp/a.png)\n" % FOTO
         tarefa = dict(number=3, title="#1 · 2: Nome da tarefa")
