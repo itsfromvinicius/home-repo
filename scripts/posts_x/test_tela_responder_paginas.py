@@ -115,6 +115,13 @@ class UmPorTela(Tela):
         self.assertEqual(self.artigo(DOIS, '[data-tipo="quote"] textarea').input_value(), "Texto no meio da edição")
         self.assertTrue(self.artigo(DOIS, '[data-tipo="quote"] textarea').is_visible())
 
+    def test_deitado_o_post_continua_legivel_e_o_botao_se_alcanca(self):
+        self.pagina.set_viewport_size({"width": 568, "height": 320})
+        ler = self.artigo(UM, ".ler")
+        self.assertGreaterEqual(ler.evaluate("e => e.clientHeight"), 96)
+        self.artigo(UM, ".rodape").evaluate("e => { e.scrollTop = e.scrollHeight; }")
+        self.assertTrue(self.dentro(UM, '[data-tipo="reply"] .abrir'))
+
     def test_nao_serve_passa_ao_proximo_e_desfazer_volta_ao_post(self):
         self.deslizar()
         self.na_tela(DOIS)
