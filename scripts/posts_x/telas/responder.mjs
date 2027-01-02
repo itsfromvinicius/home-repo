@@ -1,10 +1,13 @@
 import { $, limpo, lembrar } from "./nucleo.mjs";
 import { listaDeRespostas } from "./responder-lista.mjs";
+import { acompanharTeclado, guardarLugar } from "./responder-paginas.mjs";
 
 const { document, navigator } = globalThis;
 const NOMES = { reply: "Reply", quote: "Quote" };
 const DE_NOVO = 60e3;
 const escrito = new Map();
+const tipoEscolhido = new Map();
+let voltarPara;
 const memoria = { jaDestacados: new Set() };
 let copia = null;
 let tentativa = 0;
@@ -36,8 +39,13 @@ function acao(item, tipo) {
   if (copia.certo) return link(item, tipo, "Copiado: abrir o post") + COMO;
   return `<p class="falhou" role="alert">Não consegui copiar. Selecione e copie o texto acima.</p>${COPIAR("Tentar copiar")}${link(item, tipo, "Já copiei: abrir o post")}${COMO}`;
 }
-const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
-  <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
+const tipoDe = (item) =>
+  [tipoEscolhido.get(item.id), item.abertos[0]].find((tipo) => tipo in item.rascunhos) ??
+  Object.keys(item.rascunhos)[0];
+const aba = (item, tipo) =>
+  `<button class="tipo" data-ver="${tipo}" aria-pressed="${tipo === tipoDe(item)}">${NOMES[tipo]}</button>`;
+const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}"${tipo === tipoDe(item) ? "" : " hidden"}>
+  <textarea rows="3" maxlength="280" aria-label="${NOMES[tipo]}">${limpo(textoDe(item, tipo))}</textarea>
   <button class="ver-escrita" data-escrita="${limpo(item.id)}" data-base="${limpo(item.rascunhos[tipo])}">Ver a escrita</button>
   <div class="acao">${acao(item, tipo)}</div>${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
 const foto = (nome, classe) => `<img class="${classe}" src="responder/img/${limpo(nome)}" alt="">`;
@@ -53,6 +61,7 @@ const quem = (post, depois = "") =>
 const outro = (post, classe) =>
   post ? `<div class="${classe}">${quem(post)}<p class="texto">${limpo(post.texto)}</p>${midia(post)}</div>` : "";
 const cartao = (item, motivo) => `<article data-id="${limpo(item.id)}">
+  <div class="ler" tabindex="0">
   ${motivo ? `<p class="resposta" data-motivo${editado(item) ? " hidden" : ""}>Por que responder: ${limpo(motivo)}</p>` : ""}
   ${item.responderam ? '<p class="resposta">Sua fala no fio</p>' : ""}${outro(item.acima, "acima")}
   ${item.responderam ? `<p class="resposta">${item.mencao_no_fio ? "Menção no mesmo fio" : "Resposta direta"}</p>` : ""}
@@ -61,10 +70,14 @@ const cartao = (item, motivo) => `<article data-id="${limpo(item.id)}">
   <p class="dele">${limpo(item.texto)}</p>
   ${midia(item)}${outro(item.citado, "citado")}
   <a class="ver" href="${limpo(item.link)}" target="_blank" rel="noopener noreferrer">Ver o post no X</a>
+  </div>
+  <div class="rodape"><div class="tipos">${Object.keys(item.rascunhos)
+    .map((tipo) => aba(item, tipo))
+    .join("")}<button class="nao" data-a="nao">Não serve</button></div>
   ${Object.keys(item.rascunhos)
     .map((tipo) => bloco(item, tipo))
     .join("")}
-  <button class="nao" data-a="nao">Não serve</button></article>`;
+  </div></article>`;
 
 function pedidos() {
   const cartaoPendente = (p) => `<div class="sem-alvo" data-pedido="${limpo(p.pedido)}" data-versao="${p.versao}">
@@ -80,12 +93,27 @@ function limparPedidos() {
   pendentes = [];
   $("#sem-alvo")?.remove();
 }
+function repintarPedidos() {
+  $("#sem-alvo")?.remove();
+  $("#app").insertAdjacentHTML("beforeend", pedidos());
+}
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
   const vazio = itens.length || pendentes.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
   const lista = listaDeRespostas(itens, cartao, $("#demais-sugestoes")?.open, memoria);
-  $("#app").innerHTML = quebrado + vazio + lista + pedidos();
+  const app = $("#app");
+  const voltar = guardarLugar(app);
+  app.innerHTML = quebrado + vazio + lista + pedidos();
+  voltar(voltarPara);
+  voltarPara = undefined;
   $(".abas b").textContent = itens.length || "";
+}
+function verTipo(botao) {
+  const artigo = botao.closest("article");
+  const { ver } = botao.dataset;
+  tipoEscolhido.set(artigo.dataset.id, ver);
+  for (const aba of artigo.querySelectorAll("[data-ver]")) aba.setAttribute("aria-pressed", aba.dataset.ver === ver);
+  for (const caixa of artigo.querySelectorAll(".rascunho")) caixa.hidden = caixa.dataset.tipo !== ver;
 }
 let some;
 function avisar(texto, desfazer) {
@@ -107,14 +135,14 @@ async function ler() {
     .catch(() => null);
   if (vez !== leitura || document.hidden) return;
   if (!lido) {
+    voltarPara = undefined;
     limparPedidos();
     avisar("Sem resposta do servidor. A lista pode estar velha.");
     return;
   }
-  limparPedidos();
   pendentes = lido.pendentes ?? [];
   if (document.activeElement?.tagName === "TEXTAREA") {
-    $("#app").insertAdjacentHTML("beforeend", pedidos());
+    repintarPedidos();
     return;
   }
   ({ itens, falha } = lido);
@@ -174,10 +202,15 @@ async function copiar(botao) {
 }
 function desfazer(id) {
   $("#aviso").hidden = true;
+  voltarPara = id;
   anotar({ id, o_que: "desfazer" });
 }
 const deQuem = (alvo) => itens.find((item) => item.id === alvo.closest("article").dataset.id);
 
+$("#app")?.addEventListener?.("click", (e) => {
+  const aba = e.target.closest("[data-ver]");
+  if (aba) verTipo(aba);
+});
 document.addEventListener("input", (e) => {
   const caixa = e.target.closest(".rascunho");
   if (!caixa) return;
@@ -200,7 +233,7 @@ function abrirNoX(abrir, e) {
   setTimeout(() => anotar({ id: item.id, o_que: "usei", tipo, texto }), 0);
 }
 document.addEventListener("click", (e) => {
-  if (e.target.closest('.abrir, .nao, [data-a="postei"]')) document.activeElement?.blur();
+  if (e.target.closest('.abrir, .nao, [data-a="postei"], [data-a="desfazer"]')) document.activeElement?.blur();
   const abrir = e.target.closest(".abrir");
   const botaoCopiar = e.target.closest(".copiar");
   if (abrir) abrirNoX(abrir, e);
@@ -220,4 +253,5 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (!document.hidden && navigator.onLine) ler();
 }, DE_NOVO);
+acompanharTeclado();
 await ler();
