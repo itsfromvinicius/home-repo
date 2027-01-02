@@ -133,6 +133,7 @@ class Etapa(unittest.TestCase):
         [comentario] = self.github.em("issues/12/comments")
         self.assertIn("https://github.com/dono/projeto/blob/etapa/12/prototipo.html", comentario["body"])
         self.assertIn("escolha", comentario["body"])
+        self.assertTrue(comentario["body"].endswith("\n\nDecisão nova: este protótipo serve ou o que muda nele?"))
         self.mudar.assert_called_once_with("issue", "12", "needs-a-human")
         self.assertFalse(self.github.em("issues/12"))
 
@@ -140,7 +141,9 @@ class Etapa(unittest.TestCase):
         escolha = dict(pergunta="Qual tela?", opcoes=["A", "B"], recomendada="A", motivo="cabe", se_errar="volta")
         item = dict(exemplo("prototype"), material={"html": "<button>Ver</button>", "escolha": escolha})
         etapa.publicar(item, REPO, BASE)
-        [_, bloco] = self.github.em("issues/12/comments")
+        [resposta, bloco] = self.github.em("issues/12/comments")
+        self.assertTrue(bloco["body"].startswith("Decisão nova: Qual tela?\n"))
+        self.assertNotIn("Decisão nova", resposta["body"])
         self.assertEqual(escolha, etapa.pergunta_do_dono.ler(bloco["body"]))
 
     def test_pedido_de_mudanca_fora_do_contrato_nao_sobe(self):
@@ -164,7 +167,7 @@ class Etapa(unittest.TestCase):
             etapa.publicar(item, REPO, BASE)
         concluir.assert_not_called()
         [comentario] = self.github.em("issues/12/comments")
-        self.assertTrue(comentario["body"].endswith("Pergunta ao dono: Guardar o rascunho?"))
+        self.assertTrue(comentario["body"].endswith("\n\nDecisão nova: Guardar o rascunho?"))
         self.assertIsNone(etapa.passo_do_mapa.resultado(REPO, 12, [dict(comentario, id=1)]))
         self.mudar.assert_called_once_with("issue", "12", "needs-a-human")
 

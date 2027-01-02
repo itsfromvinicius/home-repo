@@ -21,7 +21,7 @@ A origem muda quando se olha, não o que o sim cobre. Tarefa de spec ou mapa con
 
 Não chama o dono a mudança que só acrescenta o caminho de um arquivo a `GRAVES` (`graves.py`), `TRAVAS` (`rigor.py`) ou `CAMINHOS_SENSIVEIS` (`registro_da_pr.py`): essas listas só apertam. O código é `scripts/freios/so_acrescenta.py`. Tirar, trocar, acrescentar pasta ou mudar outra linha do arquivo continua chamando.
 
-Toda chamada numa PR traz a linha `Decisão nova:`. Quando só falta escrever o `Desfazer`, não há decisão: a PR para no chief.
+Toda chamada numa PR, e a pergunta de protótipo, pesquisa ou diagnóstico numa issue, traz a linha `Decisão nova:`. Explore e triagem só pedem a conversa: o comentário já diz as decisões em aberto. Quando só falta escrever o `Desfazer`, não há decisão: a PR para no chief.
 
 ### Prova que só existe depois da mescla
 
