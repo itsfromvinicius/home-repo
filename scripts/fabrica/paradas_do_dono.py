@@ -194,7 +194,7 @@ def do_prototipo(cliente, numero, comentarios):
     if isinstance(ficha, str):
         return ficha
     sha, legivel = versao_do_prototipo(cliente, numero)
-    extra = dict(link=f"/prototipo/{numero}") if legivel else dict(saber=SEM_PROTOTIPO.format(numero))
+    extra = dict(link=f"/prototipo/{numero}") if legivel else dict(link="", saber=SEM_PROTOTIPO.format(numero))
     chave = f"prototipo:{numero}:{ident}:{sha}"
     return dict(caso="prototipo", sha=sha, chave=chave, ficha=dict(ficha, **extra))
 
