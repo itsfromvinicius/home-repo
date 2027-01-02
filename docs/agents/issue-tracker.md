@@ -60,6 +60,8 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 
 A PR leva uma etiqueta de estado só: pôr a nova retira a anterior. `needs-a-human` não conta como estado do robô.
 
+Enquanto a PR está em `agent:in-progress` e a execução ainda roda, o `crew.py` não a tira do rascunho, não abre worker de conserto para ela nem deixa o vigia empurrar ou etiquetar. Emergência: `--mesmo-em-execucao "motivo"` em `spawn` ou `mesclar`, que fica nos eventos como `pr_em_execucao_forcada`. `crew.py sim` continua livre. Push direto por git não é coberto.
+
 `ready-for-agent`, da triagem, não começa agente neste repositório.
 
 ## Medir a suíte

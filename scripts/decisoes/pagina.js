@@ -25,6 +25,7 @@ const estado = {
   armada: null,
   comparador: null,
   volta: "",
+  conversa: false,
   semLista: false,
 };
 const relogio = { soma: 0, desde: 0 };
@@ -439,6 +440,7 @@ function pintarFim() {
       esperam: estado.esperam,
       lista: notasDoFim(),
       volta: estado.volta,
+      conversa: estado.conversa,
       falhar,
       trocar,
       verDepois: () => {
@@ -552,6 +554,7 @@ async function atualizar(primeiro) {
     esperam: lido.esperam,
     respondidas: lido.respondidas,
     volta: lido.volta || "",
+    conversa: lido.conversa,
   });
   mostrar(primeiro);
 }
@@ -646,4 +649,3 @@ anotador.comecar({
 });
 envio.tentar();
 reler();
-globalThis.Conversa?.montar({ assunto: () => estado.atual?.titulo || "Fim das decisões" });
