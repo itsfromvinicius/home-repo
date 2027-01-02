@@ -2,6 +2,9 @@ import json
 import os
 import subprocess
 import unittest
+from unittest import mock
+
+from scripts import crew_teto
 
 FIM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "decisoes", "fim.js")
 JORNADA = """
@@ -27,6 +30,15 @@ passos.depois = [...depois];
 passos.nova = ler("adiada", "nova");
 console.log(JSON.stringify(passos));
 """
+
+
+class Repartir(unittest.TestCase):
+    def test_sem_configurar_cabem_oito_e_a_reaberta_passa_mesmo_sem_vaga(self):
+        comuns = [dict(id=n) for n in range(9)]
+        reaberta = dict(id="reaberta", reaberta_at="2027-01-02T10:00:00Z")
+        with mock.patch.dict(os.environ, CREW_DECISOES_TETO=""):
+            mostrar, guardadas = crew_teto.repartir([*comuns, reaberta], 0, lambda d: False)
+        self.assertEqual((mostrar, guardadas), ([*comuns[:8], reaberta], comuns[8:]))
 
 
 class VerAgora(unittest.TestCase):
