@@ -211,15 +211,29 @@ class LinhaDeComando(RamoDoAgente):
 
 class PedidoDeAtualizacao(unittest.TestCase):
     def setUp(self):
-        self.gh = self.enterContext(patch.object(juntar.estado, "gh"))
+        self.gh = self.enterContext(patch.object(juntar.estado, "gh", return_value=""))
         self.aviso = Path(self.enterContext(tempfile.TemporaryDirectory())) / "conflito.md"
 
     def test_escreve_o_motivo_e_pede_a_atualizacao(self):
         self.aviso.write_text("motivo\n", encoding="utf-8")
         juntar.pedir("url", self.aviso)
         chamadas = [c.args for c in self.gh.call_args_list]
-        self.assertEqual(chamadas[0], ("pr", "comment", "url", "--body-file", str(self.aviso)))
-        self.assertEqual(chamadas[-1], ("pr", "edit", "url", "--add-label", "agent:update-branch"))
+        self.assertEqual(chamadas[-2], ("pr", "edit", "url", "--add-label", "agent:update-branch"))
+        self.assertEqual(chamadas[-1], ("pr", "comment", "url", "--body-file", str(self.aviso)))
+
+    def test_comentario_que_falha_nao_impede_o_pedido(self):
+        self.aviso.write_text("motivo\n", encoding="utf-8")
+        self.gh.side_effect = self.recusar_comentario
+        with contextlib.redirect_stdout(io.StringIO()):
+            juntar.pedir("url", self.aviso)
+        self.assertIn(
+            ("pr", "edit", "url", "--add-label", "agent:update-branch"), [c.args for c in self.gh.call_args_list]
+        )
+
+    def recusar_comentario(self, *args):
+        if args[1] == "comment":
+            raise subprocess.CalledProcessError(1, "gh")
+        return ""
 
     def test_sem_aviso_nao_pede_nada(self):
         juntar.pedir("url", self.aviso)

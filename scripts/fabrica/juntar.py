@@ -64,9 +64,9 @@ def pedir(url, aviso=AVISO):
     if not aviso.is_file():
         return
     try:
-        estado.gh("pr", "comment", url, "--body-file", str(aviso))
         estado.gh("label", "create", estado.ATUALIZAR, "--color", "1D76DB", "--force")
-        estado.gh("pr", "edit", url, "--add-label", estado.ATUALIZAR)
+        estado.aplicar("pr", url, estado.ler(estado.gh, "pr", url), estado.ATUALIZAR)
+        estado.gh("pr", "comment", url, "--body-file", str(aviso))
     except subprocess.CalledProcessError as erro:
         print(f"::warning::Não pedi a atualização da PR: {erro}")
 
