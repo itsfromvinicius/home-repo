@@ -147,6 +147,14 @@ def conferir_revisao(a, nome):
             conferir_passo(alvo, entrada, "review")
 
 
+def conferir_execucao(a, alvo):
+    if getattr(a, "dry_run", False):
+        return
+    execucao = crew.module("crew_em_execucao")
+    achado = execucao.recusa((alvo.slug, alvo.numero), execucao.pelo_gh)
+    execucao.conferir(alvo.chave, getattr(a, "mesmo_em_execucao", None), achado)
+
+
 def conferir(a, nome, pedido):
     tipo = a.type or crew.load("model_routing.json").get("default")
     etapa = desejada(a, tipo)
@@ -159,6 +167,7 @@ def conferir(a, nome, pedido):
     alvo = escolher_alvo(a, texto, etapa)
     if alvo is None:
         return pedido
+    conferir_execucao(a, alvo)
     livro = uma().ler_livro()
     entrada = livro.get(alvo.chave, {})
     if etapa == "fix?" and etapa_atual(alvo, entrada) is None:
@@ -204,6 +213,7 @@ def marcar(a, alvo, entrada):
 
 
 def registrar(sub):
+    crew.module("crew_em_execucao").argumento(sub.choices["spawn"])
     s = sub.add_parser(
         "etapa",
         help="em que etapa do fluxo a PR está (implement, review, fix, prova, fix-da-prova, merge) e o que pode vir depois",

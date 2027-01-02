@@ -80,6 +80,9 @@ def argv_do_spawn(a):
         ("--frente", a.frente),
         ("--chefe", getattr(a, "chefe", None)),
         ("--urgente", getattr(a, "urgente", None)),
+        ("--etapa", getattr(a, "etapa", None)),
+        ("--pr", getattr(a, "pr", None)),
+        (crew.module("crew_em_execucao").OPCAO, getattr(a, "mesmo_em_execucao", None)),
     ):
         argv += ["%s=%s" % (opcao, valor)] if valor else []
     argv += (

@@ -13,7 +13,7 @@ crew = None
 ESPERA_DA_VEZ_SEGUNDOS = 30
 FALHAS_ATE_AVISAR = 3
 DO_HERDR = ("herdr", "pane")
-DO_AMBIENTE = ("herdr", "fetch", "ssh", "abrindo")
+DO_AMBIENTE = ("herdr", "fetch", "ssh", "abrindo", "em_execucao")
 SEM_PAINEL = "este processo não tem painel do Herdr: a Tarefa local espera o Vigia"
 PASTAS_DOS_PROCESSOS = """cd "$1" && pwd -P && cd / || exit 1
 if [ -d /proc/self ]; then for p in /proc/[0-9]*/cwd; do readlink "$p"; done 2>/dev/null

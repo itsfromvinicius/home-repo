@@ -5,7 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import corpo_da_pr, fluxos, porteiro
+from scripts.fabrica import corpo_da_pr, fluxos, liberacao, porteiro
+from scripts.freios.github_api import QUEM_REGISTRA, ErroDoGitHub
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
@@ -21,6 +22,7 @@ SECAO_MEDIDA = (
 MEDICAO_NO_FIM = re.compile(rf"{SECAO_MEDIDA}\s*\Z", re.M)
 PNG = b"\x89PNG\r\n\x1a\n"
 DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
+MEDICAO_E_CAMPOS = re.compile(rf"{SECAO_MEDIDA}(?=(?:\s*\*\*(?:{'|'.join(DO_REGISTRO)}):\*\* .*)*\s*\Z)", re.M)
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
 PROVA_DO_REVISOR = "/tmp/prova-do-revisor.json"
 
@@ -273,8 +275,10 @@ def texto(*caminhos):
 
 def vinculo(corpo, head):
     campos = [linha.texto for linha in linhas_que_valem(corpo)]
-    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", MEDICAO_NO_FIM.sub("", corpo)):
+    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", MEDICAO_E_CAMPOS.sub("", corpo)):
         return "Refs"
+    if liberacao.declara_so_a_prova(corpo):
+        return "Refs" if falta_o_caso_real(corpo) else "Closes"
     pendencias = valores_de(campos, "Falta provar")
     if pendencias or "para decidir" in map(sem_caixa_nem_acento, campos):
         if [sem_caixa_nem_acento(p) for p in pendencias] != ["nada"]:
@@ -288,19 +292,98 @@ def arrumar(caminho):
     return corpo
 
 
+def falta_o_caso_real(corpo):
+    campos = [linha.texto for linha in linhas_que_valem(corpo)]
+    return liberacao.declara_so_a_prova(corpo) and not valores_de(campos, "Primeiro caso real")
+
+
 def conferir(caminho):
-    if faltas := faltas_do_cartao(arrumar(caminho)):
+    corpo = arrumar(caminho)
+    faltas = faltas_do_cartao(corpo)
+    if falta_o_caso_real(corpo):
+        faltas.append(f"`{liberacao.CAMPO}` pede a linha `Primeiro caso real: <qual será e como conferir>`")
+    if faltas:
         raise Recusa("corrija o corpo da PR: " + "; ".join(faltas))
+
+
+def sem_palavras_de_fechar(texto):
+    return re.sub(
+        r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(?=\s*:?[ \t]*(?:#|https://github.com/|[\w.-]+/))",
+        "Referência:",
+        texto,
+    )
+
+
+def falta_declarada(linha, head):
+    dita = next(iter(valores_de([linha.texto], "Entrega")), "")
+    if re.match(r"parcial\b", sem_caixa_nem_acento(dita)):
+        return "o que falta construir, escrito na entrega."
+    if liberacao.declara_so_a_prova(linha.texto):
+        return "o primeiro caso real, escrito na PR."
+    return "nada" if dita == f"integral {head}" else None
+
+
+def paragrafo_da_entrega(linhas, serve=corpo_da_pr.e_entrega):
+    onde = [posicao for posicao, linha in enumerate(linhas) if serve(linha)]
+    return (onde[0], corpo_da_pr.fim_do_paragrafo(linhas, onde[0])) if len(onde) == 1 else None
+
+
+def declaracao_da_execucao(cliente, numero, execucao, head):
+    marca = f"[logs](https://github.com/{cliente.repositorio}/actions/runs/{execucao})"
+    for item in reversed(cliente.todas(f"issues/{numero}/comments")):
+        texto = item.get("body") or ""
+        if item.get("author_association") in QUEM_REGISTRA and marca in texto:
+            linhas = corpo_da_pr.inteiras(texto)
+            if trecho := paragrafo_da_entrega(linhas, lambda linha: falta_declarada(linha, head)):
+                return [sem_palavras_de_fechar(linha.crua.rstrip("\r")) for linha in linhas[slice(*trecho)]]
+    return []
+
+
+def redeclarar(corpo, declaracao, head):
+    linhas = corpo_da_pr.inteiras(corpo)
+    trecho = paragrafo_da_entrega(linhas)
+    if not trecho:
+        return corpo
+    cruas = [linha.crua for linha in linhas]
+    falta = falta_declarada(corpo_da_pr.inteiras(declaracao[0])[0], head)
+    cartao = next((i for i, linha in enumerate(linhas) if valores_de([linha.texto], "Falta provar")), None)
+    if cartao is not None:
+        cruas[cartao] = f"- **Falta provar:** {falta}"
+    cruas[slice(*trecho)] = declaracao
+    return "\n".join(cruas)
+
+
+def revincular(cliente, numero, execucao, head):
+    pr = cliente.pedir("GET", f"pulls/{numero}")
+    if pr["head"]["sha"] != head or not porteiro.da_fabrica(pr, cliente.repositorio):
+        return
+    issue = porteiro.RAMO.fullmatch(pr["head"]["ref"])[1]
+    url = f"https://github.com/{cliente.repositorio}/issues/{issue}"
+    atual = pr["body"].replace("\r\n", "\n")
+    rodape = re.search(rf"\n---\n\n(?:Closes|Refs) {re.escape(url)}\n", atual)
+    declaracao = declaracao_da_execucao(cliente, numero, execucao, head) if rodape else []
+    if not declaracao:
+        return
+    antes = atual[: rodape.start()]
+    corpo = redeclarar(antes, declaracao, head)
+    if corpo == antes:
+        return
+    link = "Refs" if faltas_do_cartao(corpo, formato=False) else vinculo(corpo, head)
+    fim = re.sub(r"(?:Closes|Refs) ", f"{link} ", atual[rodape.start() :], count=1)
+    cliente.pedir("PATCH", f"pulls/{numero}", {"body": corpo + fim})
+
+
+def tentar_revincular(cliente, numero, execucao, head):
+    try:
+        revincular(cliente, numero, execucao, head)
+    except (ErroDoGitHub, OSError) as erro:
+        print(f"::warning::não recalculei o vínculo da PR com a issue: {erro}")
 
 
 def completar(caminho, head=None):
     corpo = arrumar(caminho)
     if head is not None:
-        corpo = re.sub(
-            r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(?=\s*:?[ \t]*(?:#|https://github.com/|[\w.-]+/))",
-            "Referência:",
-            corpo,
-        )
+        corpo = sem_palavras_de_fechar(corpo)
         Path(caminho).write_text(corpo, encoding="utf-8")
     ditas = [linha.texto for linha in linhas_que_valem(corpo)]
     faltam = [f"**{campo}:** {valor}" for campo, valor in DO_REGISTRO.items() if not valores_de(ditas, campo)]

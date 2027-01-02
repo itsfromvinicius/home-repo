@@ -35,6 +35,7 @@ OPCIONAIS = (
     "pr",
     "outra_revisao_do_dono",
     "esforco_alto_do_dono",
+    "mesmo_em_execucao",
 )
 LEITURA_VELHA_MINUTOS = 10
 ACORDA_APOS_MINUTOS = 15
