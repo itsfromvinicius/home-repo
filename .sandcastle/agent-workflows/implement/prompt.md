@@ -52,6 +52,13 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
+- Before building, check that the ticket has a clear result, a done criterion and no
+  open decision that belongs to the owner. If it does not, commit nothing and write
+  in that final answer, one line each, `Pergunta ao dono: <question ending in ?>` and
+  `Recomendação: <what you would do and why>`, once per question, in Portuguese and
+  without links or `@`. The factory takes it to the owner and resumes on the answer.
+  Skip this check when the ticket body has `<!-- tarefa-da-spec:` (a confirmed spec
+  task), and do not ask again what the comments already answer.
 - When the ticket has an `Onde:` line, first check that the defect still
   exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <commit>` with the commit

@@ -6,7 +6,7 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 
-from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, liberacao, porteiro, recibo
+from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, liberacao, pergunta, porteiro, recibo
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -293,12 +293,28 @@ def reconciliar(cliente, escrita, fila, repor_evento):
             recuperar(cliente, escrita, pedido, elegivel)
 
 
+def soltar_respondidas(cliente, escrita, autorizada):
+    for issue in pergunta.paradas_com_o_dono(cliente):
+        try:
+            if not pergunta.respondida(cliente, issue, autorizada):
+                continue
+            criar_etiqueta(escrita)
+            rota = f"issues/{issue['number']}/labels"
+            escrita.pedir("POST", rota, {"labels": [ESPERA]})
+            escrita.pedir("DELETE", f"{rota}/{estado.PESSOA}")
+            print(f"#{issue['number']}: o dono respondeu; volta à fila")
+        except (ErroDoGitHub, OSError, ValueError) as erro:
+            print(f"::warning::#{issue['number']}: a resposta do dono não foi conferida: {erro}")
+
+
 def main(ambiente, comando):
     cliente = Cliente(ambiente)
     if not ambiente.get("FILA_PAT"):
         raise SystemExit("FACTORY_PAT é necessário para promover pedidos e disparar a implementação.")
     escrita = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["FILA_PAT"]})
     numero = int(ambiente["ISSUE_NUMBER"]) if comando == "admitir" else None
+    if numero is None:
+        soltar_respondidas(cliente, escrita, pode_pedir(cliente))
     ativas = issues_com(cliente, ATIVA)
     prs = prs_abertas(cliente, ambiente["BASE_REF"])
     fila = achado.descartar(cliente, escrita, pedidos(cliente, prs, ativas))

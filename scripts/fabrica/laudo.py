@@ -14,6 +14,7 @@ from scripts.fabrica import (
     espera_conserto,
     estado,
     investigacao,
+    pergunta,
     porteiro,
     principal_quebrada,
     recibo,
@@ -345,8 +346,9 @@ def instrucao(numero, head, comentarios):
 
 
 def anexar(cliente, numero, head, arquivo):
+    comentarios = cliente.todas(f"issues/{numero}/comments")
     with arquivo.open("a", encoding="utf-8") as saida:
-        saida.write(instrucao(numero, head, cliente.todas(f"issues/{numero}/comments")))
+        saida.write(instrucao(numero, head, comentarios) + pergunta.para_o_pedido(comentarios))
 
 
 def do_ambiente(ambiente):

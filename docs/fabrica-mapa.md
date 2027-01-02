@@ -124,6 +124,8 @@ flowchart TB
   R -- "cota do modelo" --> V
   R -- "sem commit" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
+  R -- "sem commit, com pergunta" --> N
+  N -- "o dono respondeu a pergunta" --> V
   R -- "mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim publica o mesmo commit" --> P
   R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
