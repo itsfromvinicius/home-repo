@@ -113,6 +113,9 @@ test("a product question pushes nothing and reaches the publisher", async (t) =>
   );
   assert.equal(output("should_push.txt"), "false");
   assert.match(output("comment.md"), /^\*\*Pergunta de produto da atualização\*\*\n\nKeep A or B\?/);
+  assert.match(output("comment.md"), /\n\n- A \(recomendada\)\n- B\n\nMotivo: safer\. Se errar: revert\n\n<!--/);
+  assert.match(output("comment.md"), /-->\n\nNothing resolved\.$/);
+  assert.equal(withQuestion({ comment: "Both kept." }), "Both kept.");
   assert.match(output("comment.md"), /<!-- fabrica:decisao\n\{"pergunta":"Keep A or B\?"/);
 });
 
