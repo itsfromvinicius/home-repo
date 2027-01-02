@@ -33,6 +33,7 @@ NOMES = (
     "marcar.js",
     "pagina.js",
     "volta.css",
+    "volta.js",
 )
 ARQUIVOS = {
     "/": ("index.html", "text/html"),
@@ -182,6 +183,7 @@ class Porteiro(BaseHTTPRequestHandler):
             "/api/pular": decisoes.pular,
             "/api/anotar": notas.anotar,
             "/api/apagar-nota": notas.apagar,
+            "/api/volta": crew.module("crew_volta_respostas").responder,
         }.get(self.path)
 
     def do_POST(self):
@@ -203,6 +205,8 @@ class Porteiro(BaseHTTPRequestHandler):
         self.executar(acao, pedido)
 
     def so_com_conversa(self, pedido):
+        if self.path == "/api/volta" and not self.server.conversa:
+            raise Fail("volta", "esta página não confere quem envia; avaliar a entrega só vale com --conversa")
         if (
             self.path == "/api/responder"
             and not self.server.conversa
@@ -275,6 +279,7 @@ def girar(parar):
     while not parar.is_set():
         try:
             crew.module("crew_decisoes").rodada()
+            crew.module("crew_volta_respostas").rodada()
         except Exception as e:
             sys.stderr.write(
                 json.dumps(

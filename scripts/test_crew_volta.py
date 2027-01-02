@@ -1,4 +1,5 @@
 import http.client
+import re
 import socket
 import threading
 import unittest
@@ -191,10 +192,11 @@ class Painel(VoltaCase):
         numero = corpo.index('href="#pronto"><b>2</b> entregas para testar</a>')
         self.assertLess(frase, numero)
         self.assertLess(numero, corpo.index('id="pronto"'))
-        self.assertIn("<li>a página se atualiza sozinha</li>", corpo)
-        self.assertIn("<li>Painel com o resultado</li>", corpo)
+        self.assertIn("<b>a página se atualiza sozinha</b>", corpo)
+        self.assertIn("<b>Painel com o resultado</b>", corpo)
         self.assertIn(">painel da volta<", corpo)
-        self.assertNotIn("1011", corpo)
+        na_tela = re.sub(r"<[^>]*>", " ", corpo)
+        self.assertNotIn("1011", na_tela)
         self.assertNotIn("#11", corpo)
 
     def test_issue_fechada_a_mao_nao_conta_nem_deixa_dizer_tudo(self):
@@ -216,7 +218,7 @@ class Painel(VoltaCase):
         self.gh.entregar_com_refs(12, "o painel abre no celular")
         corpo = self.painel()
         self.assertIn("<h1>Tudo ficou pronto.</h1>", corpo)
-        self.assertIn("<li>o painel abre no celular</li>", corpo)
+        self.assertIn("<b>o painel abre no celular</b>", corpo)
         self.gh.issues[12].update(state="open", state_reason=None)
         self.assertIn("<b>1</b> entrega para testar", self.painel())
         self.gh.entregar_com_refs(12, "o painel abre no celular", merged_at=None)
@@ -304,7 +306,7 @@ class Leitura(VoltaCase):
         self.assertIn("caiu", str(erro.write.call_args))
         depois = self.abrir()[2]
         self.assertIn(antes[antes.index('<p class="lido">') :], depois)
-        self.assertIn("<li>Servidor que se atualiza</li>", depois)
+        self.assertIn("<b>Servidor que se atualiza</b>", depois)
 
     def test_le_em_segundo_plano(self):
         self.pedido()
