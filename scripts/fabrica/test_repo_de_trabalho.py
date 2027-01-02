@@ -124,6 +124,9 @@ ENTRADAS = {
     "atualiza_git": ("publicar-ramo", {"BRANCH": "x", "HEAD_SHA": "a", "BASE_REF": "main"}),
     "passo": ("", {"ACAO": "agenda", "PR": "1", "HEAD_SHA": "a", "LIGADA": "true"}),
     "juncao": ("", {"PR_NUMBER": "1", "HEAD_SHA": "a", "BASE_SHA": "b", "NOVO": "c"}),
+    "disparo": ("", {"FABRICA_AMBIENTE": "producao"}),
+    "destravar": ("", {"FABRICA_DESTRAVA": "ligada", "MUTACAO_PAT": "t"}),
+    "observador": ("preparar", {"PR_NUMBER": "1", "HEAD_SHA": "a", "LEFT_SHA": "b", "RUNNER_TEMP": "."}),
 }
 
 

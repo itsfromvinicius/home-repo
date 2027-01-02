@@ -77,4 +77,4 @@ def main(ambiente):
 
 
 if __name__ == "__main__":
-    sys.exit(main(dict(os.environ)))
+    sys.exit(main(dict(rt.entrar(os.environ))))

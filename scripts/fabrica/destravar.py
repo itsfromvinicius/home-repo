@@ -349,4 +349,4 @@ def main(ambiente):
 
 
 if __name__ == "__main__":
-    main(dict(os.environ))
+    main(dict(rt.entrar(os.environ)))
