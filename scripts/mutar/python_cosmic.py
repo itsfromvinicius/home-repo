@@ -123,7 +123,7 @@ def _repartir(sessao, jobs, quantas):
 
     partes = []
     for numero, fatia in enumerate(fatias(jobs, quantas)):
-        parte = sessao.with_name(f"cosmic-{numero}.sqlite")
+        parte = sessao.with_name(f"{sessao.stem}-{numero}.sqlite")
         shutil.copyfile(sessao, parte)
         alheios = [job for job in jobs if job not in set(fatia)]
         if alheios:
@@ -202,7 +202,8 @@ def mutar(pedido):
 
     copia, arquivo = pedido.copia, pedido.arquivo
     pasta = Path(copia).parent
-    cfg, sessao = pasta / "cosmic.toml", pasta / "cosmic.sqlite"
+    nome = f"cosmic-{Path(copia).name}"
+    cfg, sessao = pasta / f"{nome}.toml", pasta / f"{nome}.sqlite"
     sessao.unlink(missing_ok=True)
     cfg.write_text(configuracao(arquivo, pedido.comando, pedido.limite_s), encoding="utf-8")
     _cosmic(copia, "init", str(cfg), str(sessao))
