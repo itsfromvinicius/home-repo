@@ -80,6 +80,18 @@ class Link(Servida):
         self.assertIn("connect-src 'none'", politica)
         self.assertNotIn("allow-same-origin", politica)
 
+    def test_recarregar_depois_de_trocar_de_versao_abre_o_mesmo_commit(self):
+        api = ComPrototipo()
+        self.servir(api)
+        api.lidos.clear()
+        pagina = self.crew.module("crew_prototipo").pagina
+        self.assertIsNotNone(pagina("/prototipo/7?variant=B"))
+        self.assertIsNotNone(pagina("/prototipo/7?variant=" + "b" * 32))
+        self.assertEqual([f"contents/prototipo.html?ref={COMMIT}"] * 2, api.lidos)
+        for recusado in ("?variant=", "?variant=" + "b" * 33, "?variant=B&ref=main"):
+            with self.subTest(recusado):
+                self.assertIsNone(pagina("/prototipo/7" + recusado))
+
     def test_arquivo_grande_vem_pelo_blob(self):
         cheio = dict(encoding="base64", content=base64.b64encode(b"<h1>Grande</h1>").decode())
         respostas = {"contents/prototipo.html?ref=c": dict(encoding="none", content="", sha="b"), "git/blobs/b": cheio}

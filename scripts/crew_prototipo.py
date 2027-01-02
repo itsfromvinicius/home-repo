@@ -4,7 +4,7 @@ import re
 Fail = None
 crew = None
 
-CAMINHO = re.compile(r"/prototipo/([0-9]{1,9})")
+CAMINHO = re.compile(r"/prototipo/([0-9]{1,9})(?:\?variant=[0-9A-Za-z_-]{1,32})?")
 POLITICA = (
     "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
     "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; "
