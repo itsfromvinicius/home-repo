@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import subprocess
@@ -5,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.ensaio_de_agente import agente, caso, ensaio
+from scripts.ensaio_de_agente import __main__, agente, caso, ensaio
 
 RAIZ = Path(__file__).resolve().parents[2]
 SELECAO = ".sandcastle/agent-workflows/explore/prompt.md"
@@ -162,6 +163,60 @@ class Ensaio(NumRepo):
         self.assertIn("python3 scripts/crew.py drill-chief", saida)
 
 
+class Aviso(NumRepo):
+    AVISO = "o texto de antes também falhava"
+
+    def test_avisa_quando_o_defeito_ja_estava_no_texto_de_antes(self):
+        self.escrever("outro texto")
+        _, saida = self.rodar(Falso(lambda *_: resposta("blocked")))
+        self.assertIn(self.AVISO, saida)
+
+    def test_nao_avisa_em_regressao_texto_igual_ou_texto_que_passa(self):
+        bom = Falso(lambda *_: resposta())
+        ruim = Falso(lambda *_: resposta("blocked"))
+        self.assertNotIn(self.AVISO, self.rodar(ruim)[1])
+        for texto in ("aaa", "zzz pior"):
+            self.escrever(texto)
+            self.assertNotIn(self.AVISO, self.rodar(Falso(por_texto if "pior" in texto else bom.decidir))[1])
+        self.escrever("zzz")
+        self.assertNotIn(self.AVISO, self.rodar(bom)[1])
+
+    def test_nao_avisa_quando_nao_havia_antes(self):
+        self.git("rm", "-q", "--cached", "prompt.md")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "tira")
+        codigo, saida = self.rodar(Falso(lambda *_: resposta("blocked")))
+        self.assertEqual(codigo, 1)
+        self.assertNotIn(self.AVISO, saida)
+
+
+class Limites(NumRepo):
+    def test_codigos_de_saida_sao_os_documentados(self):
+        codigos = (ensaio.PASSOU, ensaio.FALHOU, ensaio.NAO_ENSAIOU, ensaio.INCONCLUSIVO)
+        self.assertEqual(codigos, (0, 1, 2, 3))
+
+    def test_fronteiras_do_julgamento(self):
+        casos = {(4, 5): 0, (3, 5): 3, (2, 5): 1, (8, 10): 0, (7, 10): 3, (6, 10): 3, (5, 10): 1}
+        for (acertos, total), esperado in casos.items():
+            self.assertEqual(ensaio.julgar(acertos, total), esperado, (acertos, total))
+
+    def test_pasta_da_skill_vale_pelo_skill_md_e_caminho_de_fora_fica_como_veio(self):
+        (self.raiz / "uma").mkdir()
+        self.assertEqual(ensaio.normalizar(self.raiz, "uma"), "uma/SKILL.md")
+        self.assertEqual(ensaio.normalizar(self.raiz, "./prompt.md"), "prompt.md")
+        self.assertEqual(ensaio.normalizar(self.raiz, "../fora.md"), "../fora.md")
+
+    def test_casos_de_todos_os_arquivos_entram(self):
+        (self.casos / "a.json").write_text(json.dumps([CASO]), encoding="utf-8")
+        (self.casos / caso.EXISTENTES).write_text("[]", encoding="utf-8")
+        self.assertEqual(len(caso.carregar(self.casos)), 2)
+
+    def test_comando_sem_caso_nao_chama_o_agente(self):
+        with contextlib.redirect_stdout(io.StringIO()) as saida:
+            codigo = __main__.main(["README.md", "--base", "HEAD"])
+        self.assertEqual(codigo, 2)
+        self.assertIn("Gasto: 0 execuções", saida.getvalue())
+
+
 class Conferencia(unittest.TestCase):
     def test_confere_campo_e_trechos(self):
         regras = {"campos": {"rota": ["nota"]}, "contem": ["porque"], "nao_contem": ["crew\\.py spawn"]}
@@ -230,6 +285,13 @@ class Agente(unittest.TestCase):
         self.assertIn("--safe-mode", comando)
         self.assertEqual(comando[comando.index("--effort") + 1], "low")
         self.assertEqual(vistos["input"], "oi")
+        opcoes = tuple(vistos[nome] for nome in ("capture_output", "text", "check", "timeout", "encoding"))
+        self.assertEqual(opcoes, (True, True, False, 300, "utf-8"))
+
+    def test_erro_longo_e_cortado_e_sem_texto_e_dito(self):
+        longo, _ = self.chamar(json.dumps({"is_error": True, "result": "x" * 400}))
+        self.assertEqual(len(longo.erro), 300)
+        self.assertEqual(self.chamar(json.dumps({"is_error": True}))[0].erro, "erro sem texto")
 
     def test_le_texto_custo_e_tokens(self):
         uso = {"input_tokens": 1, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 3, "output_tokens": 4}
