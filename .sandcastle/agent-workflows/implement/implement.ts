@@ -42,7 +42,7 @@ fs.rmSync(report, { force: true, recursive: true });
 if (final) fs.writeFileSync(report, final, { flag: "wx", mode: 0o600 });
 
 function junction(action: "abrir" | "fechar", input?: string) {
-  const output = execFileSync("python3", ["-P", "-m", "scripts.fabrica.juncao_do_implement", action], {
+  const output = execFileSync("python3", ["-P", "-m", "scripts.fabrica.juntar", action], {
     encoding: "utf8",
     env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: undefined, PYTHONPATH: factory },
     input,

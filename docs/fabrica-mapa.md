@@ -256,7 +256,7 @@ O update-branch também ajusta, sem marcador, arquivo da própria PR que a junç
 
 PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. PR de worker (`pi/*`) em conflito entra na rodada que o relógio da VPS dispara a cada 10 minutos.
 
-Antes de abrir a PR, o `agent:implement` junta a main. Sem conflito, o envio do ramo junta sozinho, sem modelo. Com conflito, a mesma sessão do implementador resolve e roda de novo os testes, dentro do prazo da execução (`scripts/fabrica/juncao_do_implement.py`). Se não der, a junção é desfeita, o commit dele sobe como está e a PR abre com o motivo e com `agent:update-branch`. Conflito que surge depois da resolução e que o envio não junta segue para o atualizador.
+Antes de abrir a PR, o `agent:implement` junta a main. Sem conflito, o envio do ramo junta sozinho, sem modelo. Com conflito, a mesma sessão do implementador resolve e roda de novo os testes, dentro do prazo da execução (`scripts/fabrica/juntar.py`). Se não der, a junção é desfeita, o commit dele sobe como está e a PR abre com o motivo e com `agent:update-branch`. Conflito que surge depois da resolução e que o envio não junta segue para o atualizador.
 
 PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Se a PR não mexe em `.github`, a pasta tem de ficar idêntica à da main. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
 

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -211,6 +212,8 @@ def guardar(pasta, base, *textos):
         git("bundle", "create", str(pasta / "commits.bundle"), "HEAD", f"^{base}")
     if any(Path(texto).name == "review-findings.json" for texto in textos):
         textos = (*textos, PROVA_DO_REVISOR)
+    if "RUNNER_TEMP" in os.environ:
+        textos = (*textos, Path(os.environ["RUNNER_TEMP"], "conflito.md"))
     for texto in map(Path, textos):
         if texto.is_file() and not texto.is_symlink():
             shutil.copyfile(texto, pasta / texto.name)

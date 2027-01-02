@@ -10,7 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import juncao_do_implement as juncao
+from scripts.fabrica import entrega
+from scripts.fabrica import juntar
 from scripts.fabrica.apoio_atualiza_pr import AtualizaLocal
 from scripts.fabrica.entrega import Segredo, conferir_commits
 
@@ -33,7 +34,7 @@ class RamoDoAgente(AtualizaLocal):
         return base
 
     def abrir(self):
-        return juncao.abrir(self.raiz, "main")
+        return juntar.abrir(self.raiz, "main")
 
     def resolver(self, texto="do agente\nda main"):
         return self.commit("compartilhado.txt", texto)
@@ -54,7 +55,7 @@ class JuncaoDoImplement(RamoDoAgente):
         plano = self.abrir()
         self.assertEqual(plano["arquivos"], ["compartilhado.txt"])
         self.resolver()
-        self.assertIsNone(juncao.fechar(plano))
+        self.assertIsNone(juntar.fechar(plano))
         enviado = self.publicar(self.ponta())
         self.assertEqual(arvore.git("show", f"{enviado}:compartilhado.txt"), "do agente\nda main")
         self.assertEqual(arvore.rodar("merge-base", "--is-ancestor", base, enviado).returncode, 0)
@@ -65,7 +66,7 @@ class JuncaoDoImplement(RamoDoAgente):
         self.andar()
         plano = self.abrir()
         self.resolver()
-        juncao.fechar(plano)
+        juntar.fechar(plano)
         head = self.ponta()
         base = self.andar("outro.txt")
         enviado = self.publicar(head)
@@ -90,7 +91,7 @@ class JuncaoDoImplement(RamoDoAgente):
             with self.subTest(motivo=motivo):
                 plano = self.abrir()
                 tentativa()
-                self.assertEqual(juncao.fechar(plano), motivo)
+                self.assertEqual(juntar.fechar(plano), motivo)
                 self.assertEqual(arvore.git("rev-parse", "HEAD"), head)
                 self.assertEqual(arvore.git("status", "--porcelain"), "")
                 self.assertNotEqual(arvore.rodar("rev-parse", "--verify", "MERGE_HEAD").returncode, 0)
@@ -158,7 +159,7 @@ class LinhaDeComando(RamoDoAgente):
             patch.object(sys, "stdin", io.StringIO(entrada)),
             contextlib.redirect_stdout(io.StringIO()) as saida,
         ):
-            juncao.main(*args)
+            juntar.main(*args)
         return saida.getvalue()
 
     def test_abrir_e_fechar_conversam_por_json(self):
@@ -170,8 +171,8 @@ class LinhaDeComando(RamoDoAgente):
         self.assertIsNone(json.loads(self.rodar("fechar", entrada=plano)))
 
     def test_pedir_leva_o_endereco_da_pr(self):
-        with patch.object(juncao, "pedir") as pedir:
-            self.rodar("pedir", "url")
+        with patch.object(juntar, "pedir") as pedir:
+            self.rodar("pede", "url")
         pedir.assert_called_once_with("url")
 
     def test_acao_desconhecida_e_recusada(self):
@@ -181,7 +182,7 @@ class LinhaDeComando(RamoDoAgente):
 
     def test_o_programa_le_a_acao_dos_argumentos(self):
         raiz = str(Path(__file__).parents[2])
-        comando = [sys.executable, "-P", "-m", "scripts.fabrica.juncao_do_implement", "outra"]
+        comando = [sys.executable, "-P", "-m", "scripts.fabrica.juntar", "outra"]
         feito = subprocess.run(
             comando, env={**os.environ, "PYTHONPATH": raiz}, capture_output=True, text=True, check=False
         )
@@ -190,34 +191,43 @@ class LinhaDeComando(RamoDoAgente):
 
 class PedidoDeAtualizacao(unittest.TestCase):
     def setUp(self):
-        self.gh = self.enterContext(patch.object(juncao.estado, "gh"))
+        self.gh = self.enterContext(patch.object(juntar.estado, "gh"))
         self.aviso = Path(self.enterContext(tempfile.TemporaryDirectory())) / "conflito.md"
 
     def test_escreve_o_motivo_e_pede_a_atualizacao(self):
         self.aviso.write_text("motivo\n", encoding="utf-8")
-        juncao.pedir("url", self.aviso)
+        juntar.pedir("url", self.aviso)
         chamadas = [c.args for c in self.gh.call_args_list]
         self.assertEqual(chamadas[0], ("pr", "comment", "url", "--body-file", str(self.aviso)))
         self.assertEqual(chamadas[-1], ("pr", "edit", "url", "--add-label", "agent:update-branch"))
 
     def test_sem_aviso_nao_pede_nada(self):
-        juncao.pedir("url", self.aviso)
+        juntar.pedir("url", self.aviso)
         self.gh.assert_not_called()
 
     def test_falha_ao_pedir_nao_derruba_a_pr_aberta(self):
         self.aviso.write_text("motivo\n", encoding="utf-8")
         self.gh.side_effect = subprocess.CalledProcessError(1, "gh")
         with contextlib.redirect_stdout(io.StringIO()) as saida:
-            juncao.pedir("url", self.aviso)
+            juntar.pedir("url", self.aviso)
         self.assertIn("::warning::", saida.getvalue())
 
 
+class Entrega(RamoDoAgente):
+    def test_o_aviso_vai_com_os_textos_da_entrega(self):
+        self.agente()
+        temporaria = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (temporaria / "conflito.md").write_text("motivo\n", encoding="utf-8")
+        with patch.dict(os.environ, {"RUNNER_TEMP": str(temporaria)}), patch.object(entrega, "exigir_nada_escondido"):
+            entrega.guardar(temporaria / "pacote", self.raiz)
+        self.assertEqual((temporaria / "pacote/conflito.md").read_text(encoding="utf-8"), "motivo\n")
+
+
 class Fluxo(unittest.TestCase):
-    def test_o_aviso_vai_com_a_entrega_e_e_pedido_depois_de_abrir_a_pr(self):
+    def test_o_aviso_e_pedido_depois_de_abrir_a_pr(self):
         texto = FLUXO.read_text(encoding="utf-8")
-        self.assertIn('/tmp/pr-body.md "$RUNNER_TEMP/conflito.md"\n', texto)
         abrir = texto[texto.index("- name: Open the pull request") :]
-        self.assertLess(abrir.index("gh pr create"), abrir.index('juncao_do_implement pedir "$url"'))
+        self.assertLess(abrir.index("gh pr create"), abrir.index('juntar pede "$url"'))
 
 
 if __name__ == "__main__":

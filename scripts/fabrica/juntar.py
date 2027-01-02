@@ -71,7 +71,7 @@ def main(acao, *args):
         print(json.dumps(abrir(os.environ["GITHUB_SHA"], os.environ["BASE_REF"])))
     elif acao == "fechar":
         print(json.dumps(fechar(json.load(sys.stdin))))
-    elif acao == "pedir":
+    elif acao == "pede":
         pedir(*args)
     else:
         raise ValueError(acao)

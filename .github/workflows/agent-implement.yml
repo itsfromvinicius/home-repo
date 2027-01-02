@@ -299,7 +299,7 @@ jobs:
 
       - name: Pack the commits, the text and the screenshots
         if: steps.commits.outputs.ja_na_main == ''
-        run: PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$GITHUB_SHA" /tmp/pr-body.md "$RUNNER_TEMP/conflito.md"
+        run: PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$GITHUB_SHA" /tmp/pr-body.md
 
       - name: Hand them to the publish job
         if: steps.commits.outputs.ja_na_main == ''
@@ -409,7 +409,7 @@ jobs:
             --body-file "$body_file" \
             "${attach[@]}")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
-          python3 -m scripts.fabrica.juncao_do_implement pedir "$url"
+          python3 -m scripts.fabrica.juntar pede "$url"
 
   finish:
     needs: [liberar, implement, publish]
