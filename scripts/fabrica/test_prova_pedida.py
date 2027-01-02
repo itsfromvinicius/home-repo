@@ -193,6 +193,14 @@ class Conserto(unittest.TestCase):
         self.assertEqual(f"liberado={PONTA}\n", self.saida.read_text(encoding="utf-8"))
         self.assertIn(f"Parecer de {origem};", Path("/tmp/achados.md").read_text(encoding="utf-8"))
 
+    def test_pr_de_fluxo_sem_prova_pede_o_teste_quando_os_robos_alcancam(self):
+        dados = {"head": INICIAL, "registros": [parecer()], "arquivos": [".github/workflows/x.yml"]}
+        dados["corpo"] = SEM_PROVA
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}):
+            self.assertTrue(prova_pedida.pedida(dados))
+            self.assertEqual(INICIAL, prova_pedida.origem_do_conserto(com_checks(), "12", dados, INICIAL))
+
+    @patch.dict(os.environ, {"FLUXOS_ABERTOS": ""})
     def test_conserto_de_pr_comum_de_fluxo_ou_reprovada_nao_exige_prova(self):
         limpo, reprovado = parecer(), parecer(achado())
         casos = ((["scripts/x.py"], limpo), ([GRAVE, ".github/workflows/x.yml"], limpo), ([GRAVE], reprovado))

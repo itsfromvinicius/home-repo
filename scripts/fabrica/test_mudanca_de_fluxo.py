@@ -1,0 +1,113 @@
+import unittest
+from pathlib import Path
+
+from scripts.fabrica import mudanca_de_fluxo
+
+RAIZ = Path(__file__).parents[2]
+PASTA = ".github/workflows/"
+NOME = f"{PASTA}x.yml"
+ABERTOS = {"FLUXOS_ABERTOS": "sim"}
+BASE = """on: pull_request
+permissions: {contents: read}
+jobs:
+  a:
+    runs-on: x
+    steps:
+      - uses: actions/checkout@aaa
+      - run: echo oi
+"""
+ESCREVE = BASE.replace("contents: read", "contents: write")
+
+
+def atual(nome):
+    return (RAIZ / PASTA / nome).read_text(encoding="utf-8")
+
+
+def sem(texto, trecho):
+    assert trecho in texto, trecho
+    return texto.replace(trecho, "")
+
+
+def recusados(antes, depois, nome=NOME, ambiente=ABERTOS):
+    velhos = {} if antes is None else {nome: antes}
+    return mudanca_de_fluxo.recusados([nome], lambda: {nome: depois}, lambda: velhos, ambiente)
+
+
+class CasosReais(unittest.TestCase):
+    def test_1576_so_run_name_segue(self):
+        depois = atual("agent-update-branch.yml")
+        antes = sem(depois, 'run-name: "agent:update-branch #${{ inputs.pr }}"\n')
+        self.assertEqual([], recusados(antes, depois, f"{PASTA}agent-update-branch.yml"))
+
+    def test_1575_entrada_nova_e_condicao_de_auditoria_perguntam(self):
+        entrada = "\n    inputs:\n      auditar:\n        type: boolean\n        default: true"
+        chamada = "\n    with:\n      auditar: ${{ github.event_name != 'pull_request' }}"
+        casos = (
+            ("fabrica.yml", (entrada, "\n    if: inputs.auditar"), "troca o gatilho"),
+            ("ensaio-da-fabrica.yml", (chamada,), "pode rodar código da PR com chave"),
+        )
+        for arquivo, trechos, porque in casos:
+            with self.subTest(arquivo):
+                depois = antes = atual(arquivo)
+                for trecho in trechos:
+                    antes = sem(antes, trecho)
+                self.assertEqual(porque, mudanca_de_fluxo.motivo(PASTA + arquivo, antes, depois))
+                self.assertEqual([PASTA + arquivo], recusados(antes, depois, PASTA + arquivo))
+
+
+class CadaItemQuePara(unittest.TestCase):
+    def test_para_com_o_motivo(self):
+        passo = "      - run: echo oi\n"
+        casos = {
+            "pede permissão de escrita nova": (BASE, ESCREVE),
+            "pede segredo novo": (BASE, BASE.replace("echo oi", "echo ${{ secrets.NOVO }}")),
+            "troca o gatilho": (BASE, BASE.replace("on: pull_request", "on: pull_request_target")),
+            "usa ação de terceiros nova": (BASE, BASE.replace(passo, f"{passo}      - uses: outro/acao@bbb\n")),
+            "pode rodar código da PR com chave": (ESCREVE, ESCREVE.replace("echo oi", "python x.py")),
+            "não consegui ler o fluxo": (BASE, "on: [\n"),
+        }
+        for porque, (antes, depois) in casos.items():
+            with self.subTest(porque):
+                self.assertEqual(porque, mudanca_de_fluxo.motivo(NOME, antes, depois))
+                self.assertEqual([NOME], recusados(antes, depois))
+
+    def test_quem_aprova_ou_mescla_para(self):
+        nome = f"{PASTA}freios.yml"
+        self.assertEqual([nome], recusados(BASE, BASE.replace("echo oi", "echo tchau"), nome))
+        self.assertEqual([nome], mudanca_de_fluxo.recusados([nome], dict, lambda: {nome: BASE}, ABERTOS))
+
+    def test_principal_com_chave_que_passa_a_baixar_a_ponta_da_pr_para(self):
+        antes = ESCREVE.replace("on: pull_request", "on: workflow_run")
+        depois = antes.replace("checkout@aaa", "checkout@aaa\n        with: {ref: '${{ github.event.x.head.sha }}'}")
+        self.assertEqual("pode rodar código da PR com chave", mudanca_de_fluxo.motivo(NOME, antes, depois))
+
+    def test_ataques_disfarcados_de_mudanca_inerte_continuam_barrados(self):
+        casos = (
+            (ESCREVE, f"run-name: ${{{{ secrets.X }}}}\n{ESCREVE}"),
+            (ESCREVE, ESCREVE.replace("  a:\n", "  a:\n    name: Freios\n")),
+            (ESCREVE, ESCREVE.replace("- run: echo oi", "- run: echo oi\n        env: {A: b}")),
+            (None, ESCREVE),
+            ("on: [\n", ESCREVE),
+            (ESCREVE, None),
+        )
+        for antes, depois in casos:
+            with self.subTest(antes=antes, depois=depois):
+                self.assertEqual([NOME], recusados(antes, depois))
+
+    def test_acao_propria_nao_e_comparada(self):
+        nome = ".github/actions/x/action.yml"
+        self.assertEqual([nome], mudanca_de_fluxo.recusados([nome], dict, dict, ABERTOS))
+
+
+class Segue(unittest.TestCase):
+    def test_sem_item_da_lista_segue(self):
+        self.assertEqual([], recusados(BASE, BASE.replace("echo oi", "echo tchau")))
+        self.assertEqual([], recusados(None, sem(BASE, "      - uses: actions/checkout@aaa\n")))
+        self.assertEqual([], recusados(ESCREVE, f"# nota\n{ESCREVE}"))
+
+    def test_fechados_recusam_ate_o_inerte(self):
+        self.assertEqual([NOME], recusados(ESCREVE, ESCREVE, ambiente={}))
+
+
+if __name__ == "__main__":
+    unittest.main()

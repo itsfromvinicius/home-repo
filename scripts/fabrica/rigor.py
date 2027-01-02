@@ -73,7 +73,7 @@ def clean(registros, head, autor):
 
 
 def falta_a_prova(cliente, pr, registros, nomes):
-    if not grave(nomes) or any(map(fluxos.e_fluxo, nomes)):
+    if not grave(nomes) or fluxos.fora_do_alcance(nomes):
         return False
     head = pr["head"]["sha"]
     prova = ler_prova(cliente, pr["number"], {"arquivos": nomes, "registros": registros, "head": head})
