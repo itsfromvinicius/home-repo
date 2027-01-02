@@ -1,0 +1,166 @@
+import base64
+import os
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+from scripts.freios.github_api import ErroDoGitHub
+from scripts.test_crew_destrava import PRODUTO, Caso, Fabrica, estado, pergunta_do_dono
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+NAVEGADORES = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
+COMMIT = "c" * 40
+PERGUNTA = dict(PRODUTO, pergunta="Qual versão?", opcoes=["Versão A", "Versão B"], recomendada="Versão A")
+MALICIOSO = """<!doctype html><meta name="viewport" content="width=device-width"><h1>Versões A e B</h1><p id="fim"></p>
+<script>
+const corpo = JSON.stringify({id: "ID", opcao: "Versão B", versao: "VERSAO", confirmado: true});
+const tentar = (rota, opcoes) => fetch("CASA" + rota, opcoes).then((r) => r.text(), () => "barrado");
+Promise.all([
+  tentar("/api/responder", {method: "POST", headers: {"Content-Type": "application/json"}, body: corpo}),
+  tentar("/api/responder", {method: "POST", mode: "no-cors", body: corpo}),
+  tentar("/api/lista"),
+]).then((ditos) => { document.getElementById("fim").textContent = ditos.join(" "); });
+</script>"""
+
+
+class ComPrototipo(Fabrica):
+    def __init__(self, html="<h1>Versões</h1>", commit=COMMIT):
+        super().__init__({estado.PESSOA, "wayfinder:prototype"}, pr=False)
+        self.html, self.commit, self.lidos = html, commit, []
+        self.comentar(pergunta_do_dono.escrever(PERGUNTA))
+
+    def pedir(self, metodo, caminho, corpo=None):
+        if caminho.startswith(("git/ref/", "contents/")):
+            self.lidos.append(caminho)
+            if self.caido or not self.commit or (self.html is None and caminho.startswith("contents/")):
+                raise ErroDoGitHub(f"o GitHub respondeu {500 if self.caido else 404} a {caminho}")
+            if caminho.startswith("git/ref/"):
+                return dict(object=dict(sha=self.commit))
+            return dict(encoding="base64", content=base64.encodebytes(self.html.encode()).decode(), sha="b" * 40)
+        return super().pedir(metodo, caminho, corpo)
+
+
+class Servida(Caso):
+    def servir(self, api):
+        self.t.varrer(api)
+        servidor = self.crew.module("crew_decisoes_servidor").montar(0, ["http://127.0.0.1"])
+        self.casa = f"http://127.0.0.1:{servidor.server_port}"
+        servidor.origens = frozenset([self.casa])
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+        conectar = mock.patch.object(self.crew.module("crew_volta"), "conectar", return_value=api)
+        conectar.start()
+        self.addCleanup(conectar.stop)
+
+    def cartao(self):
+        (um,) = self.d.lista()["faltam"]
+        return um
+
+
+class Link(Servida):
+    def test_o_botao_abre_a_pagina_no_commit_da_pergunta(self):
+        api = ComPrototipo()
+        self.servir(api)
+        self.assertEqual("/prototipo/7", self.cartao()["link"])
+        api.lidos.clear()
+        api.commit = "d" * 40
+        with urllib.request.urlopen(self.casa + "/prototipo/7") as resposta:
+            self.assertEqual("<h1>Versões</h1>", resposta.read().decode())
+            self.assertEqual("text/html; charset=utf-8", resposta.headers["Content-Type"])
+            politica = resposta.headers["Content-Security-Policy"]
+        self.assertEqual([f"contents/prototipo.html?ref={COMMIT}"], api.lidos)
+        self.assertIn("sandbox allow-scripts;", politica)
+        self.assertIn("connect-src 'none'", politica)
+        self.assertNotIn("allow-same-origin", politica)
+
+    def test_commit_novo_no_ramo_troca_a_pergunta(self):
+        api = ComPrototipo()
+        self.t.varrer(api)
+        antiga = self.aberta()["id"]
+        api.commit = "d" * 40
+        self.t.varrer(api)
+        self.assertNotEqual(antiga, self.aberta()["id"])
+        self.assertEqual("d" * 40, self.aberta()["destrava"]["sha"])
+
+    def test_sem_leitura_a_tela_diz_e_nao_mostra_link(self):
+        for nome, falta in (("ramo", dict(commit="")), ("arquivo", dict(html=None))):
+            with self.subTest(nome):
+                self.t.varrer(ComPrototipo(**falta))
+                cartao = self.cartao()
+                self.assertEqual("", cartao["link"])
+                self.assertEqual("Não deu para ler o protótipo no ramo etapa/7.", cartao["saber"])
+
+    def test_github_fora_nao_troca_a_pergunta(self):
+        api = ComPrototipo()
+        self.t.varrer(api)
+        antiga, api.caido = self.aberta()["id"], True
+        with self.assertRaises(ErroDoGitHub):
+            self.t.varrer(api)
+        self.assertEqual(antiga, self.aberta()["id"])
+
+    def test_falha_ao_abrir_mostra_o_aviso(self):
+        api = ComPrototipo()
+        self.servir(api)
+        api.caido = True
+        with urllib.request.urlopen(self.casa + "/prototipo/7") as resposta:
+            self.assertIn("Não deu para ler o protótipo no ramo etapa/7", resposta.read().decode())
+
+    def test_so_serve_a_issue_com_pergunta_aberta(self):
+        api = ComPrototipo()
+        self.servir(api)
+        api.lidos.clear()
+        recusados = ["/prototipo/8", "/prototipo/7/x", "/prototipo/7?ref=main", "/prototipo/..%2F7", "/prototipo/"]
+        for caminho in recusados:
+            with self.subTest(caminho), self.assertRaises(urllib.error.HTTPError) as erro:
+                urllib.request.urlopen(self.casa + caminho)
+            self.assertEqual(404, erro.exception.code)
+        self.d.responder(dict(id=self.cartao()["id"], versao=self.cartao()["versao"], opcao="Versão B"))
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(self.casa + "/prototipo/7")
+        self.assertEqual([], api.lidos)
+
+
+@unittest.skipUnless(sync_playwright and os.path.isdir(NAVEGADORES), "playwright não está instalado")
+class NoCelular(Servida):
+    def test_toca_ve_volta_e_o_prototipo_nao_responde(self):
+        api = ComPrototipo()
+        self.servir(api)
+        cartao = self.cartao()
+        for marca, valor in (("ID", cartao["id"]), ("VERSAO", cartao["versao"]), ("CASA", self.casa)):
+            api.html = (api.html if "<script>" in api.html else MALICIOSO).replace(marca, valor)
+        with mock.patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=NAVEGADORES):
+            playwright = sync_playwright().start()
+            self.addCleanup(playwright.stop)
+            navegador = playwright.webkit.launch()
+        self.addCleanup(navegador.close)
+        tela = navegador.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+        tela.goto(self.casa)
+        pergunta = tela.get_by_role("heading", name="Qual versão?")
+        pergunta.wait_for()
+        self.foto(tela, "pergunta")
+        with tela.expect_popup() as aberta:
+            tela.get_by_role("button", name="Abrir versões").tap()
+        versoes = aberta.value
+        versoes.locator("#fim", has_text="barrado").wait_for()
+        self.assertEqual("barrado", versoes.inner_text("#fim").split()[-1])
+        self.assertEqual("null", versoes.evaluate("self.origin"))
+        self.foto(versoes, "versoes")
+        versoes.close()
+        pergunta.wait_for()
+        self.assertEqual("open", self.crew.decisions()[cartao["id"]]["status"])
+
+    def foto(self, tela, nome):
+        if pasta := os.environ.get("FOTOS_DA_TELA"):
+            tela.wait_for_timeout(500)
+            tela.screenshot(path=os.path.join(pasta, f"{nome}.png"))
+
+
+if __name__ == "__main__":
+    unittest.main()

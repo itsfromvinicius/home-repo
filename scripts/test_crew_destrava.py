@@ -47,13 +47,18 @@ class Fabrica:
     def todas(self, caminho):
         return {"issues/7/comments": self.comentarios, "issues/7/events": self.eventos}[caminho]
 
+    def ler(self, caminho):
+        if caminho.startswith("issues?"):
+            return [self.item()] if estado.PESSOA in self.etiquetas and self.estado == "open" else []
+        if caminho.startswith(("git/ref/", "contents/")):
+            return dict(object=dict(sha=HEAD), encoding="base64", content="", sha=HEAD)
+        return {"issues/7": self.item, "pulls/7": lambda: self.pr}[caminho]()
+
     def pedir(self, metodo, caminho, corpo=None):
         if self.caido:
             raise ErroDoGitHub("o GitHub respondeu 500")
         if metodo == "GET":
-            if caminho.startswith("issues?"):
-                return [self.item()] if estado.PESSOA in self.etiquetas and self.estado == "open" else []
-            return {"issues/7": self.item, "pulls/7": lambda: self.pr}[caminho]()
+            return self.ler(caminho)
         self.escritas.append((metodo, caminho, corpo))
         if caminho == "issues/7/comments":
             return self.comentar(corpo["body"], "dono", "OWNER")
@@ -294,9 +299,7 @@ class Prototipo(Caso):
         api = Fabrica({estado.PESSOA, "wayfinder:prototype"}, pr=False)
         api.comentar(pergunta_do_dono.escrever(dict(PRODUTO, opcoes=["Versão A", "Versão B"], recomendada="Versão A")))
         self.t.varrer(api)
-        self.assertEqual(
-            "https://github.com/dono/home-repo/blob/etapa/7/prototipo.html", self.d.lista()["faltam"][0]["link"]
-        )
+        self.assertEqual("/prototipo/7", self.d.lista()["faltam"][0]["link"])
         self.responde("Versão B")
         self.t.aplicar(api)
         self.assertIn("«Versão B»", api.comentarios[-1]["body"])
