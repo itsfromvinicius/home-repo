@@ -7,11 +7,23 @@ from pathlib import Path
 
 from scripts.fabrica.entrega import git
 
-RELATOR = Path(__file__).with_name("relator_de_teste.mjs")
 VITEST = ".sandcastle"
 PRAZO_S = 60
 PASSOU, ASSERCAO, ERRO = "passou", "asserção", "erro"
 FORA_DA_SUITE = "fora da suíte"
+RELATOR = """const situacao = (tipo, dados) => {
+  if (tipo === "test:pass") return "passou";
+  return dados.details.error.cause?.code === "ERR_ASSERTION" ? "asserção" : "erro";
+};
+
+export default async function* relator(eventos) {
+  for await (const { type, data } of eventos) {
+    if (type !== "test:pass" && type !== "test:fail") continue;
+    if (data.details.type === "suite" || data.skip !== undefined || data.todo !== undefined) continue;
+    yield `${JSON.stringify([data.name, situacao(type, data)])}\\n`;
+  }
+}
+"""
 
 
 def do_vitest(arquivo):
@@ -55,7 +67,9 @@ def casos_do_vitest(recibo):
 
 def linha_de_comando(destino, arquivo, recibo):
     if not do_vitest(arquivo):
-        relatores = (f"--test-reporter={RELATOR}", f"--test-reporter-destination={recibo}")
+        relator = recibo.with_name("relator.mjs")
+        relator.write_text(RELATOR, encoding="utf-8")
+        relatores = (f"--test-reporter={relator}", f"--test-reporter-destination={recibo}")
         eco = ("--test-reporter=spec", "--test-reporter-destination=stderr")
         return ["node", "--test", *relatores, *eco, arquivo]
     modulos = Path(os.environ.get("GITHUB_WORKSPACE", "."), VITEST, "node_modules").resolve()

@@ -69,7 +69,6 @@ GRAVES = (
     "scripts/fabrica/prova_do_revisor.py",
     "scripts/fabrica/medir.sh",
     "scripts/fabrica/prova_de_tela.py",
-    "scripts/fabrica/relator_de_teste.mjs",
     "scripts/fabrica/prova_pedida.py",
     "scripts/aprender/vazamento.py",
     "scripts/aprender/barrar.py",

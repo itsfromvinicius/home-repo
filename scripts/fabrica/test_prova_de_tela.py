@@ -142,7 +142,6 @@ class Leitura(unittest.TestCase):
     def test_mudar_a_medicao_de_tela_pede_prova_e_o_sim_do_dono(self):
         for nome in (
             "scripts/fabrica/prova_de_tela.py",
-            "scripts/fabrica/relator_de_teste.mjs",
             "scripts/fabrica/medir.sh",
         ):
             self.assertTrue(grave([nome]))
