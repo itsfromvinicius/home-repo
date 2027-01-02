@@ -10,29 +10,18 @@ from scripts.fabrica import (
     entrada,
     espera_sim,
     estado,
-    fluxos,
     historico_paradas,
     laco,
     paradas,
     porteiro,
-    rigor,
     sino,
     travas,
     vermelho,
 )
+from scripts.fabrica.escolha_do_passo import AVISAR, COMENTAR, PARAR, decidir, escolher, motivo_do_desarme
 from scripts.fabrica.puro import merge_puro
 from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
-from scripts.freios.registro_da_pr import (
-    com_veredito,
-    falta_da_prova_grave,
-    falta_da_prova_no_head,
-    grave,
-    veredito_que_reprova,
-    veto,
-    Pr,
-    do_head_de,
-)
 
 JA_PRONTA = "Pull request is in clean status"
 Decisao = collections.namedtuple("Decisao", "pedido dados acao segunda")
@@ -83,36 +72,6 @@ def desarmar(cliente, pr, motivo):
     finally:
         if armada:
             exigir("pr", "merge", str(pr["number"]), "--disable-auto")
-
-
-def sem_prova(proposta, dados, motivo):
-    com_fluxo = any(map(fluxos.e_fluxo, dados["arquivos"]))
-    if com_fluxo or not falta_da_prova_no_head(proposta):
-        return paradas.Aviso(motivo, "chief", travas.REGISTRAR_PROVA)
-    return "agent:review"
-
-
-def decidir(pr, dados, acao):
-    head = dados["head"]
-    registros = dados["registros"]
-    todos = com_veredito(registros)
-    if acao == "falha":
-        return "agent:blocked"
-    ruim = veredito_que_reprova(todos, head)
-    if not ruim and not entrada.clean(registros, head, dados["autor"]):
-        return "agent:review"
-    proposta = Pr(dados["corpo"], head, registros=registros, prova=dados.get("prova"), herdado=dados.get("herdado"))
-    proposta.adia_prova = dados.get("adia_prova", False)
-    if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.sim_so_na_mescla(dados)):
-        return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
-    if ruim:
-        conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]
-        if ruim != "FINDINGS" or veredito_que_reprova(com_veredito(conflitantes), head):
-            return "agent:blocked"
-        return "agent:implement"
-    if grave(dados["arquivos"]) and (motivo := falta_da_prova_grave(proposta)):
-        return sem_prova(proposta, dados, motivo)
-    return "mesclar"
 
 
 def automatico(cliente, numero, acao, head):
@@ -308,49 +267,32 @@ def aplicar(cliente, pr, dados, acao):
     concluir(cliente, pr, dados, acao)
 
 
-def destino_da_falha(alvo):
-    return paradas.parar(alvo, "a execução falhou")
-
-
-def bloquear(cliente, pr, motivo, acao):
-    alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
-    desarmar(cliente, pr, motivo)
-    if acao == "retomar":
-        return avisar(cliente, pr, motivo)
-    return paradas.parar(alvo, motivo, gravado=True)
-
-
 def concluir(cliente, pr, dados, acao):
     decidido = vermelho.pedido(cliente, pr, dados, decidir(pr, dados, acao))
     pedido, segunda = travas.travar(cliente, pr, dados, decidido)
-    alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
-    if isinstance(pedido, travas.Bloqueio):
-        return bloquear(cliente, pr, pedido.motivo, acao)
-    if isinstance(pedido, paradas.Aviso):
-        desarmar(cliente, pr, pedido.motivo)
-        paradas.comentar(alvo, pedido)
-        return pedido.gravado and estado.na_pr(exigir, pr, pedido.etiqueta, motivo=pedido.motivo)
-    if pedido != "mesclar":
-        desarmar(cliente, pr, "falta uma trava neste head")
+    if motivo := motivo_do_desarme(pedido):
+        desarmar(cliente, pr, motivo)
     if pedido == "agent:review" and not segunda and espera_merge_puro(pr, dados, acao):
         return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
+    alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
     encaminhar(cliente, pr, alvo, Decisao(pedido, dados, acao, segunda))
 
 
 def encaminhar(cliente, pr, alvo, decisao):
-    pedido = decisao.pedido
-    if decisao.acao == "falha":
-        return destino_da_falha(alvo)
-    if pedido == "agent:blocked":
-        return paradas.parar(alvo, "o veredito deste commit não vale como achado a consertar", gravado=True)
-    atual = "" if decisao.segunda else None
-    if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):
-        if motivo == entrada.REPETIDA:
-            return avisar(cliente, pr, motivo)
-        return paradas.parar(alvo, motivo, gravado=True)
-    if pedido == "agent:review" and reposta(cliente, pr):
-        return avisar(cliente, pr, "já houve tentativa de repor a revisão neste commit")
-    publicar(cliente, pr, pedido, decisao.dados)
+    executar(pr, alvo, decisao.dados, escolher(cliente, pr, decisao, reposta))
+
+
+def executar(pr, alvo, dados, escolha):
+    cliente = alvo.cliente
+    if escolha.tipo == AVISAR:
+        return avisar(cliente, pr, escolha.valor)
+    if escolha.tipo == PARAR:
+        return paradas.parar(alvo, escolha.valor, gravado=escolha.gravado)
+    if escolha.tipo == COMENTAR:
+        aviso = escolha.valor
+        paradas.comentar(alvo, aviso)
+        return aviso.gravado and estado.na_pr(exigir, pr, aviso.etiqueta, motivo=aviso.motivo)
+    publicar(cliente, pr, escolha.valor, dados)
 
 
 def espera_merge_puro(pr, dados, acao):

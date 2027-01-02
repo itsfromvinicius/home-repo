@@ -105,6 +105,7 @@ class Graves(unittest.TestCase):
     def test_decisao_e_escrita(self):
         for nome in (
             "scripts/fabrica/passo.py",
+            "scripts/fabrica/escolha_do_passo.py",
             "scripts/fabrica/laco.py",
             "scripts/fabrica/porteiro.py",
             "scripts/fabrica/entrada.py",

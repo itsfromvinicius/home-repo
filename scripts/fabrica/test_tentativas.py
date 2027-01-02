@@ -36,6 +36,21 @@ class Limites(unittest.TestCase):
                 with self.subTest(antes=antes[0], head=head):
                     self.assertEqual([False, True], anotadas(tentativa(*antes), tentativa(*depois, head=head)))
 
+    def test_pergunta_ao_dono_nao_depende_da_retomada_e_repetida_investiga(self):
+        geral, pasta, decisao = (
+            tentativa(d.SEM_COMMIT, chave=f"sem-commit{fim}") for fim in ("", "-pasta-so-leitura", "-falta-decisao")
+        )
+        for antes in (geral, pasta):
+            self.assertEqual([False, False, True], anotadas(antes, decisao, decisao))
+        self.assertEqual([False, False], anotadas(decisao, geral))
+
+    def test_sem_commit_de_novo_e_a_mesma_falha_com_outro_motivo(self):
+        geral, pasta = tentativa(d.SEM_COMMIT, "sem-commit"), tentativa(d.SEM_COMMIT, "sem-commit-pasta-so-leitura")
+        for antes, depois in ((geral, pasta), (pasta, geral), (geral, geral)):
+            self.assertTrue(tentativas.mesma_falha(depois, [antes]))
+            self.assertEqual([False, True], anotadas(antes, depois))
+        self.assertFalse(tentativas.mesma_falha(geral, [tentativa(d.SEM_COMMIT, "sem-commit-outra-pr-12")]))
+
     def test_outra_pr_tem_a_propria_conta(self):
         self.assertEqual([False, False], anotadas(tentativa(), tentativa(pr="ramo-b")))
 

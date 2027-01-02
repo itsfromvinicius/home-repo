@@ -65,7 +65,16 @@ must approve), what
 `scripts/freios/excecoes.json`, a changed number in `scripts/freios/limites.json`, an
 unrequested skill), or a real product choice users would notice. When a finding needs one of those, or depends on code that is not in this
 repository's `{{BASE_REF}}`, do not invent a way around it. If nothing else is left
-to fix, make no commit: the factory then stops and calls a person.
+to fix, make no commit and say why in /tmp/pr-reply.md. The factory reads the reason from a
+fixed field there:
+
+When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
+`Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
+`Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
+`Sem commit: falta-decisao` when only the owner can decide, followed by the lines
+`Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
+`Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
+Any other reason takes no field.
 
 If your commits built what the pull request declared missing, and now every
 criterion of the ticket is built and tested, add to the reply, as its own paragraph,
@@ -73,6 +82,26 @@ criterion of the ticket is built and tested, add to the reply, as its own paragr
 prove), or `Entrega: falta só a prova` followed on the next line, with no blank
 line, by `Primeiro caso real: <which and how to check>`. The factory then rewrites
 the PR link so the merge closes the issue. Otherwise write no `Entrega:` line.
+
+## Proof request
+
+When /tmp/pr-feedback.md has a `## Proof request` section, a dangerous change has
+no proof yet. Change only `scripts/**/test_*.py` files: the factory publishes
+nothing when the delivery touches any other file, and that spends one of the two
+attempts. When the test shows a defect, do not fix it; describe it in the reply. Build the scenario of the verdict (`Se estiver errada: ...`) as one
+test, following the reproduction step of `.agents/skills/diagnosing-bugs/SKILL.md`:
+one fast, deterministic command, at the simplest level that proves it (function,
+flow with a fake GitHub, real browser). A test already in the suite that covers the
+scenario is enough. The factory copies the test file from your last commit onto the
+merge base with `main`: there it must fail by assertion (not by import error or
+skip), and on your commit it must pass. Every pull request will run it. Add to the reply:
+
+```
+- Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
+```
+
+Always leave a commit: when no file needs to change, use `git commit --allow-empty`.
+A previous attempt in that section shows why it failed and the output; fix that.
 
 Write /tmp/pr-reply.md. The factory reads one line per finding, with the number
 the verdict gave it, in exactly one of these forms:

@@ -132,6 +132,7 @@ class ContinuaPedindoODono(unittest.TestCase):
         revisao = ".sandcastle/agent-workflows/review/"
         for nome in (
             "scripts/fabrica/vermelho.py",
+            "scripts/fabrica/escolha_do_passo.py",
             "scripts/freios/freios.py",
             f"{revisao}review.ts",
             f"{revisao}review-schema.ts",

@@ -10,6 +10,7 @@ DECIDEM_A_MESCLA = {
     "scripts/fabrica/travas.py": "decide se a PR com CLEAN mescla ou espera o sim",
     "scripts/fabrica/rigor.py": "decide quem conta como revisor independente e o que é trava",
     "scripts/fabrica/passo.py": "dá a ordem de mescla",
+    "scripts/fabrica/escolha_do_passo.py": "escolhe se o passo pede a mescla",
     "scripts/fabrica/porteiro.py": "decide quem pode pedir e o que exige revisão independente",
     "scripts/fabrica/laco.py": "diz se os checks estão verdes e se há pergunta ao dono na hora de mesclar",
     "scripts/fabrica/vermelho.py": "recebe a decisão de mesclar e pode trocá-la",

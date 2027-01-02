@@ -13,3 +13,5 @@ jobs:
   ensaio:
     name: Ensaio da fábrica
     uses: ./.github/workflows/fabrica.yml
+    with:
+      auditar: ${{ github.event_name != 'pull_request' }}

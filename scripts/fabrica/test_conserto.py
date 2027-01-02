@@ -173,7 +173,9 @@ class Medida(unittest.TestCase):
         ambiente = {"HEAD_SHA": self.inicial, "LEFT_SHA": self.ponta, "GITHUB_OUTPUT": "saida"}
         with patch.object(conserto, "ENTREGA", resposta):
             conserto.medir(ambiente)
-        self.assertEqual(f'medidos=["{TESTE}"]\n', Path("saida").read_text(encoding="utf-8"))
+        self.assertEqual(
+            f'medidos={{"fechos": ["{TESTE}"], "provas": {{}}}}\n', Path("saida").read_text(encoding="utf-8")
+        )
 
     def test_commit_da_main_nao_conta_como_conserto(self):
         git("switch", "-qc", "principal", self.inicial)
