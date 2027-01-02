@@ -154,7 +154,7 @@ def reposta(cliente, pr):
 
 def ainda_pendente(cliente, pr, identidade, retirada):
     numero = pr["number"]
-    dados = ler_pr(cliente, numero)
+    dados = sim_no_pedido.ler_julgada(cliente, numero)
     if dados["head"] != pr["head"]["sha"] or laco.pergunta(dados):
         return False
     if entrada.clean(dados["registros"], dados["head"], dados["autor"]):

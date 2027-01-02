@@ -1,7 +1,7 @@
 import posixpath
 import re
 
-from scripts.freios.github_api import ErroDoGitHub
+from scripts.freios.github_api import ErroDoGitHub, ler_pr
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
 
 DECIDEM_A_MESCLA = {
@@ -203,6 +203,11 @@ def julgado(cliente, numero, dados):
         return julgar(cliente, numero, dados)
     except ErroDoGitHub:
         return None
+
+
+def ler_julgada(cliente, numero):
+    dados = ler_pr(cliente, numero)
+    return dict(dados, sim_do_pedido=julgar(cliente, numero, dados))
 
 
 def cobre(cliente, numero, dados):

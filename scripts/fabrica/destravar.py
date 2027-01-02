@@ -11,7 +11,8 @@ from scripts.fabrica import decisao, entrada, estado, etiqueta_repetida, fila, h
 from scripts.fabrica import porteiro, recibo
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica import tentativas, travas
-from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
+from scripts.freios.github_api import Cliente, ErroDoGitHub
+from scripts.freios.sim_no_pedido import ler_julgada
 
 PRAZO_DO_DIAGNOSTICO = timedelta(hours=6)
 SEM_HORA = timedelta(hours=5)
@@ -109,7 +110,7 @@ def da_issue(contexto, parada):
 
 def da_pr(contexto, parada, execucao):
     cliente = contexto.cliente
-    pr, dados = cliente.pedir("GET", f"pulls/{parada.numero}"), ler_pr(cliente, parada.numero)
+    pr, dados = cliente.pedir("GET", f"pulls/{parada.numero}"), ler_julgada(cliente, parada.numero)
     if pedido := d.espera_pessoa(dados, cliente, pr):
         return f"espera uma pessoa: {pedido}"
     pedido = pedido_de(parada, execucao)
@@ -167,7 +168,7 @@ def mudar(contexto, parada, destino, motivo=""):
 def destino_de_quem_para(contexto, parada, achado):
     if achado.causa == d.DECISAO:
         return estado.PESSOA
-    if parada.head and d.espera_pessoa(ler_pr(contexto.cliente, parada.numero)):
+    if parada.head and d.espera_pessoa(ler_julgada(contexto.cliente, parada.numero)):
         return estado.PESSOA
     return estado.BLOQUEIO
 
@@ -213,7 +214,7 @@ def chamar_dono(contexto, alvo, numero, contado):
 def decidir(contexto, parada, execucao, achado):
     numero = parada.numero
     if parada.head and achado.causa in tentativas.POR_PR:
-        if pedido := d.espera_pessoa(ler_pr(contexto.cliente, numero)):
+        if pedido := d.espera_pessoa(ler_julgada(contexto.cliente, numero)):
             achado = d.Diagnostico(d.DECISAO, "espera-pessoa", pedido)
     comentarios = contexto.cliente.todas(f"issues/{numero}/comments")
     historico = tentativas.recibos(numero, comentarios)

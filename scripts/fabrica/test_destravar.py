@@ -99,7 +99,7 @@ class Base(unittest.TestCase):
             (d, "ler", lambda numero, vez: (numero, vez)),
             (d, "diagnosticar", lambda lida: self.assertEqual((55, 1), lida) or self.achado),
             (d, "espera_pessoa", lambda *_: self.pergunta),
-            (destravar, "ler_pr", lambda *a: self.dados),
+            (destravar, "ler_julgada", lambda *a: self.dados),
             (entrada, "teto_da_pr", teto),
             (entrada, "paginas", lambda rota: self.prs),
             (entrada, "execucoes_de_hoje", lambda *a: self.usadas),

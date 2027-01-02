@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import entrada, passo
-from scripts.fabrica.test_passo import ACHADO, PROVA_DEPOIS, RAMO, SEM_PROVA
+from scripts.fabrica import destravar, entrada, passo
+from scripts.fabrica.test_passo import ACHADO, HEAD, PROVA_DEPOIS, RAMO, SEM_PROVA
 from scripts.fabrica.test_rigor import ARMA, Protegida, oficial
 from scripts.freios.sim_no_pedido import DECIDEM_A_MESCLA
 
@@ -127,6 +127,23 @@ class NoLaco(unittest.TestCase):
                 self.assertIsNone(self.na_porta_do_conserto(api))
                 api.pr["user"] = {"login": "x", "id": 9}
                 self.assertEqual("a PR espera uma resposta do dono", self.na_porta_do_conserto(api))
+
+    def no_destravar(self, api):
+        execucao = {"id": 5, "path": ".github/workflows/agent-review.yml"}
+        with mock.patch.object(destravar.entrada, "teto_da_pr", return_value=None):
+            return destravar.da_pr(mock.Mock(cliente=api), mock.Mock(numero=12, head=HEAD), execucao)
+
+    def test_o_destravar_nao_espera_pessoa_no_que_o_pedido_cobre(self):
+        api = Pedida(DECIDE)
+        api.pr["body"] = api.pr["body"].replace("two-way", "one-way")
+        api.parecer("one-way", "pequeno")
+        api.revisoes[0]["body"] = api.revisoes[0]["body"].replace("Exige pessoa: não", "Exige pessoa: sim")
+        self.assertIsNone(self.no_destravar(api))
+        api.sem_volta()
+        self.assertIn("espera uma pessoa", self.no_destravar(api))
+        api.parecer("one-way", "pequeno")
+        api.pr["user"] = {"login": "x", "id": 9}
+        self.assertIn("espera uma pessoa", self.no_destravar(api))
 
     def test_link_simbolico_continua_com_o_chief(self):
         api = Pedida(TRAVA_QUE_SAI)

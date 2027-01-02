@@ -458,7 +458,7 @@ def espera_pessoa(dados, cliente=None, pr=None):
     registros, head, nomes = dados["registros"], dados["head"], dados.get("arquivos", ())
     if pergunta := laco.pergunta(dados):
         return pergunta
-    if cliente and travas.conserta_antes_do_sim(cliente, pr, dados):
+    if rigor.coberta(dados) or (cliente and travas.conserta_antes_do_sim(cliente, pr, dados)):
         return None
     return pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
 
