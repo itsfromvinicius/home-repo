@@ -191,7 +191,7 @@ def teto_da_pr(cliente, pr, pedido, atual):
 
 def teto_sem(cliente, pr, pedido, descontos):
     atual, perdoadas = descontos
-    fora = {atual, *map(laco.PERDOADA.format, perdoadas)}
+    fora = {atual, *perdoadas}
     revisoes = execucoes(cliente, "agent-review.yml", pr, fora)
     consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     if pedido == "agent:review":

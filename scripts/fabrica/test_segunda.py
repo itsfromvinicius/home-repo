@@ -54,6 +54,11 @@ class Teto(unittest.TestCase):
             with self.subTest(atual=atual):
                 self.assertIn(SEM_TERCEIRA, teto(api, LIDO, LIDO, atual=atual))
 
+    def test_destrava_nao_desconta_a_propria_execucao_que_entregou_parecer(self):
+        pedida = {"body": f"<!-- fabrica:segunda {NOVO} -->", "user": ROBO}
+        api = GitHub(NOVO, [parecer(LIDO), pedida, parecer(NOVO)])
+        self.assertIn(SEM_TERCEIRA, str(teto(api, LIDO, NOVO, atual="56")))
+
     def test_execucao_que_caiu_sem_parecer_continua_perdoada(self):
         marca = f"<!-- fabrica:tentativa head={LIDO} causa=x chave=y travada=nao execucao=55:1 -->"
         api = GitHub(NOVO, [{"body": marca, "user": ROBO}])
