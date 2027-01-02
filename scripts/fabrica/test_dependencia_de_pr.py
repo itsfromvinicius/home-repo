@@ -49,7 +49,12 @@ class Conferir(unittest.TestCase):
                 self.assertIsNone(impedimento(corpo, pr5=entrou, pr6=entrou))
 
     def test_pr_que_nao_vai_entregar_o_codigo_diz_o_que_fazer(self):
-        for caso, trecho in ((pr("closed"), "fechou sem entrar"), (pr("closed", True, "outro"), "fora da main")):
+        casos = (
+            (pr("closed"), "fechou sem entrar"),
+            (pr("closed", True, "outro"), "fora da main"),
+            (pr("closed", True, "dev"), "fora da main"),
+        )
+        for caso, trecho in casos:
             with self.subTest(trecho):
                 achado = impedimento("Depende da PR: #5", pr5=caso)
                 self.assertIn(trecho, achado.motivo)
