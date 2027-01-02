@@ -54,6 +54,13 @@ class Juntos(Repo):
         self.assertEqual([len(u) for u in usadas], [2, 2])
         self.assertEqual(usadas[0] & usadas[1], set())
 
+    def test_um_arquivo_ou_um_nucleo_mede_no_proprio_processo(self):
+        for nomes, processos in ((("m",), 4), (("n", "o"), 1)):
+            with self.subTest(nomes=nomes, processos=processos):
+                self.preparar(*nomes)
+                dados = self.rodar(lambda pedido: self.morto(pedido, processo=os.getpid()), processos)
+                self.assertEqual({m["processo"] for m in dados["mutantes"]}, {os.getpid()})
+
     def test_com_mais_arquivos_que_nucleos_nunca_passa_do_numero_de_nucleos(self):
         self.preparar("m", "n", "o")
 
