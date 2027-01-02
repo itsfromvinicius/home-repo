@@ -194,6 +194,15 @@ class Ronda(unittest.TestCase):
         self.assertEqual(self.estado(self.um, 1), "aceito")
         self.assertEqual(self.um.issues[1]["labels"], [])
 
+    def test_repor_e_tirar_a_etiqueta_com_o_trabalho_andando_nao_cancela(self):
+        self.um.pedir_trabalho(1)
+        self.rodar()
+        self.um.etiquetar(1, "agent:in-progress").etiquetar(1, "agent:implement", por=False)
+        self.um.etiquetar(1, "agent:implement").etiquetar(1, "agent:implement", por=False)
+        self.rodar()
+        self.assertEqual(self.estado(self.um, 1), "aceito")
+        self.assertEqual(self.um.issues[1]["labels"], [{"name": "agent:in-progress"}])
+
     def test_pedido_repetido_usa_o_mesmo_comentario(self):
         self.um.pedir_trabalho(1)
         self.rodar()

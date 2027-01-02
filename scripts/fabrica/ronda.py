@@ -55,9 +55,11 @@ def comecou(eventos):
     return comecado
 
 
-def encerrar(cliente, numero):
+def encerrar(cliente, issue):
+    numero = issue["number"]
     anterior = resposta(cliente, numero)
-    if anterior and not comecou(cliente.todas(f"issues/{numero}/events")):
+    andando = ATIVA in fila.etiquetas(issue)
+    if anterior and not andando and not comecou(cliente.todas(f"issues/{numero}/events")):
         responder(cliente, numero, anterior, mensagem(CANCELADO))
     cliente.pedir("DELETE", f"issues/{numero}/labels/{ACOMPANHA}")
 
@@ -95,8 +97,9 @@ def ordem(pedido):
 
 def atender(cliente, vagas):
     pedidos = com_marca(cliente, fila.IMPLEMENTAR)
-    for numero in com_marca(cliente, ACOMPANHA, "all").keys() - pedidos.keys():
-        encerrar(cliente, numero)
+    for numero, issue in com_marca(cliente, ACOMPANHA, "all").items():
+        if numero not in pedidos:
+            encerrar(cliente, issue)
     comecadas = com_marca(cliente, ATIVA)
     validos = []
     for numero in sorted(pedidos.keys() - comecadas.keys()):
