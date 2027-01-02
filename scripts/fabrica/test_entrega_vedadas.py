@@ -95,10 +95,10 @@ class Pastas(unittest.TestCase):
         )
         for texto in casos:
             with self.subTest(texto), patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}):
+                self.limpar()
                 self.commit(nome, texto)
                 with self.assertRaisesRegex(entrega.Recusa, "x.yml"):
                     self.passar()
-                self.limpar()
 
     def test_renomear_fluxo_que_escreve_e_mudar_acao_usada_por_ele_sao_recusados(self):
         self.base = self.commit(".github/workflows/x.yml", ESCREVE + "# uses: ./.github/actions/a\n")
