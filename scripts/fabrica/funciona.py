@@ -128,10 +128,14 @@ def secao(parecer):
 
 
 def sem_secao(corpo):
-    ficam, dentro = [], False
+    ficam, dentro, escrita = [], False, False
     for linha, crua in zip(linhas_do_corpo(corpo), corpo.split("\n"), strict=True):
         if linha.nivel in (1, 2):
-            dentro = linha.nivel == 2 and igual(linha.texto, TITULO)
+            dentro, escrita = linha.nivel == 2 and igual(linha.texto, TITULO), False
+        elif crua.strip():
+            escrita = True
+        elif escrita:
+            dentro = False
         if not dentro:
             ficam.append(crua)
     return "\n".join(ficam)

@@ -101,6 +101,12 @@ class Funciona(unittest.TestCase):
         self.assertEqual("## Funciona\n\num\n\ntexto\n", funciona.no_alto("texto", "## Funciona\n\num"))
         self.assertEqual("## Para decidir\nx\n\n## Funciona\n", funciona.no_alto("## Para decidir\nx", "## Funciona"))
 
+    def test_trocar_a_secao_nao_apaga_o_texto_de_baixo(self):
+        secao = "## Funciona\n\n**Funciona: sim.** {}\n- Usado: x"
+        primeiro = funciona.no_alto("texto do autor\n\n- item", secao.format("um"))
+        trocado = funciona.no_alto(primeiro, secao.format("dois"))
+        self.assertEqual(f"{secao.format('dois')}\n\ntexto do autor\n\n- item\n", trocado)
+
     def test_main_le_a_diferenca_e_devolve_falta_e_secao(self):
         entrada = io.StringIO(json.dumps({"works": USO | {"answer": "só texto"}}))
         with (
