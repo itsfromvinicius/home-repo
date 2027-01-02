@@ -114,6 +114,11 @@ class EntraSozinha(unittest.TestCase):
                 self.assertFalse(cobre(arquivos=[decide, movida]))
                 self.assertTrue(cobre(arquivos=[decide, arquivo(prova, status="modified")]))
 
+    def test_fluxo_que_confere_depois_da_mescla_decide(self):
+        apagado = arquivo("scripts/freios/test_graves.py", status="removed")
+        self.assertFalse(cobre(arquivos=[arquivo(".github/workflows/agent-conferir.yml"), apagado]))
+        self.assertTrue(cobre(arquivos=[arquivo(".github/workflows/agent-etapa.yml"), apagado]))
+
     def test_pedido_vem_da_etiqueta_da_tarefa_de_spec_ou_do_refs(self):
         conserto = [{"event": "labeled", "label": {"name": "fabrica:conserto"}, "actor": PESSOA}]
         self.assertTrue(cobre(eventos=conserto))
