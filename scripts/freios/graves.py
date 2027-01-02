@@ -71,6 +71,7 @@ GRAVES = (
     "scripts/fabrica/vermelho.py",
     "scripts/fabrica/ultima_revisao.py",
     "scripts/fabrica/prova_do_revisor.py",
+    "scripts/fabrica/prova_pedida.py",
     "scripts/aprender/vazamento.py",
     "scripts/aprender/barrar.py",
     "scripts/aprender/corpo_pr.py",
