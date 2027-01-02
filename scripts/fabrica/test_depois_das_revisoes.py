@@ -118,6 +118,20 @@ class TextoOuTeste(Caso):
         self.assertEqual(VELHO, so_texto_depois(registros, HEAD))
         self.assertIsNone(so_texto_depois(registros, VELHO))
 
+    def test_texto_nao_libera_achado_de_codigo_que_a_revisao_deixou(self):
+        self.preparar(DuasGastas("docs/x.md"))
+        self.api.revisoes = [dict(registro(VELHO, achado=ACHADO), commit_id=VELHO)]
+        chamadas = self.rodar()
+        self.assertNotIn(ARMA, chamadas)
+        self.assertEqual([], self.etiquetas(chamadas))
+        self.assertIn("deixou achado para consertar", self.api.comentarios[-1])
+
+    def test_texto_que_mexe_no_arquivo_do_achado_segue(self):
+        self.preparar(DuasGastas("docs/x.md"))
+        do_texto = ACHADO.replace("scripts/x.py", "docs/x.md")
+        self.api.revisoes = [dict(registro(VELHO, achado=do_texto), commit_id=VELHO)]
+        self.assertIn(ARMA, self.rodar())
+
 
 class Codigo(Caso):
     def test_codigo_sem_prova_vai_ao_implementador_e_nunca_a_mescla(self):

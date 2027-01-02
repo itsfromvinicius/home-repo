@@ -8,6 +8,9 @@ SEM_APROVACAO = paradas.Aviso(
     "chief",
     "Conserte com teste no mesmo ramo; com commit seu, a Fábrica confere o teste e segue sem revisão.",
 )
+ACHADO_ABERTO = SEM_APROVACAO._replace(
+    motivo="a última revisão deixou achado para consertar e o commit novo não mexe no arquivo dele"
+)
 
 
 def seguir(alvo, pr, decisao, passo):
@@ -17,6 +20,8 @@ def seguir(alvo, pr, decisao, passo):
     feito = None if ja else depois_das_revisoes.novo(cliente, alvo.numero, dados, alvo.head)
     if not feito or depois_das_revisoes.seguranca_aberta(feito):
         return paradas.comentar(alvo, SEM_APROVACAO)
+    if depois_das_revisoes.achado_sem_conserto(feito):
+        return paradas.comentar(alvo, ACHADO_ABERTO)
     if feito.codigo:
         if entrada.teto_da_pr(cliente, pr, "agent:implement", ""):
             return paradas.parar(alvo, "a prova deste commit não saiu", gravado=True)

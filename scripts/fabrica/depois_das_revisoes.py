@@ -107,6 +107,13 @@ def seguranca_aberta(feito):
     return any(map(de_seguranca, ler_registro(feito.registro)[1]))
 
 
+def achado_sem_conserto(feito):
+    if feito.codigo or not veredito_que_reprova(com_veredito([feito.registro]), feito.revisado):
+        return False
+    _, achados, erros = ler_registro(feito.registro)
+    return bool(erros) or not achados or any(um.conserta and um.arquivo not in feito.arquivos for um in achados)
+
+
 def limpo(texto):
     return " ".join(texto.replace("|", "/").replace("<!--", "").replace("`", "'").split())[:100]
 
