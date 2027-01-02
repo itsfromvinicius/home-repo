@@ -46,7 +46,12 @@ def falta(plano):
     return None
 
 
+def soltar_trava():
+    Path(arvore.git("rev-parse", "--git-path", "index.lock")).unlink(missing_ok=True)
+
+
 def fechar(plano):
+    soltar_trava()
     motivo = falta(plano)
     if motivo:
         arvore.rodar("merge", "--abort")

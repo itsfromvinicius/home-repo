@@ -134,6 +134,16 @@ class JuncaoDoImplement(RamoDoAgente):
         self.assertIn(".github/x.yml", self.abrir()["motivo"])
         self.assertEqual(arvore.git("rev-parse", "HEAD"), head)
 
+    def test_trava_do_git_cortado_no_prazo_nao_perde_o_commit(self):
+        head = self.agente()
+        self.andar()
+        plano = self.abrir()
+        Path(".git/index.lock").touch()
+        with contextlib.suppress(arvore.Recusa):
+            juntar.fechar(plano)
+        self.assertEqual(arvore.git("status", "--porcelain"), "")
+        self.assertEqual(self.ponta(), head)
+
     def test_resolucao_que_muda_fluxo_fechado_e_desfeita(self):
         head = self.agente()
         self.andar()
