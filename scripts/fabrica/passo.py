@@ -20,6 +20,7 @@ from scripts.fabrica import (
     travas,
     vermelho,
 )
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.puro import merge_puro
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -205,7 +206,7 @@ def ainda_pendente(cliente, pr, identidade, retirada):
 
 
 def pode_repor(cliente, pr):
-    ler = functools.cache(functools.partial(cliente.pedir, "GET"))
+    ler = functools.cache(functools.partial(rt.cliente_da_fabrica(cliente).pedir, "GET"))
 
     def cobradas(fluxo):
         runs = entrada.encerradas(cliente, pr, fluxo)
@@ -497,4 +498,4 @@ def seguir(cliente, env):
 
 
 if __name__ == "__main__":
-    main(dict(os.environ))
+    main(dict(rt.entrar(os.environ)))

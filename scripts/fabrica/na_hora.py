@@ -5,11 +5,13 @@ from datetime import UTC, datetime
 
 from scripts.fabrica import destravar, espera_fluxo, estado, recibo
 from scripts.fabrica import diagnostico as d
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente
 
 
 def baixar(cliente, job):
-    pedido = urllib.request.Request(f"{cliente.base}/repos/{cliente.repositorio}/actions/jobs/{job}/logs")
+    raiz = f"{cliente.base}/repos/{rt.da_fabrica(cliente.repositorio)}"
+    pedido = urllib.request.Request(f"{raiz}/actions/jobs/{job}/logs")
     pedido.add_unredirected_header("Authorization", f"Bearer {cliente.token}")
     with urllib.request.urlopen(pedido, timeout=60) as resposta:
         return resposta.read().decode("utf-8", "replace")
@@ -27,7 +29,8 @@ def dos_passos(log, passos):
 
 
 def registro(cliente, execucao, vez):
-    jobs = cliente.pedir("GET", f"actions/runs/{execucao}/attempts/{vez}/jobs?per_page=100")["jobs"]
+    rota = f"actions/runs/{execucao}/attempts/{vez}/jobs?per_page=100"
+    jobs = rt.cliente_da_fabrica(cliente).pedir("GET", rota)["jobs"]
     linhas = []
     for job in jobs:
         falhos = [passo for passo in job["steps"] if passo["conclusion"] == "failure"]
@@ -49,7 +52,7 @@ def main(numero, ambiente):
     parada = destravar.ler_parada(cliente, numero, estado.ATIVA)
     if not parada:
         raise SystemExit(f"#{numero}: não está só em trabalho")
-    execucao = cliente.pedir("GET", f"actions/runs/{ambiente['GITHUB_RUN_ID']}")
+    execucao = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{ambiente['GITHUB_RUN_ID']}")
     execucao["run_attempt"] = int(ambiente["GITHUB_RUN_ATTEMPT"])
     alvo = execucao["id"], execucao["run_attempt"]
     achado = d.diagnosticar(d.ler(*alvo, registro=lambda: registro(cliente, *alvo)))

@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 
 from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, liberacao, porteiro, recibo
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -235,7 +236,7 @@ def admitir(cliente, escrita, pedido, elegivel):
 
 
 def em_admissao(repo):
-    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues"
+    caminho = f"repos/{rt.da_fabrica(repo)}/actions/workflows/agent-implement.yml/runs?event=issues"
     ocupadas = set()
     for status in ("requested", "waiting", "pending", "queued", "in_progress"):
         paginas = entrada.gh(f"{caminho}&status={status}&per_page=100", "--paginate", "--slurp")
@@ -247,7 +248,8 @@ def em_admissao(repo):
 def ja_reposto(repo, pedido):
     if not pedido.anterior:
         return False
-    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=success"
+    fluxo = f"repos/{rt.da_fabrica(repo)}/actions/workflows/agent-implement.yml"
+    caminho = f"{fluxo}/runs?event=issues&status=success"
     intervalo = quote(f"{pedido.anterior}..{pedido.ultima}", safe="")
     paginas = entrada.gh(f"{caminho}&created={intervalo}&per_page=100", "--paginate", "--slurp")
     return not any(
@@ -260,7 +262,7 @@ def ja_reposto(repo, pedido):
 
 def interromper(escrita, pedido, repo):
     rota = f"issues/{pedido.numero}"
-    url = f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    url = f"https://github.com/{rt.da_fabrica(repo)}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     motivo = "A admissão não começou nem após a reposição do pedido. O chief deve conferir a fila."
     escrita.pedir("POST", f"{rota}/comments", {"body": f"{motivo} [Conferência]({url}) <!-- factory:status -->"})
     estado.via_api(escrita.pedir, pedido.numero, pedido.etiquetas, estado.BLOQUEIO)
@@ -321,4 +323,4 @@ def main(ambiente, comando):
 
 
 if __name__ == "__main__":
-    main(os.environ, sys.argv[1])
+    main(rt.entrar(os.environ), sys.argv[1])

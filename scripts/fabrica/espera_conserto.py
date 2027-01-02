@@ -1,6 +1,7 @@
 from urllib.parse import quote
 
 from scripts.fabrica import decisao, destravar, divisao, estado, liberacao, principal_quebrada, recibo
+from scripts.fabrica import repo_de_trabalho as rt
 
 ROTA = f"issues?state=open&labels={quote(estado.ESPERA_CONSERTO)}&per_page=100"
 
@@ -28,7 +29,7 @@ def voltar_a_fila(contexto, parada, tentativa, numero):
         contexto.escrita.pedir("PATCH", f"issues/{parada.numero}", fechada)
         return
     solta = tentativa._replace(achado=tentativa.achado._replace(travada=False))
-    execucao = cliente.pedir("GET", f"actions/runs/{solta.execucao.partition(':')[0]}")
+    execucao = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{solta.execucao.partition(':')[0]}")
     destravar.gravar(contexto, solta, f"{texto} Este item volta à fila.", contexto.agora)
     destravar.retomar(contexto, destravar.soltar_do_conserto(contexto, parada), solta, execucao)
 

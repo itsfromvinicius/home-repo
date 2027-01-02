@@ -4,6 +4,7 @@ import time
 from datetime import datetime
 
 from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente
 
 
@@ -141,7 +142,7 @@ def confirmar(cliente, evento, env):
     rota = f"pulls/{evento['pull_request']['number']}"
     if motivo := mudou(evento, cliente.pedir("GET", rota), cliente.repositorio):
         return motivo
-    inicio = cliente.pedir("GET", f"actions/runs/{env['GITHUB_RUN_ID']}")["created_at"]
+    inicio = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{env['GITHUB_RUN_ID']}")["created_at"]
     pedido = ultima(cliente, evento)
     if substituida(pedido, evento, inicio):
         return "a etiqueta foi substituída"
@@ -225,4 +226,4 @@ def main(env, etapa=None):
 
 
 if __name__ == "__main__":
-    main(os.environ, sys.argv[1:])
+    main(rt.entrar(os.environ), sys.argv[1:])

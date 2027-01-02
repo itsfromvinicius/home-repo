@@ -1,9 +1,11 @@
 import logging
+import os
 import subprocess
 import sys
 
 from scripts.fabrica import fluxo_das_etapas
 from scripts.fabrica import historico_paradas as historico
+from scripts.fabrica import repo_de_trabalho as rt
 
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
@@ -175,4 +177,5 @@ def main(tipo, numero, novo, *retirar):
 
 
 if __name__ == "__main__":
+    rt.entrar(os.environ)
     main(*sys.argv[1:])

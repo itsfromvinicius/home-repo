@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, selecao
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
@@ -120,6 +121,7 @@ def paginas_do_dia(repo, fluxo, hoje):
 
 
 def execucoes_de_hoje(repo, fila_ligada=False, teto=None, vagas=1):
+    repo = rt.da_fabrica(repo)
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
     candidatas = []
     for fluxo in fluxos_da_casa():
@@ -138,6 +140,7 @@ historico = rodadas.historico
 
 
 def encerradas(cliente, pr, fluxo):
+    cliente = rt.cliente_da_fabrica(cliente)
     caminho = historico(fluxo, pr["head"]["ref"])
     dados = cliente.pedir("GET", f"{caminho}&page=1")
     runs = dados["workflow_runs"]
@@ -148,6 +151,7 @@ def encerradas(cliente, pr, fluxo):
 
 
 def execucoes(cliente, fluxo, pr, fora=()):
+    cliente = rt.cliente_da_fabrica(cliente)
     ler = functools.cache(functools.partial(cliente.pedir, "GET"))
     cobradas = []
     for uma in rodadas.todas(cliente, fluxo, pr):
@@ -201,7 +205,7 @@ def rascunho_externo(repo, pr):
 
 
 def da_implementacao(repo, pr):
-    return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{repo}/{caminho}"))
+    return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{rt.da_fabrica(repo)}/{caminho}"))
 
 
 def conferir_lista(repo, caminho, pr, pedido):
@@ -230,7 +234,8 @@ def revisao_manual(repo, pr, pedido):
 
 
 def implementando(repo, numero):
-    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+    fluxo = f"repos/{rt.da_fabrica(repo)}/actions/workflows/agent-implement.yml"
+    caminho = f"{fluxo}/runs?event=issues&status=in_progress&per_page=100"
     lotes = gh(caminho, "--paginate", "--slurp")
     atual = os.environ.get("GITHUB_RUN_ID")
     return any(
@@ -460,4 +465,4 @@ def spec(ambiente):
 PASSOS = {"liberar": liberar, "ticket": ticket, "lote": lote, "vigente": vigente, "spec": spec}
 
 if __name__ == "__main__":
-    PASSOS[sys.argv[1]](os.environ)
+    PASSOS[sys.argv[1]](rt.entrar(os.environ))
