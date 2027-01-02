@@ -58,6 +58,7 @@ class Retorno(unittest.TestCase):
                 retorno, "permissao_por_id", side_effect=lambda _, quem: "admin" if quem["id"] == 1 else "read"
             ),
             mock.patch.object(retorno, "log_do_job", side_effect=lambda job: f"log {job}"),
+            mock.patch.object(retorno.prova_pedida, "ler_pr", return_value={"head": None}),
             mock.patch.object(retorno, "Path", side_effect=lambda nome: Path(pasta, Path(nome).name)),
         ):
             retorno.PASSOS[qual](ambiente)

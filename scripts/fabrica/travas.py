@@ -1,7 +1,7 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, rigor
+from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, prova_pedida, rigor
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.registro_da_pr import (
     SoFaltaOSim,
@@ -64,7 +64,7 @@ def dos_arquivos(cliente, pr, nomes):
 
 
 def sem_robo(cliente, pr, dados):
-    if not rigor.da_fabrica(dados["arquivos"]) or rigor.limpo_da_juncao(dados):
+    if not rigor.da_fabrica(dados["arquivos"]) or rigor.limpo_da_juncao(dados) or prova_pedida.pedida(dados):
         return None
     if motivo := rigor.achado_do_chief(dados["registros"], dados["head"]):
         acao = "Corrija no mesmo ramo e peça agent:review."

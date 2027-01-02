@@ -4,10 +4,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import laco, mutacao
+from scripts.fabrica import mutacao, prova_pedida
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrada import gh, paginas, permissao_por_id
+from scripts.freios.github_api import Cliente
 from scripts.freios.registro_da_pr import com_veredito, veredito_que_reprova
 from scripts.freios.registro_texto import valores_de
 
@@ -109,7 +110,7 @@ def log_do_job(job):
 
 def checks_vermelhos(repo, head):
     checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
-    ruins = [um for um in checks if laco.situacao(um) == laco.VERMELHO and um["name"] != laco.REGISTRO]
+    ruins = prova_pedida.checks_vermelhos(checks)
     return "\n\n".join(
         f"## Failed check: {um['name']}\n\n{log_do_job(achado[1])}"
         for um in ruins
@@ -121,6 +122,7 @@ def conserto(ambiente):
     repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["PR_NUMBER"]
     head = ambiente["HEAD_SHA"]
     partes = [achados(repo, numero, head, comentarios_da_pr(repo, numero)), checks_vermelhos(repo, head)]
+    partes.append(prova_pedida.pedido_ao_implementador(Cliente(ambiente), numero, head))
     texto = "\n\n".join(parte for parte in partes if parte) or "No findings and no failed check."
     Path("/tmp/pr-feedback.md").write_text(texto + "\n", encoding="utf-8")
 

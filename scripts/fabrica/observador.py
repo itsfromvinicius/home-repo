@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.entrada import gh
@@ -48,7 +49,14 @@ def linear(inicial, ponta):
     return pai == ponta
 
 
-def executar(head, fonte, teste=None, origem=None):
+class Alvo(NamedTuple):
+    teste: str
+    origem: str
+    eco: object = None
+
+
+def executar(head, fonte, alvo=None):
+    teste, origem, eco = alvo or (None, None, None)
     programa = Path(__file__).with_name("executar_caso.py").resolve()
     with tempfile.TemporaryDirectory() as pasta:
         destino = Path(pasta, "repo")
@@ -63,7 +71,7 @@ def executar(head, fonte, teste=None, origem=None):
                 env={"PATH": os.environ["PATH"], "HOME": pasta, "TMPDIR": pasta},
                 input=fonte.encode(),
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=eco or subprocess.DEVNULL,
                 timeout=30,
                 check=False,
             )
