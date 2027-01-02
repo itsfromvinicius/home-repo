@@ -87,9 +87,10 @@ class RevisorAuto(ComRevisor):
         self.assertIn("ACHADOS", self.avisos()[0])
         self.assertTrue(self.uma.ler_livro())
 
-    def fabrica(self, ligada="ligada", comentarios=(), etiquetas=()):
+    def fabrica(self, ligada="ligada", comentarios=(), etiquetas=(), **fora):
         repo = dict(full_name="x/home-repo", default_branch="main")
-        atual = dict(head=dict(sha=self.pr["headRefOid"], repo=repo), base=dict(ref="main", repo=repo))
+        head = dict(sha=self.pr["headRefOid"], repo=dict(full_name=fora.get("origem", "x/home-repo")))
+        atual = dict(head=head, base=dict(ref=fora.get("base", "main"), repo=repo))
         atual |= dict(body="", draft=False, state="open", labels=[dict(name=n) for n in etiquetas])
 
         def gh(argumentos):
@@ -117,6 +118,16 @@ class RevisorAuto(ComRevisor):
 
     def test_fabrica_desligada_e_pr_sem_parecer_dela_abre(self):
         self.fabrica(ligada="desligada")
+        self.rodada()
+        self.assertEqual(1, len(self.abertos))
+
+    def test_pr_para_outro_ramo_a_fabrica_nao_revisa_e_o_crew_abre(self):
+        self.fabrica(base="outra")
+        self.rodada()
+        self.assertEqual(1, len(self.abertos))
+
+    def test_pr_de_fork_a_fabrica_nao_revisa_e_o_crew_abre(self):
+        self.fabrica(origem="y/home-repo")
         self.rodada()
         self.assertEqual(1, len(self.abertos))
 

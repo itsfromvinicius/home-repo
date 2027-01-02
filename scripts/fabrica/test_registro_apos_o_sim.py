@@ -55,6 +55,8 @@ class DepoisDoSim(test_espera_fluxo.Base):
             test_espera_fluxo.espera_fluxo.registrar_pacote({"RAIZ": "/fabrica"}, self.pacote)
         self.assertIn("-P", rodar.call_args.args[0])
         self.assertEqual("/fabrica", rodar.call_args.kwargs["env"]["PYTHONPATH"])
+        self.assertFalse(rodar.call_args.kwargs["check"])
+        self.assertTrue((test_espera_fluxo.espera_fluxo.RAIZ / "scripts/fabrica/registro_do_revisor.py").is_file())
 
     def test_entrega_de_conserto_nao_registra_revisao(self):
         _, registro = self.sim_registrando("agent-implement-pr.yml", parecer=False)

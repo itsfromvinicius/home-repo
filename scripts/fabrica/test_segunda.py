@@ -66,6 +66,15 @@ class Teto(unittest.TestCase):
             self.assertIsNone(entrada.teto_da_pr(api, api.pr, "agent:review", ""))
 
 
+class Parecer(unittest.TestCase):
+    def test_so_a_revisao_encerrada_e_publicada_entregou_parecer(self):
+        fim = {"id": 1, "conclusion": "success"}
+        self.assertTrue(laco.deu_parecer(fim, "agent-review.yml", None))
+        self.assertFalse(laco.deu_parecer(fim | {"conclusion": None}, "agent-review.yml", None))
+        for outro in ("agent-implement-pr.yml", "agent-tickets.yml"):
+            self.assertFalse(laco.deu_parecer(fim, outro, None))
+
+
 class Segunda(unittest.TestCase):
     def depois_da_primeira(self, antes, depois, *comentarios):
         api = GitHub(NOVO, [parecer(LIDO), *comentarios], {LIDO: antes, NOVO: depois})
