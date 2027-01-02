@@ -4,6 +4,7 @@ import time
 from datetime import datetime
 
 from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente
 
 
@@ -64,14 +65,27 @@ def substituida(item, evento, inicio):
     )
 
 
+def sem_pedido_repetido(evento, pr, repo, head):
+    pedido = evento["label"]["name"]
+    if estados_da(pr) != {estado.ATIVA, pedido} or contexto_mudou(evento, pr, repo, head):
+        return pr
+    estado.editar(estado.gh, "pr", pr["number"])(False, pedido)
+    print(f"#{pr['number']}: retirei {pedido} repetida; esta execução segue")
+    return dict(pr, labels=[marca for marca in pr["labels"] if marca["name"] != pedido])
+
+
 def conferir_ponta(cliente, evento, identidade, head):
     numero = evento["pull_request"]["number"]
     atual = ultima(cliente, evento, estado.ATIVA)
     pr = cliente.pedir("GET", f"pulls/{numero}")
     original = evento["pull_request"]["head"]["sha"]
     atrasada = head != original and pr["head"]["sha"] == original
-    motivo = mudou(evento, pr, cliente.repositorio, original if atrasada else head)
-    if not head or not identidade or motivo or atual["event"] != "labeled" or str(atual["id"]) != identidade:
+    vista = original if atrasada else head
+    nossa = head and identidade and atual["event"] == "labeled" and str(atual["id"]) == identidade
+    if nossa:
+        pr = sem_pedido_repetido(evento, pr, cliente.repositorio, vista)
+    motivo = mudou(evento, pr, cliente.repositorio, vista)
+    if not nossa or motivo:
         raise SystemExit(f"Sem escrita na PR #{numero}: {motivo or 'a reserva mudou'}")
     return None if atrasada else pr
 
@@ -141,7 +155,7 @@ def confirmar(cliente, evento, env):
     rota = f"pulls/{evento['pull_request']['number']}"
     if motivo := mudou(evento, cliente.pedir("GET", rota), cliente.repositorio):
         return motivo
-    inicio = cliente.pedir("GET", f"actions/runs/{env['GITHUB_RUN_ID']}")["created_at"]
+    inicio = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{env['GITHUB_RUN_ID']}")["created_at"]
     pedido = ultima(cliente, evento)
     if substituida(pedido, evento, inicio):
         return "a etiqueta foi substituída"
@@ -225,4 +239,4 @@ def main(env, etapa=None):
 
 
 if __name__ == "__main__":
-    main(os.environ, sys.argv[1:])
+    main(rt.entrar(os.environ), sys.argv[1:])

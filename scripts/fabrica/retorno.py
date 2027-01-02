@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import laco, mutacao
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrada import gh, paginas, permissao_por_id
 from scripts.freios.registro_da_pr import com_veredito, veredito_que_reprova
@@ -127,4 +128,4 @@ def conserto(ambiente):
 PASSOS = {"anterior": anterior, "conserto": conserto}
 
 if __name__ == "__main__":
-    PASSOS[sys.argv[1]](os.environ)
+    PASSOS[sys.argv[1]](rt.entrar(os.environ))
