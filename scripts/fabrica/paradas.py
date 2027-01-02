@@ -3,7 +3,6 @@ from typing import NamedTuple
 from collections.abc import Callable
 
 from scripts.fabrica import entrada, espera_fluxo, espera_sim, estado, laco, porteiro, rodadas
-from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
     com_veredito,
@@ -15,6 +14,7 @@ from scripts.freios.registro_da_pr import (
     pr_lida,
     veredito_que_reprova,
 )
+from scripts.freios.sim_no_pedido import ler_julgada
 
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
@@ -279,7 +279,7 @@ def explicar(alvo, pr, falha):
         return
     if not falha and motivo_gravado(alvo, pr):
         return anotar_checks(alvo)
-    dados = ler_pr(cliente, numero)
+    dados = ler_julgada(cliente, numero)
     if dados["head"] != head or dados["etiquetas"] != {item["name"] for item in pr["labels"]}:
         return
     aviso = falha_da_execucao(dados) if falha else diagnostico(alvo, pr, dados)

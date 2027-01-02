@@ -199,6 +199,15 @@ class Painel(VoltaCase):
         self.assertNotIn("1011", na_tela)
         self.assertNotIn("#11", corpo)
 
+    def test_entrega_sem_volta_diz_como_desfazer_e_as_outras_nao(self):
+        self.pedido()
+        self.gh.entregar(11, body="Closes #11\n\nDoor: one-way\nDesfazer: ligar <de novo>.\n")
+        self.gh.entregar(12)
+        corpo = self.painel()
+        aviso = '<p class="aviso-entrada">Entrou sem volta. Como desfazer: ligar &lt;de novo&gt;.</p>'
+        self.assertIn(aviso, corpo)
+        self.assertEqual(1, corpo.count("aviso-entrada"))
+
     def test_issue_fechada_a_mao_nao_conta_nem_deixa_dizer_tudo(self):
         self.pedido()
         self.gh.entregar(11)
@@ -342,7 +351,18 @@ class Servindo(DecisoesCase):
     def test_servir_liga_a_leitura_e_a_desliga_ao_sair(self):
         porteiro, volta = self.crew.module("crew_decisoes_servidor"), self.crew.module("crew_volta")
         ligados = []
+        destrava = self.crew.module("crew_destrava")
+        ligar = destrava.ligar
+
+        def acompanhar(*args):
+            fio = ligar(*args)
+            self.addCleanup(lambda: self.assertFalse(fio.is_alive()))
+            self.addCleanup(fio.join, 5)
+            return fio
+
         with (
+            mock.patch.object(destrava, "ligar", acompanhar),
+            mock.patch.object(volta, "conectar", return_value=None),
             mock.patch.object(porteiro, "montar"),
             mock.patch.object(porteiro, "sair_na_troca"),
             mock.patch.object(porteiro, "girar"),

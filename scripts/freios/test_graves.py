@@ -102,6 +102,11 @@ class Graves(unittest.TestCase):
             for nome in imports:
                 self.assertTrue(grave([nome]), nome)
 
+    def test_medidas_do_ticket_sozinho_exige_revisao(self):
+        pr = Pr("Door: two-way", HEAD, registros=[], arquivos=["scripts/fabrica/medidas_do_ticket.py"])
+        ok, motivo = decidir(pr)
+        self.assertFalse(ok, motivo)
+
     def test_decisao_e_escrita(self):
         for nome in (
             "scripts/fabrica/passo.py",
@@ -109,6 +114,7 @@ class Graves(unittest.TestCase):
             "scripts/fabrica/laco.py",
             "scripts/fabrica/porteiro.py",
             "scripts/fabrica/entrada.py",
+            "scripts/fabrica/dependencia_de_pr.py",
             "scripts/fabrica/cota_etapa.py",
             "scripts/fabrica/selecao.py",
             "scripts/fabrica/atualiza_pr.py",

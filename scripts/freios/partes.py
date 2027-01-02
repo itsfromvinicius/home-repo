@@ -8,13 +8,13 @@ from collections import defaultdict
 from itertools import groupby
 from pathlib import Path
 
+from scripts.freios.contexto import MARCA_DE_TEMPO as MARCA
+from scripts.freios.contexto import TEMPO_MEDIDO as MEDIDO
 from scripts.freios.contexto import carregar_json
 
 SEGUNDOS_POR_TESTE = 0.01
 CORTE = 0.5
 LIMITE_SEM_MEDIDA = 10
-MARCA = "tempo-de-modulo"
-MEDIDO = re.compile(rf"{MARCA} (\S+) (\d+\.\d+)")
 TEMPOS = Path(__file__).with_name("tempos.json")
 
 
@@ -111,6 +111,32 @@ def dividir(por_modulo, quantas):
 def da_parte(testes, medidas, qual, quantas):
     donos = dividir(pesos(testes, medidas), quantas)
     return [teste for teste in testes if donos[modulo(teste)] == qual - 1]
+
+
+SOZINHOS = {
+    "scripts.video.revisar.test_isolamento": "limpa o ambiente e compara HOME com a pasta real do usuário",
+    "scripts.video.conferir.test_memoria": "a assinatura do cache variou durante a execução concorrente",
+}
+
+
+def por_nucleo(suite, indice, total, navegador=None):
+    grupos = list(suite)
+    if navegador:
+        conferencia = grupos.pop()
+        custos = navegador.pesos(achatar(grupos))
+    else:
+        if indice == -1:
+            return Parte([grupo for grupo in grupos if grupo.nome in SOZINHOS], suite.medidos), None
+        grupos = [grupo for grupo in grupos if grupo.nome not in SOZINHOS]
+        custos = pesos(achatar(grupos), {"modulos": suite.medidos})
+    donos = dividir(custos, total)
+    meus = [grupo for grupo in grupos if donos[grupo.nome.removeprefix("navegador ")] == indice]
+    if not navegador:
+        return Parte(meus, suite.medidos), None
+    if indice == 0:
+        meus.append(conferencia)
+        conferencia = None
+    return unittest.TestSuite(meus), conferencia
 
 
 def pedida(texto):

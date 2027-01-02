@@ -4,7 +4,8 @@ from scripts import test_crew_destrava as base
 from scripts.fabrica import test_espera_do_adiamento as adiamento
 from scripts.fabrica.test_passo import HEAD
 from scripts.fabrica.test_pergunta_ao_dono import parecer
-from scripts.fabrica.test_rigor import oficial
+from scripts.fabrica.test_rigor import ARMA, oficial
+from scripts.fabrica.test_sim_no_pedido import Pedida
 
 CONSELHO = "Não, o dono perde o aviso."
 
@@ -53,6 +54,32 @@ class PerguntaDaRevisao(base.CasoDaMescla):
         self.parar(adiamento.parecer(), adiamento.GRAVE, adiamento.ADIA)
         self.t.varrer(self.api)
         self.assertIn("Falta provar: ver o mapa andar na próxima spec", self.aberta()["saber"])
+
+
+class DoPedido(Pedida, base.Gravavel):
+    pass
+
+
+class PortaSemVoltaGrande(base.CasoDaMescla):
+    def test_discordancia_do_revisor_vai_a_tela_e_um_sim_basta(self):
+        self.api = DoPedido("scripts/x.py")
+        self.api.pr["body"] = f"{base.CARTAO}- **Door:** two-way\n"
+        self.api.parecer("one-way", "grande")
+        self.rodar(self.api)
+        self.assertEqual({base.estado.PESSOA}, self.nomes())
+        self.t.varrer(self.api)
+        self.assertIn("a trava fica mais firme", self.aberta()["saber"])
+        self.responde("Pode entrar")
+        self.t.aplicar(self.api)
+        self.assertEqual(1, len(self.sims()))
+        self.agenda()
+        self.assertEqual(set(), self.nomes())
+        self.assertIn(ARMA, self.agenda())
+
+    def test_acesso_a_segredo_marcado_pelo_script_nao_passa_pela_tela(self):
+        dados = {"head": HEAD, "corpo": "", "arquivos": [], "registros": [], "sim_do_pedido": "acrescenta segredo"}
+        pedido = base.paradas_do_dono.pedido_da_revisao(dados, [])
+        self.assertEqual(base.paradas_do_dono.FORA_DA_TELA, pedido)
 
 
 if __name__ == "__main__":

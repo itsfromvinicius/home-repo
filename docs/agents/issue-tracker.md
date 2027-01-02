@@ -21,6 +21,10 @@ Crie uma issue no GitHub.
 
 Rode `gh issue view <n> --comments`.
 
+## Pedido que depende de outra PR
+
+Antes de pedir `agent:implement`, confira se o código de que o pedido depende já está na main. Se está numa PR aberta, registre no corpo da issue, numa linha própria: `Depende da PR: #N` (várias: `#N, #M`). A Fábrica só implementa depois que todas entram; com a fila ligada o pedido espera e volta sozinho, sem ela é recusado e a etiqueta sai. Uma PR fechada sem entrar segura o pedido até a linha ser corrigida. A dependência nativa do GitHub só liga issues.
+
 ## Operações do wayfinder (Wayfinding operations)
 
 Usadas pelo skill `wayfinder`. O **mapa** é uma issue só, com as **issues filhas** como tickets.

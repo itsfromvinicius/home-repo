@@ -8,9 +8,12 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, selecao
+from scripts.fabrica import dependencia_de_pr
+from scripts.fabrica import medidas_do_ticket
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 
 FLUXOS = (
@@ -27,7 +30,10 @@ SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
 
 
 def gh(caminho, *args):
-    feito = subprocess.run(["gh", "api", caminho, *args], capture_output=True, text=True, encoding="utf-8", check=True)
+    feito = subprocess.run(["gh", "api", caminho, *args], capture_output=True, text=True, encoding="utf-8", check=False)
+    if feito.returncode:
+        sys.stderr.write(feito.stderr)
+        feito.check_returncode()
     return json.loads(feito.stdout)
 
 
@@ -224,7 +230,10 @@ def conferir_lista(repo, caminho, pr, pedido):
     def registros():
         return corpos_em_ordem([item for f in fontes for item in paginas(f"repos/{repo}/{f}?per_page=100")])
 
-    return rigor.para_antes_do_conserto(arquivos, registros, atual)
+    def julgar(dados):
+        return sim_no_pedido.julgado(Cliente({**os.environ, "GITHUB_REPOSITORY": repo}), pr["number"], dados)
+
+    return rigor.para_antes_do_conserto(arquivos, registros, atual, julgar)
 
 
 def revisao_manual(repo, pr, pedido):
@@ -287,6 +296,13 @@ def falta_no_achado(repo, issue):
     return f"a PR #{numero} do achado fechou sem entrar; feche a issue" if estado == achado.ABANDONADO else None
 
 
+def falta_para_implementar(repo, issue):
+    if motivo := falta_no_achado(repo, issue):
+        return motivo
+    falta = dependencia_de_pr.impedimento(issue.get("body"), lambda pr: gh(f"repos/{repo}/pulls/{pr}"))
+    return falta and falta.motivo
+
+
 def liberar(ambiente):
     evento, repo = pedido_da_pr.com_quem_pediu(ambiente), ambiente["GITHUB_REPOSITORY"]
     autor = (evento.get("pull_request") or evento["issue"])["user"]
@@ -309,7 +325,7 @@ def liberar(ambiente):
     if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = porteiro.onde_vedado(evento["issue"].get("body"), ambiente)
     if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
-        motivo = falta_no_achado(repo, evento["issue"])
+        motivo = falta_para_implementar(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(resultado(evento, repo, motivo) + "\n")
 
@@ -361,7 +377,9 @@ def ticket(ambiente):
     ):
         motivo = "a divisão não terminou ou a dependência ainda não foi mesclada"
     if not motivo:
-        Path("/tmp/ticket.md").write_text(texto, encoding="utf-8")
+        destino = Path("/tmp/ticket.md")
+        texto = medidas_do_ticket.anexar(texto, ambiente["GITHUB_REPOSITORY"], destino.parent)
+        destino.write_text(texto, encoding="utf-8")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(f"motivo={motivo}\n" if motivo else "liberado=sim\n")
 

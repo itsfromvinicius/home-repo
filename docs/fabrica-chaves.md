@@ -15,7 +15,7 @@ A variável `FABRICA_AMBIENTE` guarda o nome do environment. Vazia, tudo funcion
 
 A pasta abre quando o environment existe, aceita só o ramo `main` e as chaves não existem mais no repositório. `agent-chaves.yml` confere a cada execução, sem mostrar valor. Na dúvida, fica fechada e a entrega vai ao chief.
 
-Mesmo aberta, continua recusado o workflow que roda num ramo e pede permissão de escrita, ou que o leitor não entenda: ele agiria antes do sim do dono. No implement, no implement-pr e na review, a entrega fica guardada e vira pergunta ao dono na issue ou na PR; `python3 scripts/crew.py sim <número> "<fala>"` publica esse mesmo commit enquanto o artefato `delivery` existir.
+Mesmo aberta, a mudança que pede o dono continua recusada ([a lista](agents/revisao-de-protegido.md#fluxo-antes-de-publicar)). No implement, no implement-pr e na review, a entrega fica guardada e vira pergunta ao dono na issue ou na PR; `python3 scripts/crew.py sim <número> "<fala>"` publica esse mesmo commit enquanto o artefato `delivery` existir.
 
 ## Como a PR chega à main
 

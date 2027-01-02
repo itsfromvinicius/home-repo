@@ -29,6 +29,7 @@ ACHADO = {
 class Registro(unittest.TestCase):
     def setUp(self):
         self.head = HEAD
+        self.corpo = CORPO
         self.arquivos, self.medido = ["scripts/x.py"], None
         self.publicados = []
         self.bloqueios = []
@@ -63,6 +64,21 @@ class Registro(unittest.TestCase):
         self.assertEqual("prova=depois\n", self.marca())
         self.assertIn("- Só depois do merge: primeira execução real", self.publicados[-1])
 
+    def test_resultado_do_uso_vai_para_o_alto_e_so_para_quando_nao_funciona(self):
+        self.parecer["works"] = {"answer": "sim", "used": "ensaio", "result": "parou", "where": "log"}
+        self.rodar()
+        self.assertTrue(self.corpo.startswith("## Funciona\n\n**Funciona: sim.** parou"), self.corpo)
+        self.assertEqual(([], 1), (self.bloqueios, len(self.publicados)))
+        self.publicados = []
+        self.parecer["works"] |= {"answer": "não"}
+        with mock.patch.object(alvo.estado, "na_pr") as na_pr:
+            self.rodar()
+        self.assertIn("não funciona", na_pr.call_args.kwargs["motivo"])
+        self.assertEqual(alvo.estado.BLOQUEIO, na_pr.call_args.args[2])
+        self.assertEqual([], self.publicados)
+        self.assertIn("A PR parou", self.bloqueios[-1][1]["body"])
+        self.assertEqual(1, self.corpo.count("## Funciona"))
+
     def test_marca_de_prova_nao_sai_com_achado(self):
         self.parecer = dict(self.parecer, spec="CHANGES REQUESTED", findings=[ACHADO])
         self.parecer["proofs"] = [{"command": "x", "result": "OK"}]
@@ -91,6 +107,10 @@ class Registro(unittest.TestCase):
         self.publicados.append(dados["body"])
 
     def pedir(self, metodo, caminho, dados=None):
+        if metodo == "PATCH":
+            self.assertEqual("pulls/12", caminho)
+            self.corpo = dados["body"]
+            return None
         if metodo == "DELETE":
             return self.bloqueios.append((caminho, None))
         if metodo == "POST" and caminho.startswith("issues/"):
@@ -100,7 +120,7 @@ class Registro(unittest.TestCase):
             return self.gravar(dados)
         return {
             "pulls/12": {
-                "body": CORPO,
+                "body": self.corpo,
                 "head": {"sha": self.head},
                 "user": {"login": "dono"},
                 "auto_merge": self.armada,
@@ -202,6 +222,15 @@ class Registro(unittest.TestCase):
             self.assertIn(f"Muda o produto: {valor or 'dúvida'}", self.publicados[0])
             esperado = self.parecer.get("requiresHuman", "dúvida")
             self.assertIn(f"Exige pessoa: {esperado}", self.publicados[0])
+
+    def test_door_e_blast_radius_do_revisor_vao_ao_registro_e_a_falta_conta_como_grave(self):
+        self.rodar()
+        self.assertIn("Door: one-way\nBlast Radius: grande\n", self.publicados[0])
+        self.parecer.update(door="two-way", blastRadius="pequeno", doorProof="git revert volta tudo")
+        self.publicados = []
+        self.rodar()
+        self.assertIn("Door: two-way\nBlast Radius: pequeno\n", self.publicados[0])
+        self.assertIn("Prova da porta e do alcance: git revert volta tudo", self.publicados[0])
 
     def test_registro_nao_desarma_auto_merge(self):
         self.rodar()

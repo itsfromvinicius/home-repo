@@ -61,10 +61,19 @@ Read CODING_STANDARDS.md and AGENTS.md.
   When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
   `Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
   `Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
-  `Sem commit: falta-decisao` when only the owner can decide, followed by the lines
+  `Sem commit: falta-decisao` when only the owner can decide and the ticket body has
+  `<!-- tarefa-da-spec:` (in any other ticket, use only the `Pergunta ao dono:` lines
+  of the next item, never both forms), followed by the lines
   `Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
   `Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
   Any other reason takes no field.
+- Before building, check that the ticket has a clear result, a done criterion and no
+  open decision that belongs to the owner. If it does not, commit nothing and write
+  in that final answer, one line each, `Pergunta ao dono: <question ending in ?>` and
+  `Recomendação: <what you would do and why>`, once per question, in Portuguese and
+  without links or `@`. The factory takes it to the owner and resumes on the answer.
+  Skip this check when the ticket body has `<!-- tarefa-da-spec:` (a confirmed spec
+  task), and do not ask again what the comments already answer.
 - When the ticket has an `Onde:` line, first check that the defect still
   exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <commit>` with the commit
@@ -141,6 +150,14 @@ Use "Falta provar: nada" only when nothing remains to prove, and "Tela: não mud
 Count changes to user experience. Never assume "não" if unsure. For automatic
 merge, include completed evidence for the exact commit in "## Prova real"
 as specified by the PR template. Never claim a proof you did not run.
+
+The Door and Blast Radius lines are read by code. Start `**Blast Radius:**` with
+`pequeno` or `grande`. It is `grande` when the change can spend money, publish in the
+owner's name, delete or migrate data with no copy that comes back, or expose or widen
+access to a secret. A missing word counts as `grande`. Only `one-way` with `grande`
+reaches the owner. Before you declare `one-way`, try once to make it reversible or
+smaller (copy before deleting, two steps, a switch left off, a dry run, less reach)
+and say below `## Summary` what you tried.
 
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason

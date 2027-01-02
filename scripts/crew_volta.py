@@ -182,9 +182,11 @@ def pronta(entrega, respostas):
     if not isinstance(entrega, dict):
         return html.escape(entrega)
     feita = respostas.get(str(entrega["pr"]))
-    return '<div class="entrega" data-entrega="%d"><b>%s</b>%s%s</div>' % (
+    aviso = entrega.get("aviso")
+    return '<div class="entrega" data-entrega="%d"><b>%s</b>%s%s%s</div>' % (
         entrega["pr"],
         html.escape(entrega["nome"]),
+        '<p class="aviso-entrada">%s</p>' % html.escape(aviso) if aviso else "",
         abrir(entrega),
         avaliar(entrega, feita),
     )

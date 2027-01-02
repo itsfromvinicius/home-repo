@@ -25,6 +25,28 @@ const oneLine = z
   .regex(/^[^\n]*\S[^\n]*$/)
   .max(300);
 
+const answer = z
+  .string()
+  .max(300)
+  .regex(/^[^\n]*$/);
+
+const works = z
+  .strictObject({
+    answer: z
+      .enum(["sim", "não", "não deu para ver", "só texto"])
+      .describe("Does the change work when used? só texto only when nothing in the diff has an effect at run time."),
+    used: answer.describe("The command, page or rehearsal you really used, in plain Portuguese or as run."),
+    result: answer.describe("What happened, in plain Portuguese, for the owner."),
+    where: answer.describe("Where to see it: a /tmp/evidence/ PNG, a log line or the verdict."),
+    reason: answer
+      .optional()
+      .describe("With não deu para ver or proofAfterMerge: why it cannot exist before the merge."),
+    unseen: answer
+      .optional()
+      .describe("With não deu para ver or proofAfterMerge: the changed file whose behaviour you could not see."),
+  })
+  .describe("The Funciona answer: you used the change yourself. Unit tests alone never answer it.");
+
 type Owned = { requiresHuman: string; product: string; ownerDecision?: z.infer<typeof ownerDecision> };
 
 const checkOwnerDecision = (review: Owned, context: z.RefinementCtx): void => {
@@ -56,6 +78,15 @@ export const reviewSchema = z
     ownerDecision: ownerDecision
       .optional()
       .describe("Required with requiresHuman sim, absent otherwise. A technical doubt is yours to decide."),
+    door: z
+      .enum(["two-way", "one-way"])
+      .describe("Can this be undone after the merge? Judge from the diff, not the PR body. one-way if unsure."),
+    blastRadius: z
+      .enum(["pequeno", "grande"])
+      .describe(
+        "grande when the change can spend money, publish in the owner's name, delete or migrate data with no copy that comes back, or expose or widen access to a secret; also when unsure. Otherwise pequeno.",
+      ),
+    doorProof: oneLine.describe("In Portuguese: what you ran or read that shows door and blastRadius are right."),
     risk: z
       .enum(["BAIXA", "MÉDIA", "ALTA"])
       .describe("The attention level you saw. ALTA when the change can lose data, spend money, leak or publish."),
@@ -84,6 +115,7 @@ export const reviewSchema = z
       )
       .max(50)
       .describe("Every commit you made in this review. Empty when you made none."),
+    works,
     comments: z
       .array(
         z.strictObject({
@@ -117,6 +149,13 @@ export const reviewSchema = z
   })
   .superRefine((review, context) => {
     checkOwnerDecision(review, context);
+    if (review.works.answer === "não" && review.spec !== "CHANGES REQUESTED") {
+      context.addIssue({
+        code: "custom",
+        path: ["works", "answer"],
+        message: "A change that does not work is a defect: fix it, or leave a spec finding of 5 or more.",
+      });
+    }
     for (const [index, finding] of review.comments.entries()) {
       if (finding.security && finding.test) {
         context.addIssue({ code: "custom", path: ["comments", index, "test"], message: "No public security test" });

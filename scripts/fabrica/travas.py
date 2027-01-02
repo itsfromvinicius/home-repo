@@ -18,6 +18,7 @@ MARCA = re.compile(r"<!-- fabrica:sim-do-conserto(?: instrucao=\w+)? -->\nO que 
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 ESCREVA_A_VOLTA = "Escreva a linha Desfazer no corpo da PR; não há decisão nova para o dono."
 A_VOLTA_ESCRITA = "a linha Desfazer no corpo; a Fábrica confere de novo sozinha quando o corpo muda."
+FALTA_A_VOLTA = paradas.Aviso(sim_no_pedido.SEM_VOLTA, "chief", ESCREVA_A_VOLTA, libera=A_VOLTA_ESCRITA)
 
 REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
 CHECKS_DA_PROPOSTA = "Os checks deste commit rodaram com o fluxo da própria proposta."
@@ -122,7 +123,7 @@ def conferir(cliente, pr, dados):
         return "agent:review"
     motivo = sem_sim and sim_no_pedido.motivo_da_chamada(cliente, pr["number"], dados)
     if motivo == sim_no_pedido.SEM_VOLTA:
-        return paradas.Aviso(motivo, "chief", ESCREVA_A_VOLTA, libera=A_VOLTA_ESCRITA)
+        return FALTA_A_VOLTA
     if motivo:
         pedido = f"{mudanca_da_trava(dados)} {PEDIR_SIM}"
         aviso = paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)

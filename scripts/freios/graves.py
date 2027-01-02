@@ -11,8 +11,10 @@ GRAVES = (
     "scripts/fabrica/achado.py",
     "scripts/fabrica/apoio_atualiza_pr.py",
     "scripts/fabrica/atualiza_aviso.py",
+    "scripts/fabrica/atualiza_escrita.py",
     "scripts/fabrica/atualiza_git.py",
     "scripts/fabrica/atualiza_pr.py",
+    "scripts/fabrica/atualiza_prova.py",
     "scripts/fabrica/assinatura.py",
     "scripts/fabrica/passkey_do_dono.json",
     "scripts/fabrica/blindar.sh",
@@ -29,6 +31,8 @@ GRAVES = (
     "scripts/fabrica/pedido_da_pr.py",
     "scripts/fabrica/disparo.py",
     "scripts/fabrica/entrada.py",
+    "scripts/fabrica/dependencia_de_pr.py",
+    "scripts/fabrica/medidas_do_ticket.py",
     "scripts/fabrica/diagnostico.py",
     "scripts/fabrica/entrega.py",
     "scripts/fabrica/escolha_do_passo.py",
@@ -41,6 +45,7 @@ GRAVES = (
     "scripts/fabrica/selecao.py",
     "scripts/fabrica/estado.py",
     "scripts/fabrica/fluxos.py",
+    "scripts/fabrica/mudanca_de_fluxo.py",
     "scripts/fabrica/etapas.json",
     "scripts/fabrica/fluxo_das_etapas.py",
     "scripts/fabrica/fila.py",
@@ -72,6 +77,8 @@ GRAVES = (
     "scripts/fabrica/vermelho.py",
     "scripts/fabrica/ultima_revisao.py",
     "scripts/fabrica/prova_do_revisor.py",
+    "scripts/fabrica/medir.sh",
+    "scripts/fabrica/prova_de_tela.py",
     "scripts/fabrica/prova_pedida.py",
     "scripts/aprender/vazamento.py",
     "scripts/aprender/barrar.py",
@@ -143,6 +150,7 @@ def sim_registrado(registro, head):
         rf"Head: {re.escape(head)}\n"
         r"Autor: .+\nRevisor: .+\nRisco: .+\n"
         r"(?:Muda o produto: .+\n)?"
+        r"(?:Door: .+\n)?(?:Blast Radius: .+\n)?"
         r"Exige pessoa: sim\nSim do dono: [^\w\n]*\w.*\n"
         r"Achados: [0-9]+(?:\n|$)"
     )
@@ -160,9 +168,22 @@ def correcao_do_registro(registros, head):
     return None
 
 
+SEM_VOLTA = "a PR não escreve a volta (Desfazer)"
+
+
+def veto_do_pedido(pr, pessoa):
+    if pessoa and pr.sim_do_pedido and not any(sim_registrado(r, pr.head) for r in pr.registros):
+        if pr.sim_do_pedido == SEM_VOLTA:
+            return SEM_VOLTA
+        return f"one-way: falta o Sim do dono neste head ({pr.sim_do_pedido})"
+    return correcao_do_registro(pr.registros, pr.head)
+
+
 def veto(pr, pareceres, pessoa=True):
     if paradas := pr.etiquetas & {"agent:blocked", "needs-a-human"}:
         return f"PR bloqueada por {sorted(paradas)[0]}"
+    if pr.sim_do_pedido is not None:
+        return veto_do_pedido(pr, pessoa)
     corpo = [linha.texto for linha in linhas_que_valem(pr.corpo)]
     porta = valores_distintos(corpo, "Door")
     if porta == ["one-way"]:

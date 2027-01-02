@@ -6,6 +6,7 @@ from scripts.freios.juncao_de_imports import so_juntou_os_lados
 
 CITADO = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
 PRINCIPAL = "main"
+DA_JUNCAO = "junção da Fábrica"
 SEGUNDOS = 60
 JUNCOES = 20
 
@@ -21,25 +22,55 @@ def buscar(pasta, numero):
     subprocess.run(comando, capture_output=True, check=False, timeout=SEGUNDOS)
 
 
-def antes_da_juncao(pasta, head):
+def juncoes_limpas(registros):
+    lidos = ((registro, getattr(registro, "revisao_do_dono", None)) for registro in registros)
+    return {
+        sha
+        for registro, sha in lidos
+        if sha and f"\nVeredito: CLEAN\nHead: {sha}\n" in registro and f"\nRevisor: {DA_JUNCAO} " in registro
+    }
+
+
+def pais_da_juncao(pasta, head):
     pais = git(pasta, "show", "-s", "--format=%P", head).split()
     if len(pais) != 2:
         return None
-    anterior, trazido = pais
-    git(pasta, "merge-base", "--is-ancestor", trazido, f"refs/remotes/origin/{PRINCIPAL}")
+    git(pasta, "merge-base", "--is-ancestor", pais[1], f"refs/remotes/origin/{PRINCIPAL}")
+    return pais
+
+
+def antes_da_juncao(pasta, head):
+    pais = pais_da_juncao(pasta, head)
+    if pais is None:
+        return None
     try:
-        sem_conflito = git(pasta, "merge-tree", "--write-tree", anterior, trazido)
+        sem_conflito = git(pasta, "merge-tree", "--write-tree", *pais)
     except subprocess.CalledProcessError as erro:
         if erro.returncode != 1:
             raise
-        return anterior if so_juntou_os_lados(pasta, anterior, trazido, head) else None
-    return anterior if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
+        return pais[0] if so_juntou_os_lados(pasta, *pais, head) else None
+    return pais[0] if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
 
 
-def commits_ate_o_sim(pasta, head, assinados):
+def antes_da_registrada(pasta, head):
+    pais = pais_da_juncao(pasta, head)
+    return pais[0] if pais and so_reconciliou(pasta, pais, head) else None
+
+
+def so_reconciliou(pasta, pais, head):
+    comando = ["git", "-C", pasta, "merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", *pais]
+    feito = subprocess.run(comando, capture_output=True, text=True, check=False, timeout=SEGUNDOS)
+    if feito.returncode not in (0, 1):
+        return False
+    arvore, *em_conflito = feito.stdout.split("\0")
+    mudados = git(pasta, "diff", "--name-only", "--no-renames", "-z", arvore, head).split("\0")
+    return set(mudados) <= {*em_conflito, ""}
+
+
+def commits_ate_o_sim(pasta, head, assinados, limpas=()):
     passados = []
     for _ in range(JUNCOES):
-        head = antes_da_juncao(pasta, head)
+        head = (antes_da_registrada if head in limpas else antes_da_juncao)(pasta, head)
         if head is None:
             return []
         passados.append(head)
@@ -72,7 +103,7 @@ def herdar(pasta, numero, dados):
         return dados
     try:
         buscar(pasta, numero)
-        passados = commits_ate_o_sim(pasta, head, assinados)
+        passados = commits_ate_o_sim(pasta, head, assinados, juncoes_limpas(registros))
     except (OSError, subprocess.SubprocessError):
         return dados
     if not passados:

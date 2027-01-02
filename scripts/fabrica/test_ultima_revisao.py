@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -199,6 +200,19 @@ class Prova(unittest.TestCase):
         conta = "def dobrar(n):\n    return n * 2\n"
         ponta = self.commit({"scripts/conta.py": conta, "scripts/test_conta.py": self.caso(6)})
         self.assertEqual([], self.faltam(ponta))
+
+    @unittest.skipUnless(shutil.which("node"), "precisa do node")
+    def test_conserto_de_tela_com_teste_que_a_suite_roda_segue(self):
+        teste = (
+            'const assert = require("node:assert/strict");\nconst { test } = require("node:test");\n'
+            'test("dobro", () => assert.equal(require("./conta.js")(3), 6));\n'
+        )
+        suite = 'import subprocess\n\nsubprocess.run(["node", "--test", "conta.test.cjs"])\n'
+        self.inicial = self.commit({"scripts/conta.js": "module.exports = (n) => n;\n", "scripts/test_tela.py": suite})
+        ponta = self.commit({"scripts/conta.js": "module.exports = (n) => n * 2;\n", "scripts/conta.test.cjs": teste})
+        self.assertEqual([], self.faltam(ponta))
+        sem = self.commit({"scripts/conta.js": "module.exports = (n) => 2 * n;\n"})
+        self.assertEqual([sem], self.faltam(sem))
 
     def test_codigo_sem_teste_ou_com_teste_que_ja_passava_nao_segue(self):
         sem = self.commit({"scripts/conta.py": "def dobrar(n):\n    return n * 2\n"})

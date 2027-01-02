@@ -17,8 +17,7 @@ AVISAR, PARAR, COMENTAR, PUBLICAR = "avisar", "parar", "comentar", "publicar"
 
 
 def sem_prova(proposta, dados, motivo):
-    com_fluxo = any(map(fluxos.e_fluxo, dados["arquivos"]))
-    if com_fluxo or not falta_da_prova_no_head(proposta):
+    if fluxos.fora_do_alcance(dados["arquivos"]) or not falta_da_prova_no_head(proposta):
         return paradas.Aviso(motivo, "chief", travas.REGISTRAR_PROVA)
     return "agent:implement"
 
@@ -34,7 +33,10 @@ def decidir(pr, dados, acao):
         return "agent:implement" if prova_pedida.anterior(registros, head) else "agent:review"
     proposta = Pr(dados["corpo"], head, registros=registros, prova=dados.get("prova"), herdado=dados.get("herdado"))
     proposta.adia_prova = dados.get("adia_prova", False)
+    proposta.sim_do_pedido = dados.get("sim_do_pedido")
     if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.sim_so_na_mescla(dados)):
+        if motivo == travas.FALTA_A_VOLTA.motivo:
+            return travas.FALTA_A_VOLTA
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
         conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]

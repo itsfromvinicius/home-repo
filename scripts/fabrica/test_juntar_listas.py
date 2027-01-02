@@ -91,10 +91,8 @@ class PrecisaDeJuizo(Listas):
                 self.setUp()
                 self.recusou(nome, REGRAS, REGRAS + "- Sempre A.\n", REGRAS + "- Nunca A.\n")
 
-    def test_configuracao_vedada_ao_agente_continua_recusada(self):
-        nome = ".claude/x.md"
-        with self.assertRaisesRegex(arvore.Recusa, "lugar vedado"):
-            self.juntar({nome: REGRAS}, {nome: REGRAS + "- Sempre A.\n"}, {nome: REGRAS + "- Nunca A.\n"})
+    def test_configuracao_dos_agentes_vai_ao_agente_e_nao_ao_script(self):
+        self.recusou(".claude/x.md", REGRAS, REGRAS + "- Sempre A.\n", REGRAS + "- Nunca A.\n")
 
     def test_mudar_item_que_ja_existia(self):
         self.recusou("nomes.py", ITENS, ITENS.replace("um", "dois"), ITENS.replace("um", "tres"))

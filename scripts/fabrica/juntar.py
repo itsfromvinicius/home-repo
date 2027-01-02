@@ -6,6 +6,7 @@ from pathlib import Path
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import estado, sobras
+from scripts.fabrica.atualiza_escrita import linhas_do_diff
 from scripts.fabrica.entrega import recusadas_na_entrega
 
 AVISO = Path("/tmp/delivery/conflito.md")
@@ -19,11 +20,11 @@ def abrir(base, principal):
     ponta = f"refs/remotes/origin/{principal}"
     arvore.git("fetch", "--no-tags", "origin", f"+refs/heads/{principal}:{ponta}")
     alvo = arvore.git("rev-parse", ponta)
-    novo, vedados = arvore.prever(head, alvo)
-    if novo is not False:
+    if arvore.merge_limpo(head, alvo) is not False:
         return None
-    if vedados:
-        return {"motivo": f"há conflito dentro de `.github`, em {vedados}"}
+    _, _, conflitos = arvore.juncao_automatica(head, alvo)
+    if vedados := [nome for nome in conflitos if nome.startswith(".github/")]:
+        return {"motivo": f"há conflito dentro de `.github`, em {arvore.citar(vedados)}"}
     arvore.rodar("merge", "--no-ff", "--no-commit", alvo)
     arquivos = arvore.lista_z("diff", "--name-only", "--diff-filter=U")
     return {"head": head, "base": base, "principal": alvo, "arquivos": arquivos}
@@ -39,7 +40,7 @@ def falta(plano):
         if arvore.rodar("merge-base", "--is-ancestor", commit, "HEAD").returncode:
             return "o resultado não junta o trabalho com a principal"
     diff = arvore.git("diff", "--no-ext-diff", "--no-textconv", "--unified=0", plano["principal"], "HEAD")
-    if arvore.MARCAS.search(diff):
+    if any(sinal == "+" and arvore.MARCA.search(linha) for _, sinal, linha in linhas_do_diff(diff)):
         return "ficaram marcadores de conflito"
     if recusadas := recusadas_na_entrega(plano["base"], "HEAD"):
         return f"a junção mexe em {', '.join(recusadas)}, que a Fábrica não envia"
