@@ -102,7 +102,7 @@ def varrer(cliente, conferida=True):
             continue
         if not isinstance(caso, str):
             vivas.add(caso["chave"])
-        elif not ja_respondida(numero):
+        elif caso != paradas_do_dono.SIM_REGISTRADO or not ja_respondida(numero):
             agora[str(numero)] = caso
             if antes.get(str(numero)) != caso:
                 avisar(f"{onde(cliente, numero)} está com needs-a-human e não virou pergunta ao dono: {caso}")
@@ -148,8 +148,11 @@ def dar_o_sim(cliente, d, escolha, data):
     if info["caso"] == "merge":
         sim.registrar_sim(cliente, info["numero"], fala, info["sha"])
         return
-    if not sim.publicar_entrega(cliente, info["numero"], fala, info["sha"]):
-        retirar_etiqueta(cliente, info["numero"])
+    if sim.publicar_entrega(cliente, info["numero"], fala, info["sha"]):
+        return
+    if not fabrica()[0].foi_publicado(cliente, info["numero"], info["sha"]):
+        raise sim.Recusa("a entrega já não espera o sim de publicar")
+    retirar_etiqueta(cliente, info["numero"])
 
 
 def seguir(cliente, d, escolha):

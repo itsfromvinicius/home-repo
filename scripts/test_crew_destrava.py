@@ -1,5 +1,8 @@
 import json
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from unittest import mock
 
 from scripts.fabrica import espera_fluxo, paradas_do_dono
@@ -212,6 +215,48 @@ class Produto(Caso):
         self.assertTrue(self.d.pede_o_dono(d["id"]))
 
 
+class Travas(Caso):
+    parada, perguntada = Produto.parada, Produto.perguntada
+
+    def test_envio_que_nao_e_do_dono_e_recusado_pelo_servidor(self):
+        self.perguntada()
+        d = self.aberta()
+        servidor = self.crew.module("crew_decisoes_servidor")
+        casa = servidor.montar(0, ["https://casa.teste"])
+        self.addCleanup(casa.server_close)
+        casa.conversa = mock.Mock(Recusa=PermissionError)
+        casa.conversa.atender.return_value = False
+        casa.conversa.dono.side_effect = PermissionError("não é o dono")
+        fio = threading.Thread(target=casa.serve_forever, daemon=True)
+        fio.start()
+        self.addCleanup(casa.shutdown)
+        corpo = json.dumps(dict(id=d["id"], versao=d["at"], opcao="Calar")).encode()
+        cabecalhos = {"Host": "casa.teste", "Origin": "https://casa.teste", "Content-Type": "application/json"}
+        url = f"http://127.0.0.1:{casa.server_address[1]}/api/responder"
+        with self.assertRaises(urllib.error.HTTPError) as erro:
+            urllib.request.urlopen(urllib.request.Request(url, corpo, cabecalhos), timeout=10)
+        self.assertEqual(403, erro.exception.code)
+        self.assertEqual("open", self.de(d["id"])["status"])
+
+    def test_texto_escrito_vai_ao_chief_e_nao_aplica_nada(self):
+        api = self.perguntada()
+        ident = self.aberta()["id"]
+        self.responder(ident, texto="pode fazer as duas")
+        self.mudar(ident, answered_at=ha(31))
+        self.t.aplicar(api)
+        self.assertEqual([], api.escritas)
+        self.assertTrue(self.avisos("pode fazer as duas"))
+
+    def test_parada_nova_sem_pergunta_avisa_mesmo_depois_de_uma_respondida(self):
+        api = self.perguntada()
+        self.responde("Calar")
+        self.t.aplicar(api)
+        api.etiquetas = {estado.PESSOA}
+        api.eventos.clear()
+        self.t.varrer(api)
+        self.assertTrue(self.avisos("sem pergunta que a tela entenda"))
+
+
 class Prototipo(Caso):
     def test_a_escolha_fica_na_issue(self):
         api = Fabrica({estado.PESSOA, "wayfinder:prototype"}, pr=False)
@@ -305,12 +350,24 @@ class SimDaMescla(Caso):
 
 
 class SimDoFluxo(Caso):
-    def test_pode_entrar_publica_pelo_caminho_do_sim(self):
+    def parada(self):
         api = Fabrica(pr=False)
         api.comentar(
             f"<!-- fabrica:fluxo-espera-sim {VELHO} {HEAD} 99 -->\nTexto\n\n- Quer mudar: `.github/workflows/a.yml`\n"
         )
         self.t.varrer(api)
+        return api
+
+    def test_entrega_que_ja_nao_espera_nao_perde_a_etiqueta(self):
+        api = self.parada()
+        self.responde("Pode entrar")
+        api.comentarios.clear()
+        self.t.aplicar(api)
+        self.assertEqual({estado.PESSOA}, api.etiquetas)
+        self.assertTrue(self.avisos("já não espera"))
+
+    def test_pode_entrar_publica_pelo_caminho_do_sim(self):
+        api = self.parada()
         self.assertIn(".github/workflows/a.yml", self.aberta()["saber"])
         self.responde("Pode entrar")
 

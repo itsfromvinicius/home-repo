@@ -8,7 +8,8 @@ from scripts.freios.registro_texto import linhas_do_corpo, trecho_da_secao, valo
 SIM, NAO = "Pode entrar", "Não entra"
 PROTOTIPO = "wayfinder:prototype"
 MUDA_FLUXO = re.compile(r"^- Quer mudar: (.{1,600})$", re.M)
-PROIBIDO = re.compile(r"gast|dinheiro|pag(ar|o|amento)|public|senha|segredo|token|credencia|permiss", re.I)
+PROIBIDO = re.compile(r"\b(gast|dinheiro|pag(ar|o|amento)|public|senha|segredo|token|credencia|permiss)", re.I)
+SIM_REGISTRADO = "o sim deste commit já está registrado e a etiqueta continua"
 POR_PAGINA = 100
 
 
@@ -33,6 +34,11 @@ def confiaveis(comentarios):
 
 def etiquetas(item):
     return {um["name"] for um in item["labels"]}
+
+
+def foi_publicado(cliente, numero, sha):
+    comentarios = confiaveis(cliente.todas(f"issues/{numero}/comments"))
+    return any((um["body"] or "").startswith(espera_fluxo.PUBLICADO.format(sha)) for um in comentarios)
 
 
 def sim_ou_nao(efeito, **campos):
@@ -73,7 +79,7 @@ def da_mescla(cliente, numero):
     except sim.Recusa:
         return "o commit atual não tem parecer que aprove"
     if sim.sim_no_head(dados):
-        return "o sim deste commit já está registrado e a etiqueta continua"
+        return SIM_REGISTRADO
     cartao, head = cartao_para_decidir(dados["corpo"]), dados["head"]
     if not all(cartao[nome] for nome in ("Muda", "Blast Radius", "Desfazer")):
         return "a PR não tem o cartão Para decidir completo"
