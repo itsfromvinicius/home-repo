@@ -30,7 +30,7 @@ Crie chaves novas; não use "Regenerate" nem apague as atuais antes do passo 5. 
 3. **Colar as duas chaves** (dono) em **Environment secrets** desse environment, com os mesmos nomes. Conferir: `gh secret list --env fabrica` mostra os dois nomes.
 4. **Ligar:** `gh variable set FABRICA_AMBIENTE --body fabrica`. Conferir: ponha `agent:review` numa PR pequena; a revisão aparece no ramo `main`, por `workflow_dispatch`, e publica o parecer. Se não, volte atrás.
 5. **Apagar as chaves do repositório**, depois de acabarem as execuções antigas: `gh secret delete FACTORY_PAT` e `gh secret delete CLAUDE_CODE_OAUTH_TOKEN`. Conferir: `gh secret list` não mostra nenhuma das duas.
-6. **Provar:** peça `agent:implement` numa issue que mude um workflow. O log de `chaves` diz "Fluxos abertos aos robôs" ou o que falta, e a PR para em `needs-a-human`.
+6. **Provar:** peça `agent:implement` numa issue que mude um workflow. O log de `chaves` diz "Fluxos abertos aos robôs" ou o que falta. A PR só para em `needs-a-human` nos casos de [quem dá o sim](agents/revisao-de-protegido.md#quem-dá-o-sim).
 
 ## Permissão do FACTORY_PAT
 

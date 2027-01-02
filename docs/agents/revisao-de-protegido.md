@@ -2,8 +2,30 @@
 
 `implement`, `review` e `implement-pr` podem alterar qualquer arquivo; a barreira fica na mescla.
 
-- **Trava da Fábrica** (`TRAVAS` de `rigor.py`), **configuração dos agentes** (`.pi/`, `.mcp.json`, `.sandcastle/`) e **instruções** (`AGENTS.md`, `CLAUDE.md` e `CODING_STANDARDS.md` de qualquer pasta, `.agents/skills/`), venham de onde vierem: `needs-a-human`, uma frase com o que aperta ou afrouxa e o `Sim do dono`.
-- **Resto de `DA_FABRICA`** (lista em `porteiro.py`): revisão independente CLEAN no commit atual. O sim só entra se o revisor escrever `Exige pessoa: sim`.
+## Quem dá o sim
+
+Regra do dono, de 01/01 (#1648): o sim dado no pedido vale até a main. O código é `scripts/freios/sim_no_pedido.py`, sempre o da principal.
+
+Pedido é a PR de uma branch deste repo, aberta por quem tem escrita, ligada (pela branch `agent/issue-N-N` ou por `Refs`/`Closes`) a uma issue que recebeu `agent:implement` ou `fabrica:conserto` de quem tem escrita, ou que é tarefa de spec confirmada.
+
+A origem muda quando se olha, não o que o sim cobre. Tarefa de spec ou mapa confirmado já foi pensada. Em issue avulsa e conserto, o implementador confere antes de construir se o pedido tem resultado claro, critério de pronto e nenhuma decisão em aberto; se faltar, pergunta na issue, uma vez, e não na mescla.
+
+**Entra sozinha**, com tudo no head atual: revisão independente CLEAN sem `Exige pessoa: dúvida`, checks verdes, `Door: two-way` e a volta escrita (`Desfazer` ou `Como desfazer`). Arquivo da Fábrica, trava, configuração e instrução dos agentes entram assim; o que é grave continua pedindo a revisão independente e a prova.
+
+**Continua pedindo o `Sim do dono`:**
+
+- dinheiro ou gasto novo, publicação em nome dele, segredo, senha ou permissão nova, algo irreversível, `Door: one-way`, perda de dados e dúvida de produto: o revisor escreve `Exige pessoa: sim` ou `dúvida`;
+- `secrets.` ou permissão de escrita acrescentados em `.github/` (o código confere o diff);
+- mudança em quem pode aprovar ou mesclar, ou nesta regra: a lista curta `DECIDEM_A_MESCLA`, separada de `TRAVAS`, com o motivo de cada arquivo;
+- PR de fora, de fork ou sem issue autorizada, em tudo o que já pedia o sim: `TRAVAS` de `rigor.py`, `.pi/`, `.mcp.json`, `.sandcastle/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` e `.agents/skills/`.
+
+### Prova que só existe depois da mescla
+
+No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como desfazer`. Depois da mescla, `scripts/fabrica/conferencia.py` (`agent-conferir`) confere toda PR com `Primeiro caso real`, também a que só declara `Entrega: falta só a prova`:
+
+- o resultado vem de um comentário `Conferência: passou` ou `Conferência: falhou`, de quem tem escrita; ou da primeira execução depois da mescla do fluxo citado em `Como conferir: fluxo <arquivo.yml>`;
+- falhou: abre um `fabrica:conserto` e a PR que desfaz, que passa pela revisão como as outras;
+- sem resultado em 3 dias: abre uma parada `agent:blocked` para o chief.
 
 - O parecer vale mesmo quando o revisor consertou, também em arquivo grave ou de `DA_FABRICA` (regra do dono, de 01/01). Os commits dele saem no registro.
 - A segunda revisão só existe no caso sério, decidido por `ultima_revisao.caso_serio`: o revisor consertou achado de Perigo 5, mudou código sem teste que a Fábrica viu falhar sem o conserto e passar com ele, ou deixou um commit sem o Perigo declarado. Conserto só de Markdown ou de teste segue com os checks. Não há terceira.
@@ -30,6 +52,8 @@ Registro ilegível leva o parecer inteiro ao chief; achado em fluxo também, enq
 
 Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mescla. Uma proteção por caso:
 
+Fora do pedido autorizado (ver "Quem dá o sim"):
+
 | Arquivo | Para mesclar |
 |---|---|
 | `TRAVAS` de `rigor.py`, `.githooks/`, `.claude/`, `.github/` | `Sim do dono` |
@@ -38,7 +62,7 @@ Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mesc
 | `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` |
 | achado de segurança | fecha como os outros, pelas regras de "Liberação do conserto". O detalhe nunca é publicado |
 
-Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim (se o comentário falhar, nada é publicado), com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.
+Quando o conserto pede o sim, antes do push `conserto.avisar` comenta na PR que o conserto pede o sim (se o comentário falhar, nada é publicado), com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.
 
 ### PR que só espera o sim
 
@@ -89,16 +113,16 @@ Na entrega, `entrega.recusadas_na_entrega` (código da principal) recusa inteira
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
 - **Revisão independente.** Em PR com arquivo de `DA_FABRICA` basta uma, CLEAN na ponta (decisão do dono em 31/12). Depois de FINDINGS vale a liberação do conserto ou, se ela faltar, uma revisão CLEAN na ponta de quem não apontou achado nessa PR. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew).
-- **Sim do dono.** Alterar os arquivos que seguram a própria mescla (a lista `TRAVAS` de `rigor.py`, que já inclui `SEMPRE` de `nivel.py`; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`scripts/mutar/equivalentes.json` e os `.json` diretos de `scripts/mutar/equivalentes/`) fica de fora, assim como o restante do classificador da #1321. Outro arquivo, subpasta ou extensão de `scripts/mutar/` segue na trava.
+- **Sim do dono.** Fora do pedido autorizado, alterar os arquivos que seguram a própria mescla (a lista `TRAVAS` de `rigor.py`, que já inclui `SEMPRE` de `nivel.py`; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`scripts/mutar/equivalentes.json` e os `.json` diretos de `scripts/mutar/equivalentes/`) fica de fora, assim como o restante do classificador da #1321. Outro arquivo, subpasta ou extensão de `scripts/mutar/` segue na trava.
 - **Prova** dos arquivos graves, checks verdes e os vetos de sempre. Vale qualquer um: revisão CLEAN da Fábrica (`scripts/freios/prova_da_fabrica.py`), seção "Prova real" ou registro manual.
   - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head (ou só com commits do revisor depois do que ela leu) e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.
   - **Só declarado no parecer:** execução dos comandos, resultados citados e suficiência das provas.
-  - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, exige o sim do dono.
-  - PR que altera `.github/workflows/` ou `.github/actions/` só usa a marca se a execução citada foi `workflow_dispatch` na `main`, porque o YAML é o da principal. Vale para a revisão, o conserto conferido e a junção. Execução `pull_request` roda o YAML proposto: segue com prova no corpo. O sim do dono continua exigido.
+  - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, segue "Prova que só existe depois da mescla".
+  - PR que altera `.github/workflows/` ou `.github/actions/` só usa a marca se a execução citada foi `workflow_dispatch` na `main`, porque o YAML é o da principal. Vale para a revisão, o conserto conferido e a junção. Execução `pull_request` roda o YAML proposto: segue com prova no corpo. O sim segue "Quem dá o sim".
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
-- **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` espera o sim do dono como as outras travas. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
+- **Fluxo proposto.** Fluxo que está em `DECIDEM_A_MESCLA`, ou que ganha segredo ou escrita, espera o sim do dono. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
 
-`agent:blocked` fica para falha de execução (`escolha_do_passo.sem_teto`), dúvida sobre pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
+`agent:blocked` fica para falha de execução (`escolha_do_passo.sem_teto`), dúvida sobre pessoa, prova depois do merge sem o pedido que a dispense, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 
 - Instruções, skills, `.claude/` e `.mcp.json` são copiados da principal por `abrir_revisao.sh`, mesmo quando a proposta os apaga. Links novos viram texto.
 - `.sandcastle/.env` não chega ao Claude: cada chamada para se ele for arquivo e repassa só as variáveis do agente (`without-env-file.ts`). Para ler a versão proposta, use `git show HEAD:<caminho>`.

@@ -17,6 +17,11 @@ open any code. Build the ticket, and only the ticket. Preserve explicit constrai
 
 Read CODING_STANDARDS.md and AGENTS.md.
 
+- Before building, check the ticket: a clear result, a ready criterion and no open
+  owner decision. A task born of a confirmed spec or map already passed this. If any
+  is missing, commit nothing: your final answer asks every question at once, in plain
+  Portuguese, with your recommendation. The request's yes carries the work to main
+  without asking again, so this is the moment to ask.
 - Behaviour goes in a deep module under scripts/, behind an entry point a
   test can call, never inline in a command's `main`.
 - Ship tests with the code. End with more passing tests than you started
@@ -82,8 +87,8 @@ a reason. Say explicitly when there is no product decision beyond merge.
 Technical choices are yours: take the safest option that is easiest to undo and
 write "Decidi X porque Y; para desfazer, Z" below the `## Summary` heading, never before it. Never stop to ask
 the chief. The owner decides only money, publishing, secrets, permissions, an
-action that cannot be undone, the merge rules (what may enter main, who approves
-it, which checks it needs), what `CODING_STANDARDS.md` lists under "O que é do dono"
+action that cannot be undone, the merge rules (who may approve or merge, and the rule for when the owner
+must approve), what `CODING_STANDARDS.md` lists under "O que é do dono"
 (a new exception in `scripts/freios/excecoes.json`, a changed number in
 `scripts/freios/limites.json`, an unrequested skill), or a real
 product choice users would notice.
