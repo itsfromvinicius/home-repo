@@ -1,6 +1,13 @@
+import os
 import re
 
+DA_FABRICA = "FABRICA_REPO"
 TITULO = re.compile(r"(agent:review|agent:implement) #([1-9][0-9]*) ([0-9a-f]{40})")
+
+
+def cliente_da_fabrica(cliente):
+    repo = os.environ.get(DA_FABRICA)
+    return cliente.em(repo) if repo and repo != cliente.repositorio else cliente
 
 
 def titulo(etiqueta, numero, head):

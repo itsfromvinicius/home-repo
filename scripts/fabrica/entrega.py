@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import corpo_da_pr, fluxos, liberacao, porteiro
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import QUEM_REGISTRA, ErroDoGitHub
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
@@ -332,7 +333,7 @@ def paragrafo_da_entrega(linhas, serve=corpo_da_pr.e_entrega):
 
 
 def declaracao_da_execucao(cliente, numero, execucao, head):
-    marca = f"[logs](https://github.com/{cliente.repositorio}/actions/runs/{execucao})"
+    marca = f"[logs](https://github.com/{rt.da_fabrica(cliente.repositorio)}/actions/runs/{execucao})"
     for item in reversed(cliente.todas(f"issues/{numero}/comments")):
         texto = item.get("body") or ""
         if item.get("author_association") in QUEM_REGISTRA and marca in texto:
