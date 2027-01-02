@@ -174,6 +174,17 @@ class DiariaSemPrazo(Caso):
                 self.assertIsNone(self.diaria([("Testes (2 de 5)", "cancelled", aviso)]))
                 self.assertEqual([], self.api.issues)
 
+    def test_parada_de_prazo_fechada_nao_reabre_na_mesma_execucao(self):
+        jobs = [("Testes (2 de 5)", "cancelled", PRAZO)]
+        self.assertEqual(100, self.diaria(jobs))
+        self.api.issues[0]["state"] = "closed"
+        self.assertIsNone(self.diaria(jobs))
+
+    def test_estouro_na_rodada_de_push_nao_abre_parada(self):
+        self.api.runs = [dict(id=90, run_attempt=1, conclusion="cancelled")]
+        self.assertIsNone(self.diaria([("Testes (2 de 5)", "cancelled", PRAZO)], "success"))
+        self.assertEqual([], self.api.issues)
+
     def test_prazo_e_teste_quebrado_na_mesma_rodada_viram_duas_paradas(self):
         jobs = [("Testes (1 de 5)", "failure", ""), ("Testes (2 de 5)", "cancelled", PRAZO)]
         falha = "FAIL: test_a (scripts.test_x.T)\nFAILED (failures=1)"
