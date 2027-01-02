@@ -43,6 +43,14 @@ class Funciona(unittest.TestCase):
         ):
             self.assertIn("sozinho não responde", self.falta(used=comando), comando)
 
+    def test_mudanca_so_de_teste_e_usada_rodando_o_teste(self):
+        roda = {"used": "python3 -m unittest scripts.fabrica.test_solto"}
+        teste = "scripts/fabrica/test_solto.py"
+        self.assertIsNone(self.falta([teste, "a/b.test.ts", "docs/a.md"], **roda))
+        for nome in ("scripts/x.py", "AGENTS.md", "scripts/testa.py"):
+            self.assertIn("sozinho não responde", self.falta([teste, nome], **roda), nome)
+        self.assertIn("sozinho não responde", self.falta(["docs/a.md"], **roda))
+
     def test_ensaio_com_o_simulador_responde(self):
         self.assertIsNone(self.falta(used="python3 -m unittest scripts.fabrica.test_passo.Classe.test_caso"))
 

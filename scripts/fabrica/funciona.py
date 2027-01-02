@@ -13,6 +13,7 @@ from scripts.freios.segredo import achar_na_linha
 SIM, NAO, NAO_DEU, SO_TEXTO = "sim", "não", "não deu para ver", "só texto"
 TITULO = "Funciona"
 PRINT = re.compile(r"/tmp/evidence/[\w.-]+\.png")
+ARQUIVO_DE_TESTE = re.compile(r"(?:^|/)test_[^/]+$|\.test\.\w+$")
 RODA_TESTE = re.compile(
     r"^(?:\w+=\S+\s+)*(?:(?:python3?\s+(?:-[A-Za-z]\s+)*-m\s+)?(?:unittest|pytest)"
     r"|(?:npx\s+)?vitest|npm\s+(?:run\s+)?test|node\s+--test)\b"
@@ -63,11 +64,16 @@ def so_texto(arquivos):
     return all(nome.lower().endswith(".md") and not nome.startswith(CAMINHOS_SENSIVEIS) for nome in arquivos)
 
 
-def falta_no_uso(resposta, raiz):
+def so_de_teste(arquivos):
+    resto = [nome for nome in arquivos if not ARQUIVO_DE_TESTE.search(nome)]
+    return len(resto) < len(arquivos) and so_texto(resto)
+
+
+def falta_no_uso(resposta, arquivos, raiz):
     for campo, nome in (("used", "o que foi usado"), ("where", "onde ver")):
         if not resposta.get(campo, "").strip():
             return f"falta dizer {nome}"
-    if so_teste_de_unidade(resposta["used"], raiz):
+    if not so_de_teste(arquivos) and so_teste_de_unidade(resposta["used"], raiz):
         return "teste de unidade sozinho não responde: use a mudança pela entrada real"
     for imagem in PRINT.findall(resposta["where"]):
         if not Path(imagem).is_file():
@@ -96,7 +102,7 @@ def incompleta(parecer, arquivos, raiz):
         return None if so_texto(arquivos) else "a mudança tem efeito em execução: não é só texto"
     if resposta["answer"] == NAO_DEU:
         return falta_no_que_nao_se_viu(resposta, parecer.get("proofAfterMerge"), arquivos, raiz)
-    return falta_no_uso(resposta, raiz)
+    return falta_no_uso(resposta, arquivos, raiz)
 
 
 def motivo_da_parada(resposta):

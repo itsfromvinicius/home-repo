@@ -143,6 +143,7 @@ Unit tests never answer it alone.
   entry points in the order the workflows call them, with
   `scripts.fabrica.simulador.Simulador` in place of GitHub; for a check that
   `.github/workflows/ensaio-da-fabrica.yml` runs, run it the way that workflow does.
+- Only tests changed: run those tests. This is the one case where they answer alone.
 
 `não` is a defect: fix it here and use it again, at most twice. If it still fails,
 answer `não` and leave the spec finding; the pull request stops.
