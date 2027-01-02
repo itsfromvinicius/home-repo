@@ -1,10 +1,12 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts.ensaio_de_agente import __main__, agente, caso, ensaio
 
@@ -131,6 +133,11 @@ class Ensaio(NumRepo):
         codigo, _ = self.rodar(Falso(por_texto), ["outro.md", "prompt.md"])
         self.assertEqual(codigo, ensaio.FALHOU)
 
+    def test_arquivo_que_passa_nao_esconde_o_arquivo_sem_caso(self):
+        self.escrever("x", "outro.md")
+        codigo, _ = self.rodar(Falso(por_texto), ["prompt.md", "outro.md"])
+        self.assertEqual(codigo, ensaio.NAO_ENSAIOU)
+
     def test_texto_novo_nao_tem_antes(self):
         self.git("rm", "-q", "--cached", "prompt.md")
         self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "tira")
@@ -240,8 +247,19 @@ class Limites(NumRepo):
         self.assertEqual(codigo, 2)
         self.assertIn("Gasto: 0 execuções", saida.getvalue())
 
+    def test_comando_acha_os_casos_do_repo_e_para_sem_credencial(self):
+        with mock.patch.dict("os.environ"), contextlib.redirect_stdout(io.StringIO()) as saida:
+            for nome in agente.CREDENCIAIS:
+                os.environ.pop(nome, None)
+            codigo = __main__.main([SELECAO, "--base", "HEAD"])
+        self.assertEqual(codigo, 2)
+        self.assertIn("falta a credencial do modelo", saida.getvalue())
+
 
 class Conferencia(unittest.TestCase):
+    def test_json_colado_em_outro_texto_e_lido(self):
+        self.assertEqual(caso.conferir('```{"tag": "x"}```', {"campos": {"tag": ["x"]}}), [])
+
     def test_confere_campo_e_trechos(self):
         regras = {"campos": {"rota": ["nota"]}, "contem": ["porque"], "nao_contem": ["crew\\.py spawn"]}
         self.assertEqual(caso.conferir('antes {"rota": "nota", "m": "porque sim"} depois', regras), [])
