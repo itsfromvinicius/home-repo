@@ -149,8 +149,9 @@ Unit tests never answer it alone.
 answer `não` and leave the spec finding; the pull request stops.
 `não deu para ver` is only for what cannot exist before the merge: say why in
 `reason`, name the file in `unseen` and put just what is left in `proofAfterMerge`.
-`só texto` is for a change with no effect at run time. A script checks the answer
-and returns it to you at most once. Keep rehearsal files in /tmp.
+A `sim` that leaves something in `proofAfterMerge` needs `reason` and `unseen` too.
+`só texto` is for a change with no effect at run time, and it leaves no proof for later.
+A script checks the answer and returns it to you at most once. Keep rehearsal files in /tmp.
 
 {{SCRIPTS_NOTE}}
 

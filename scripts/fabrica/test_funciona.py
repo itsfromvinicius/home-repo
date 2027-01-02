@@ -75,6 +75,20 @@ class Funciona(unittest.TestCase):
         self.assertIn("proofAfterMerge", self.falta(**caso))
         self.assertIn("unseen", self.falta(depois=["x"], **caso | {"unseen": "outro.py"}))
 
+    def test_sim_com_prova_para_depois_tambem_pede_o_motivo(self):
+        motivo = {"reason": "só o GitHub real dispara", "unseen": "scripts/x.py"}
+        self.assertIn("sem o motivo", self.falta(depois=["x"]) or "")
+        self.assertIsNone(self.falta(depois=["x"], **motivo))
+        self.assertIsNone(self.falta(depois=["x"], answer="não"))
+        self.assertIn("Por que só depois", funciona.secao({"works": USO | motivo, "proofAfterMerge": ["x"]}))
+        coberto = "scripts/fabrica/passo.py"
+        self.assertIn("o ensaio cobre", self.falta([coberto], ["x"], **motivo | {"unseen": coberto}) or "")
+        arquivos = ["docs/a.md", "scripts/x.py"]
+        self.assertIn("unseen", self.falta(arquivos, ["x"], **motivo | {"unseen": "docs/a.md"}) or "")
+
+    def test_so_texto_nao_ganha_espera(self):
+        self.assertIn("não ganha espera", self.falta(["docs/a.md"], ["ver na main"], answer="só texto") or "")
+
     def test_o_que_o_ensaio_cobre_nao_fica_sem_ver(self):
         caso = {"answer": "não deu para ver", "reason": "só depois", "depois": ["x"]}
         coberto, fora = "scripts/fabrica/passo.py", "scripts/fabrica/sino.py"

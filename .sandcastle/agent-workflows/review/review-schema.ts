@@ -38,8 +38,12 @@ const works = z
     used: answer.describe("The command, page or rehearsal you really used, in plain Portuguese or as run."),
     result: answer.describe("What happened, in plain Portuguese, for the owner."),
     where: answer.describe("Where to see it: a /tmp/evidence/ PNG, a log line or the verdict."),
-    reason: answer.optional().describe("With não deu para ver: why it cannot exist before the merge."),
-    unseen: answer.optional().describe("With não deu para ver: the changed file whose behaviour you could not see."),
+    reason: answer
+      .optional()
+      .describe("With não deu para ver or proofAfterMerge: why it cannot exist before the merge."),
+    unseen: answer
+      .optional()
+      .describe("With não deu para ver or proofAfterMerge: the changed file whose behaviour you could not see."),
   })
   .describe("The Funciona answer: you used the change yourself. Unit tests alone never answer it.");
 

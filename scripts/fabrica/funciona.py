@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica.entrega import git, sem_palavras_de_fechar
+from scripts.fabrica.ultima_revisao import TESTES_DE_TELA, de_teste
 from scripts.freios.registro_da_pr import CAMINHOS_SENSIVEIS
 from scripts.freios.registro_da_pr import TITULO as CARTAO
 from scripts.freios.registro_texto import igual, linhas_do_corpo
@@ -13,7 +14,6 @@ from scripts.freios.segredo import achar_na_linha
 SIM, NAO, NAO_DEU, SO_TEXTO = "sim", "não", "não deu para ver", "só texto"
 TITULO = "Funciona"
 PRINT = re.compile(r"/tmp/evidence/[\w.-]+\.png")
-ARQUIVO_DE_TESTE = re.compile(r"(?:^|/)test_[^/]+$|\.test\.\w+$")
 RODA_TESTE = re.compile(
     r"(?<![\w.-])(?:(?:python[\d.]*\s+(?:-[A-Za-z]\s+)*-m\s+)?(?:unittest|pytest)"
     r"|(?:npx\s+)?vitest|p?npm\s+(?:run\s+)?test|node\s+--test)\b"
@@ -68,7 +68,7 @@ def so_texto(arquivos):
 
 
 def so_de_teste(arquivos):
-    resto = [nome for nome in arquivos if not ARQUIVO_DE_TESTE.search(nome)]
+    resto = [nome for nome in arquivos if not (de_teste(nome) or nome.endswith(TESTES_DE_TELA))]
     return len(resto) < len(arquivos) and so_texto(resto)
 
 
@@ -86,10 +86,10 @@ def falta_no_uso(resposta, arquivos, raiz):
 
 def falta_no_que_nao_se_viu(resposta, depois, arquivos, raiz):
     if not resposta.get("reason", "").strip():
-        return "`não deu para ver` sem o motivo de não existir antes da mescla"
+        return "ficou prova para depois sem o motivo de não existir antes da mescla, em `reason`"
     arquivo = resposta.get("unseen", "").strip()
-    if arquivo not in arquivos:
-        return "diga em `unseen` qual arquivo da mudança não deu para ver"
+    if arquivo not in arquivos or so_texto([arquivo]):
+        return "diga em `unseen` qual arquivo da mudança, com efeito em execução, não deu para ver"
     if coberto_pelo_ensaio(arquivo, raiz):
         return f"o ensaio cobre {arquivo}: ensaie o caminho inteiro com o simulador"
     if not depois:
@@ -101,11 +101,17 @@ def incompleta(parecer, arquivos, raiz):
     resposta = parecer["works"]
     if not resposta.get("result", "").strip():
         return "falta dizer o resultado"
+    depois = parecer.get("proofAfterMerge")
     if resposta["answer"] == SO_TEXTO:
-        return None if so_texto(arquivos) else "a mudança tem efeito em execução: não é só texto"
+        if not so_texto(arquivos):
+            return "a mudança tem efeito em execução: não é só texto"
+        return "mudança só de texto não ganha espera: deixe `proofAfterMerge` vazio" if depois else None
     if resposta["answer"] == NAO_DEU:
-        return falta_no_que_nao_se_viu(resposta, parecer.get("proofAfterMerge"), arquivos, raiz)
-    return falta_no_uso(resposta, arquivos, raiz)
+        return falta_no_que_nao_se_viu(resposta, depois, arquivos, raiz)
+    falta = falta_no_uso(resposta, arquivos, raiz)
+    if falta or not depois or resposta["answer"] != SIM:
+        return falta
+    return falta_no_que_nao_se_viu(resposta, depois, arquivos, raiz)
 
 
 def motivo_da_parada(resposta):
@@ -127,7 +133,7 @@ def secao(parecer):
     veredito = "não respondido" if resposta.get("incomplete") else resposta["answer"]
     linhas = [f"## {TITULO}", "", f"**{TITULO}: {veredito}.** {publica(resposta.get('result'))}"]
     campos = [("used", "Usado"), ("where", "Onde ver")]
-    if resposta["answer"] == NAO_DEU:
+    if resposta["answer"] == NAO_DEU or parecer.get("proofAfterMerge"):
         campos.append(("reason", "Por que só depois"))
     for campo, rotulo in campos:
         if valor := publica(resposta.get(campo)):
