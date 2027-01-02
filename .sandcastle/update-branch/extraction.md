@@ -2,7 +2,7 @@
 
 # EMIT STRUCTURED OUTPUT
 
-**Do not make any further changes** — only report what you did. If you could not safely resolve the conflicts, set `refusal` to the reason, and use that reason as the comment too. Otherwise omit `refusal`. Only for opposite rules that are a product choice, set `question`, every field one line of plain Portuguese (the owner reads it on the phone); omit it in every other case. Name each option by the full rule it keeps, never "A" or "yes": only the chosen option's text reaches the next run, without the question.
+**Do not make any further changes** — only report what you did. If you could not safely resolve the conflicts, set `refusal` to one line in exactly the form the task gave (``arquivo `path/of/file` barrado pela regra: why``, with the reason in up to 200 characters), and use it as the comment too. Otherwise omit `refusal`. Only for opposite rules that are a product choice, set `question`, every field one line of plain Portuguese (the owner reads it on the phone); omit it in every other case. Name each option by the full rule it keeps, never "A" or "yes": only the chosen option's text reaches the next run, without the question.
 
 Emit a single block as the last thing in your response:
 

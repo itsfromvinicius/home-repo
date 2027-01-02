@@ -154,6 +154,23 @@ class Marca(unittest.TestCase):
         dita = "arquivo `a.py` barrado pela regra: os testes passam antes de publicar"
         self.assertEqual(self.nota_da_falha(dita), f"falha ao atualizar o ramo. Barrado: {dita}")
 
+    def test_recusa_longa_ou_com_simbolo_ainda_diz_o_arquivo_e_a_regra(self):
+        inicio = "arquivo `a.py` barrado pela regra:"
+        casos = (
+            (f"{inicio} {'x' * 200}", "x" * 200),
+            (f"{inicio} {'x' * 201}", "x" * 200),
+            (f"Não juntei: {inicio} usa lista[str]\ne avisa @fulano <b>", "usa listastr e avisa fulano b"),
+        )
+        for dita, regra in casos:
+            with self.subTest(dita=dita):
+                self.assertEqual(self.nota_da_falha(dita), f"falha ao atualizar o ramo. Barrado: {inicio} {regra}")
+
+    def test_segredo_na_recusa_nao_sai_nem_partido_por_letra_invisivel(self):
+        for meio in ("", "\u200b", "\ufe0f", "@"):
+            with self.subTest(meio=ascii(meio)):
+                dita = f"arquivo `a.py` barrado pela regra: usa ghp_A1b2C3d4E5{meio}{'A1b2C3d4E5' * 3}"
+                self.assertIn("Motivo não reconhecido", self.nota_da_falha(dita))
+
     def test_recusa_gravada_pela_mescla_e_reconhecida(self):
         recusa = arvore.Recusa("o conflito em `a` só é resolvido no modo tudo")
         with tempfile.TemporaryDirectory() as pasta, patch.dict(os.environ, OUTPUT_DIR=pasta):

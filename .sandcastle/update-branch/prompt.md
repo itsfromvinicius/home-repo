@@ -45,7 +45,7 @@ New code (a line neither the PR nor the base had) keeps the PR approval only wit
 
 Before finishing, run the tests of every file you touched (`python3 -m unittest <module>`, or the file's own runner). If one fails because of the join, fix it now, in this run.
 
-If you cannot finish, `refusal` must be one line in exactly this form, with the reason in plain Portuguese: ``arquivo `path/of/file` barrado pela regra: why``
+If you cannot finish, `refusal` must be one line in exactly this form, with the reason in plain Portuguese and up to 200 characters: ``arquivo `path/of/file` barrado pela regra: why``
 
 # WHAT YOU MAY WRITE
 

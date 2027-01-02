@@ -15,6 +15,7 @@ SO_ETIQUETA = {RESOLVIDO, PEDIR}
 NOME = r"`[^`\n]+`"
 NOMES = rf"{NOME}(?:, {NOME})*"
 BARRADO = rf"arquivo {NOMES} barrado pela regra: [^\n@<>\[\]]{{1,200}}"
+FORA_DO_AVISO = re.compile(r"[^\w\s`.,;:!?()/'\"+=*#%&$-]")
 RECUSAS = (
     (r"git (?:-C|[a-z-]+) falhou", "Um comando do git falhou"),
     (r"git merge-base não confirmou a relação entre os commits", "O git não relacionou os commits"),
@@ -99,10 +100,17 @@ def causa_registrada():
         for padrao, frase in RECUSAS:
             if achado := re.fullmatch(padrao, recusa[1]):
                 return achado.expand(frase)
-    dita = comeco_do_arquivo("failure_reason.txt").strip()
-    if re.fullmatch(BARRADO, dita) and not achar_na_linha(dita):
+    if dita := barrado_dito(comeco_do_arquivo("failure_reason.txt")):
         return f"Barrado: {dita}"
     return "Motivo não reconhecido; veja a execução"
+
+
+def barrado_dito(texto):
+    achado = re.search(rf"(arquivo {NOMES} barrado pela regra:)(.+)", texto, re.DOTALL)
+    if not achado or achar_na_linha(FORA_DO_AVISO.sub("", texto)):
+        return None
+    regra = " ".join(FORA_DO_AVISO.sub("", achado[2]).split())
+    return f"{achado[1]} {regra[:200].rstrip()}" if regra else None
 
 
 def recusa_publicada(comentarios):
