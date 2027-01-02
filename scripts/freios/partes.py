@@ -113,6 +113,23 @@ def da_parte(testes, medidas, qual, quantas):
     return [teste for teste in testes if donos[modulo(teste)] == qual - 1]
 
 
+def por_nucleo(suite, indice, total, navegador=None):
+    grupos = list(suite)
+    if navegador:
+        conferencia = grupos.pop()
+        custos = navegador.pesos(achatar(grupos))
+    else:
+        custos = pesos(achatar(suite), {"modulos": suite.medidos})
+    donos = dividir(custos, total)
+    meus = [grupo for grupo in grupos if donos[grupo.nome.removeprefix("navegador ")] == indice]
+    if not navegador:
+        return Parte(meus, suite.medidos), None
+    if indice == 0:
+        meus.append(conferencia)
+        conferencia = None
+    return unittest.TestSuite(meus), conferencia
+
+
 def pedida(texto):
     achado = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", texto)
     if not achado or int(achado[1]) > int(achado[2]):
