@@ -67,7 +67,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - No caso comum, o Registro não exige formulário completo nem parecer. Para mesclar, o laço exige revisão. Com FINDINGS, há [até dois consertos na mesma PR](agents/conserto-na-pr.md).
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova ou mudar trava segue [quem dá o sim](agents/revisao-de-protegido.md).
 - Para registrar o sim no parecer oficial, o chief usa `python3 scripts/crew.py sim <PR> "palavras do dono"` ([detalhes](agents/revisao-de-protegido.md)). Não vale em comentário de issue, corpo, etiqueta ou commit com conteúdo novo. O registro documenta o sim, não autentica a pessoa: a conta é compartilhada com a automação.
-- A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
+- A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. `Closes` exige `Entrega: integral <SHA>` ou `falta só a prova` ([1D](fabrica-mapa.md)).
 
 ## Etapa pedida
 

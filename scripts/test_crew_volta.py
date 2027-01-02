@@ -2,6 +2,7 @@ import http.client
 import socket
 import threading
 import unittest
+import urllib.parse
 from unittest import mock
 
 from scripts.test_crew import CrewCase
@@ -19,7 +20,7 @@ class GitHubSimulado:
 
     def __init__(self):
         self.issues, self.comentarios, self.prs, self.fechadas_por = {}, {}, {}, {}
-        self.citadas = {}
+        self.citadas, self.depende = {}, {}
 
     def pedir(self, metodo, caminho, corpo=None):
         assert metodo == "GET", "o painel não escreve no GitHub"
@@ -33,6 +34,8 @@ class GitHubSimulado:
 
     def todas(self, caminho):
         numero = int(caminho.split("/")[1])
+        if caminho.endswith("/dependencies/blocked_by"):
+            return [self.issues[n] for n in self.depende.get(numero, [])]
         if not caminho.endswith("/timeline"):
             return self.comentarios.get(numero, [])
         rota = "https://api.github.com/repos/%s/pulls/%d"
@@ -70,6 +73,7 @@ class GitHubSimulado:
                     stateReason=razao and razao.upper(),
                     closedAt=item.get("closed_at"),
                     author=autor,
+                    labels=dict(nodes=[dict(name=nome) for nome in item.get("etiquetas", [])]),
                 )
             )
         pagina = dict(hasNextPage=inicio + 2 < len(itens), endCursor=str(inicio + 2))
@@ -87,6 +91,31 @@ class GitHubSimulado:
             state="open",
             user=campos.get("autor", ROBO),
         )
+
+    def parar(self, numero, *etiquetas):
+        self.issues[numero]["etiquetas"] = list(etiquetas)
+
+    def pr_aberta(self, numero, *etiquetas):
+        pedido, casa = numero + 2000, dict(full_name=REPO)
+        self.prs[pedido] = dict(
+            number=pedido,
+            state="open",
+            body="Built unattended by [this run](https://github.com/%s/actions/runs/99)." % REPO,
+            head=dict(ref="agent/issue-%d-99" % numero, sha="b" * 40, repo=casa),
+            base=dict(ref="main", repo=casa),
+            user=ROBO,
+            labels=[dict(name=nome) for nome in etiquetas],
+        )
+        self.citadas[numero] = [pedido]
+        return pedido
+
+    def estado_da_pr(self, pedido, motivo, quem, head="b" * 40):
+        corpo = "<!-- fabrica:parada-da-pr -->\n**Estado da PR** · `%s`\n\n- Motivo: %s\n- Quem resolve: %s"
+        self.comentarios[pedido] = [dict(body=corpo % (head, motivo, quem), user=ROBO)]
+
+    def recibo(self, numero, causa, autor=ROBO):
+        marca = "<!-- fabrica:tentativa head= causa=%s chave=x travada=nao execucao=1:1 -->"
+        self.comentarios[numero] = [dict(body=marca % urllib.parse.quote(causa), user=autor)]
 
     def fim(self, spec, numeros, selo=SELO):
         texto = "<!-- tarefas-prontas:%s -->\nTarefas: %s." % (selo, ", ".join("#%d" % n for n in numeros))
@@ -175,7 +204,11 @@ class Painel(VoltaCase):
         corpo = self.painel()
         self.assertIn("<b>1</b> entrega para testar", corpo)
         self.assertNotIn("Tudo ficou pronto", corpo)
-        self.assertNotIn("Painel com o resultado", corpo)
+        self.assertNotIn("Painel com o resultado", corpo.split('id="aberto"')[0])
+        self.assertIn('href="#aberto"><b>1</b> sem terminar</a>', corpo)
+        aberto = corpo.split('id="aberto"')[1]
+        self.assertIn("Painel com o resultado", aberto)
+        self.assertIn("Foi fechada sem a mudança entrar na versão principal.", aberto)
 
     def test_entrega_da_fabrica_com_refs_conta_depois_de_concluida(self):
         self.pedido()
@@ -269,7 +302,9 @@ class Leitura(VoltaCase):
         with mock.patch.object(self.volta, "conectar", cai), mock.patch("sys.stderr") as erro:
             self.volta.girar(parar)
         self.assertIn("caiu", str(erro.write.call_args))
-        self.assertEqual(self.abrir()[2], antes)
+        depois = self.abrir()[2]
+        self.assertIn(antes[antes.index('<p class="lido">') :], depois)
+        self.assertIn("<li>Servidor que se atualiza</li>", depois)
 
     def test_le_em_segundo_plano(self):
         self.pedido()
@@ -291,7 +326,7 @@ class Leitura(VoltaCase):
     def test_sem_endereco_do_github_nao_le(self):
         with mock.patch.object(self.volta, "conectar", lambda: None):
             self.volta.atualizar()
-        self.assertIn("Ainda não li o GitHub.", self.abrir()[2])
+        self.assertIn("Não consegui ler o GitHub.", self.abrir()[2])
 
     def test_confere_o_endereco_e_usa_o_estilo_da_casa(self):
         self.assertEqual(self.abrir(host="outro.teste")[0], 403)

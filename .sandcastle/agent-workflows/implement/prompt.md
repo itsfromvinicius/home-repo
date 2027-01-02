@@ -8,7 +8,8 @@ request, even with commits made. So:
 - Write /tmp/pr-body.md as soon as the checks pass, before mutation or extra
   measurements, and update it afterwards.
 - With 10 minutes left, stop working: commit what is done, finish /tmp/pr-body.md,
-  declare the delivery parcial (see Entrega below) if any proof is missing, and end.
+  declare the delivery parcial (see Entrega below) if anything asked is not built and
+  tested, and end.
 
 Your ticket is /tmp/ticket.md: the issue, then comments from people with write
 access, including the explore run's findings. Read those findings before you
@@ -98,10 +99,21 @@ between the ten card fields and that heading.
   output of `git rev-parse HEAD`. Recheck after any further commit.
 - Only if **every** issue criterion is built and tested and the one thing left
   is proof from a real case that you cannot run before the merge, write
-  `Entrega: falta só a prova` and name that proof on the next line. The factory
-  then releases whatever waits for this issue, and the issue stays open.
+  `Entrega: falta só a prova`. Under it, with no blank line, write
+  `Primeiro caso real: <which case it will be and how to check it>`. The pull
+  request then closes the issue when it enters main, so the proof lives in the PR.
 - Otherwise, including when in doubt, write `Entrega: parcial` and explain
-  on the next line what remains to be done or proved.
+  on the next line what remains to be built. The issue stays open. Parcial is
+  only for something asked and not built: proof that can only exist after the
+  merge is not parcial.
+
+One example of each:
+
+    Entrega: falta só a prova
+    Primeiro caso real: the next issue labelled agent:research; check that its job is green.
+
+    Entrega: parcial
+    Falta construir a tela que assina; o conferidor está pronto e testado.
 
 Write only one of these. The word `parcial` anywhere in the body makes
 this a reference only, even alongside an integral declaration.
