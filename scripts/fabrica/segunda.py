@@ -43,12 +43,16 @@ def lidos_pela_revisao(comentarios):
     return vistos
 
 
+def so_o_mudado(patch):
+    return [linha for linha in patch.splitlines() if linha.startswith(("+", "-"))]
+
+
 def codigo_da_proposta(cliente, base, sha):
     arquivos = cliente.pedir("GET", f"compare/{base}...{sha}")["files"]
     if len(arquivos) >= CHEIA:
         return None
     return {
-        um["filename"]: re.sub(r"(?m)^@@.*$", "@@", um["patch"]) if "patch" in um else um.get("sha")
+        um["filename"]: so_o_mudado(um["patch"]) if "patch" in um else um.get("sha")
         for um in arquivos
         if e_codigo(um["filename"])
     }

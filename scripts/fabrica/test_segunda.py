@@ -52,7 +52,7 @@ class Teto(unittest.TestCase):
         api = GitHub(NOVO, [parecer(LIDO), guardada(NOVO)])
         for atual in ("", None, "99"):
             with self.subTest(atual=atual):
-                self.assertIn(SEM_TERCEIRA, teto(api, LIDO, LIDO, atual=atual))
+                self.assertIn(SEM_TERCEIRA, str(teto(api, LIDO, LIDO, atual=atual)))
 
     def test_destrava_nao_desconta_a_propria_execucao_que_entregou_parecer(self):
         pedida = {"body": f"<!-- fabrica:segunda {NOVO} -->", "user": ROBO}
@@ -88,11 +88,11 @@ class Segunda(unittest.TestCase):
 
     def test_juntar_a_main_texto_e_teste_nao_sao_motivo(self):
         antes = [arquivo("scripts/x.py", "@@ -1 +1 @@\n-a\n+b")]
-        juntada = [arquivo("scripts/x.py", "@@ -9 +9 @@\n-a\n+b")]
+        juntada = [arquivo("scripts/x.py", "@@ -9 +9 @@\n vizinha que a main mudou\n-a\n+b")]
         prova = [*juntada, arquivo("docs/a.md", "+x"), arquivo("scripts/test_x.py", "+y")]
         for depois in (antes, juntada, prova):
             with self.subTest(depois=depois):
-                self.assertIn("sem motivo", self.depois_da_primeira(antes, depois))
+                self.assertIn("sem motivo", str(self.depois_da_primeira(antes, depois)))
 
     def test_codigo_novo_e_motivo(self):
         antes = [arquivo("scripts/x.py", "@@ -1 +1 @@\n+b")]
