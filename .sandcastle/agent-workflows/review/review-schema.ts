@@ -92,7 +92,7 @@ export const reviewSchema = z
       .array(oneLine)
       .max(10)
       .describe(
-        "Proof that can only exist after the merge; it sends the pull request to the owner. Proof that is missing and possible now is a finding of 5 or more instead. Empty when nothing is missing.",
+        "Proof that can only exist after the merge; docs/agents/revisao-de-protegido.md says when it needs the owner. Proof that is missing and possible now is a finding of 5 or more instead. Empty when nothing is missing.",
       ),
     fixed: z
       .array(

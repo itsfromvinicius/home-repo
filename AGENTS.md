@@ -11,6 +11,8 @@ Prove nesta ordem:
 2. `python scripts/freios/freios.py --tudo --sem-testes` (docs/freios.md).
 3. `python -m scripts.mutar` só nas linhas alteradas (skill mutation-testing).
 
+Quem dá o sim na mescla: docs/agents/revisao-de-protegido.md.
+
 Preserve entradas públicas sem ciclos e teto de 20 mil bytes; acima disso não cresça. Veja CODING_STANDARDS.md. Tela: navegador real (docs/agents/agent-browser.md). Bug obscuro: diagnosing-bugs.
 
 Antes de perguntar, wiki/index.md. Dados pessoais só fora do Git via scripts/pessoal.py e sincronizar. Post: docs/post-do-x.md. Outro repo ou delegação: docs/outros-repos.md. Documente no repo alvo (docs/agents/); assunto local ou transversal aqui, GLOSSARY.md. Tickets: docs/agents/issue-tracker.md. Skill nova só a pedido.

@@ -56,9 +56,9 @@ flowchart TB
 
 O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
 
-A revisão também responde `Funciona: sim | não | não deu para ver | só texto`, usando a mudança (`scripts/fabrica/funciona.py`). Resposta incompleta volta uma vez à mesma sessão. `não`, ou resposta ainda incompleta, para a PR sem outra review. O resultado fica no alto da PR.
+A review usa a mudança e diz no alto da PR se ela `Funciona` (`funciona.py`). Resposta incompleta volta uma vez; `não`, ou incompleta de novo, para a PR.
 
-Não há terceira review. A porta continua pedindo o sim do dono (`needs-a-human`) quando a PR muda trava ou instrução dos agentes.
+Não há terceira review. A porta pede o sim do dono (`needs-a-human`) só nos casos de [quem dá o sim](agents/revisao-de-protegido.md#quem-dá-o-sim).
 
 ### 1C. Da porta até a main
 
@@ -69,7 +69,11 @@ flowchart TB
   B -- "não" --> D{"Checks"}
   D -- "vermelho por causa da PR" --> F["implement-pr (Sonnet 5.6)"]:::run
   D -- "verdes" --> E{"Que arquivo muda?"}
-  E -- "comum" --> M["Mesclada"]:::ok
+  E -- "comum, ou coberto pelo sim do pedido" --> M["Mesclada"]:::ok
+  M -- "prova só depois da mescla" --> P{"Primeiro caso real (agent-conferir)"}:::wait
+  P -- "passou" --> OK["fabrica:conferida"]:::ok
+  P -- "falhou" --> DF["PR que desfaz e fabrica:conserto"]:::run
+  P -- "3 dias sem resultado" --> K["agent:blocked: chief"]:::stop
   E -- "perigoso, sem prova" --> Q["review escreve o teste e conserta o defeito (Opus 5.6)"]:::run
   Q --> Z
   Q -- "não conseguiu" --> R["implement-pr escreve só teste (Sonnet 5.6)"]:::run
@@ -78,8 +82,7 @@ flowchart TB
   Z -- "não: volta com a saída, no teto de 2 consertos" --> R
   Z -- "teto gasto" --> X["agent:blocked com o motivo"]:::stop
   E -- "perigoso e muda workflow, sem prova" --> Y["agent:blocked: chief registra a prova"]:::stop
-  E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
-  E -- "perigoso, só falta o sim para adiar a prova" --> N
+  E -- "um caso de quem dá o sim, sem o sim" --> N["needs-a-human"]:::dono
   N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
   S --> T["A Fábrica retira a etiqueta"]:::ok
   T --> G{"Checks verdes?"}
@@ -95,7 +98,7 @@ flowchart TB
 
 Falta de prova não abre review. Quem revisa escreve o teste na mesma revisão e conserta o defeito que ele revelar. Se não conseguir, o implement-pr tenta, mexendo só em arquivos de teste (`scripts/**/test_*.py`); qualquer outro arquivo não é publicado. Nos dois casos um script mede: o teste falha por asserção sem a mudança e passa com ela (`scripts/fabrica/prova_pedida.py`). O teste entra na suíte de todas as PRs.
 
-Prova que só cabe depois do merge, em arquivo perigoso, pede o sim. Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente em PR que muda workflow, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
+Prova que só cabe depois do merge, em arquivo perigoso, só pede o sim [fora do pedido autorizado](agents/revisao-de-protegido.md#prova-que-só-existe-depois-da-mescla). Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente em PR que muda workflow, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
 
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 
@@ -316,6 +319,7 @@ flowchart TB
 | `agent-spec` | Redige a spec | Opus 5.6 |
 | `agent-tickets` | Divide a spec ou a issue comum em tickets | Opus 5.6 |
 | `agent-loop` | Decide o próximo passo da PR | código |
+| `agent-conferir` | Confere o primeiro caso real de PR já mesclada | código |
 | `agent-sino` | Avisa o `agent-loop` de que a PR mudou, sem chave nem permissão | código |
 | `agent-chaves` | Confere onde as chaves moram antes de abrir a pasta de workflows | código |
 | `agent-promote-behind` | Atualiza PR atrasada e pede o conflito | código |
