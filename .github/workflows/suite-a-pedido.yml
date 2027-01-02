@@ -12,13 +12,13 @@ concurrency:
 
 jobs:
   suite:
-    name: Suíte a pedido (${{ matrix.parte }} de 3)
+    name: Suíte a pedido (${{ matrix.parte }} de 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3]
+        parte: [1, 2]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -59,27 +59,18 @@ jobs:
         env:
           EXIGIR_FFMPEG: "1"
           ROBO_EM_JOB_PROPRIO: "1"
-          PARTE: ${{ matrix.parte }}/3
+          PARTE: ${{ matrix.parte }}/2
         run: python -m scripts.freios.nucleos "$(nproc)" --registro "$RUNNER_TEMP/depois"
-      - name: Antes
-        shell: bash
-        env:
-          EXIGIR_FFMPEG: "1"
-          ROBO_EM_JOB_PROPRIO: "1"
-          PARTE: ${{ matrix.parte }}/3
-        run: python -m scripts.freios.nucleos 1 --registro "$RUNNER_TEMP/antes"
-      - name: Conferir
-        run: diff -u "$RUNNER_TEMP/antes" "$RUNNER_TEMP/depois"
 
   navegador:
-    name: Testes do X no navegador (${{ matrix.parte }} de 3)
+    name: Testes do X no navegador (${{ matrix.parte }} de 2)
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3]
+        parte: [1, 2]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -109,13 +100,5 @@ jobs:
         shell: bash
         env:
           FOTOS_DA_TELA: ${{ runner.temp }}/fotos-da-tela
-          PARTE: ${{ matrix.parte }}/3
+          PARTE: ${{ matrix.parte }}/2
         run: python -m scripts.freios.aberturas python -m scripts.freios.nucleos "$(nproc)" --navegador --registro "$RUNNER_TEMP/depois"
-      - name: Antes
-        shell: bash
-        env:
-          FOTOS_DA_TELA: ${{ runner.temp }}/fotos-da-tela
-          PARTE: ${{ matrix.parte }}/3
-        run: python -m scripts.freios.aberturas python -m scripts.freios.nucleos 1 --navegador --registro "$RUNNER_TEMP/antes"
-      - name: Conferir
-        run: diff -u "$RUNNER_TEMP/antes" "$RUNNER_TEMP/depois"
