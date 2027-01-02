@@ -265,6 +265,12 @@ class Mesclar(unittest.TestCase):
         with self.assertRaisesRegex(crew.Fail, "não há pedido"):
             self.pedir(cancelar=True)
 
+    def test_pr_que_espera_conserto_nao_e_juntada(self):
+        self.assertTrue(self.pedir()["ok"])
+        self.pr.update(mergeStateStatus="CLEAN", labels=[{"name": "fabrica:espera-conserto"}])
+        self.rodadas(1)
+        self.assertEqual([], self.chamadas)
+
     def test_recusa_pedido_de_worker_sha_curto_e_commit_que_nao_e_o_head(self):
         for sha, motivo in ((None, "SHA inteiro"), (SHA[:8], "SHA inteiro"), (OUTRO, "o head mudou")):
             with self.subTest(motivo), self.assertRaisesRegex(crew.Fail, motivo):

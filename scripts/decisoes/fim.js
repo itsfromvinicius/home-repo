@@ -21,12 +21,12 @@
     ]);
   }
 
-  async function encerrar(onde) {
+  async function encerrar(onde, conversa) {
     anotador.fechar();
     await envio.tentar();
     await envio.quieta();
     if (envio.fila().length) throw new Error("há coisa sua ainda não enviada");
-    if (globalThis.Conversa)
+    if (conversa)
       await envio.pedir("/api/conversa", {
         evento: onde.evento,
         texto: "",
@@ -39,7 +39,7 @@
     if (volta) globalThis.location.assign(volta);
   }
 
-  function botaoDeEncerrar({ respostas, lista, volta, falhar }) {
+  function botaoDeEncerrar({ respostas, lista, volta, conversa, falhar }) {
     const rodada = rodadaDe(respostas, lista);
     const jaFoi = envio.guardado(ENCERRADA) === rodada;
     if (jaFoi)
@@ -51,7 +51,7 @@
       feito.disabled = true;
       feito.textContent = "Salvando";
       try {
-        await encerrar(onde);
+        await encerrar(onde, conversa);
       } catch (erro) {
         feito.disabled = false;
         feito.textContent = "Encerrar";
@@ -72,15 +72,46 @@
     return [criar("h2", titulo), lista];
   }
 
+  function atalhoDoPainel() {
+    const feito = criar("a", "Painel da volta", "opcao");
+    feito.href = "/volta";
+    feito.dataset.livre = "";
+    return feito;
+  }
+
+  const liberadas = new Set();
+  let verGuardadas = false;
+
+  function fila({ faltam, guardadas, teto }, depois) {
+    if (verGuardadas)
+      for (const { id } of guardadas) {
+        liberadas.add(id);
+        depois.delete(id);
+      }
+    verGuardadas = false;
+    const vistas = guardadas.filter((d) => liberadas.has(d.id));
+    return { faltam: [...faltam, ...vistas], esperam: guardadas.length - vistas.length, teto };
+  }
+
+  function avisoDoTeto({ esperam, teto, reler }) {
+    if (!esperam) return [];
+    const quantas = esperam === 1 ? "Mais 1 fica para amanhã." : "Mais " + esperam + " ficam para amanhã.";
+    const limite = " O limite é de " + teto + (teto === 1 ? " resposta" : " respostas") + " por dia.";
+    const verAgora = botao("Ver agora", "opcao", () => {
+      verGuardadas = true;
+      reler();
+    });
+    return [criar("p", quantas + limite), verAgora];
+  }
+
   function pintar(tudo) {
     const { respostas, depois, esperam, lista } = tudo;
     const fim = recibo.fecho(respostas, notas.presas());
     const feito = [criar("h1", fim.titulo, fim.classe)];
     if (fim.fim) feito.push(criar("p", fim.fim, "fecho"));
+    if (!depois && !esperam && fim.classe !== "nao") feito.push(criar("p", "Nada depende de você agora.", "fecho"));
     if (depois) feito.push(botao("Ver as que deixei para depois (" + depois + ")", "opcao", tudo.verDepois));
-    feito.push(botaoDeEncerrar(tudo));
-    if (esperam)
-      feito.push(criar("p", esperam === 1 ? "Mais 1 fica para amanhã." : "Mais " + esperam + " ficam para amanhã."));
+    feito.push(...avisoDoTeto(tudo), botaoDeEncerrar(tudo), atalhoDoPainel());
     const linhas = respostas.map((r) => {
       const linha = recibo.linha(r, () => tudo.trocar(r.id));
       linha.dataset.decisao = r.id;
@@ -96,5 +127,5 @@
     return feito;
   }
 
-  globalThis.fim = { pintar };
+  globalThis.fim = { fila, pintar };
 })();

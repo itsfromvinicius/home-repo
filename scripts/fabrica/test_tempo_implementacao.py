@@ -45,7 +45,8 @@ class Publicacao(unittest.TestCase):
             "anterior.md": (resumo(integral.replace("<SHA>", anterior)), "Refs"),
             "ausente.md": (resumo("Sem declaração."), "Refs"),
             "falta-prova.md": (resumo(falta_a_prova, "caso real."), "Refs"),
-            "ressalva.md": (resumo(certa + "\nProva parcial."), "Refs"),
+            "ressalva.md": (resumo(certa + "\nProva parcial."), "Closes"),
+            "dupla.md": (resumo(certa + "\nEntrega: parcial"), "Refs"),
             "pendente.md": (resumo(certa, "critério 2 não verificado"), "Refs"),
             "duvida.md": (resumo(certa, "talvez nada"), "Refs"),
             "sem-cartao.md": (certa, "Refs"),
@@ -60,9 +61,7 @@ class Publicacao(unittest.TestCase):
                 self.conferir_publicacao(nome, recebido, link)
 
     def conferir_publicacao(self, nome, head, link):
-        passo = comando("publish", "Open the pull request").replace(
-            "${{ github.event.repository.default_branch }}", "main"
-        )
+        passo = comando("publish", "Open the pull request")
         shell = """
         gh() {
           [[ $1 == issue ]] && return 0
@@ -75,7 +74,7 @@ class Publicacao(unittest.TestCase):
         }
         """
         env = dict(PYTHONPATH=str(RAIZ), HEAD_SHA=head, GH_REPO="a/b", ISSUE_NUMBER="7", BRANCH="pr", RUN_URL="url")
-        env["GITHUB_OUTPUT"] = "saida"
+        env.update(GITHUB_OUTPUT="saida", GITHUB_REF_NAME="main")
         (self.raiz / "pacote" / nome).rename("pr-body.md")
         subprocess.run(["bash", "-c", shell + passo.replace("/tmp/", "./")], env=env, check=True)
         linhas = Path("publicado").read_text(encoding="utf-8").splitlines()
@@ -142,7 +141,7 @@ class Tempo(unittest.TestCase):
             "when in doubt, write `Entrega: parcial`",
             "what remains to be built",
             "proof that can only exist after the merge is not parcial",
-            "The word `parcial` anywhere in the body",
+            "Only the `Entrega` field decides",
         ):
             self.assertIn(regra, prompt)
 

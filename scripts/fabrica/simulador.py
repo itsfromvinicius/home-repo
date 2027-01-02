@@ -15,6 +15,13 @@ class Interrompido(BaseException):
     pass
 
 
+class GitHubSimulado:
+    def __init__(self, *simuladores):
+        self.repos = {um.repositorio: um for um in simuladores}
+        for um in simuladores:
+            um.github = self
+
+
 class Simulador:
     def __init__(self, repositorio, recursos):
         self.repositorio = repositorio
@@ -23,6 +30,9 @@ class Simulador:
         self._trocas = {}
         self._falha = None
         self._cortar = False
+
+    def em(self, repositorio):
+        return self.github.repos[repositorio]
 
     def trocar_depois(self, rota, mudanca):
         self._trocas[rota] = mudanca

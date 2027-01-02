@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts.fabrica import estado, passo_do_mapa
+from scripts.fabrica import estado, passo_do_mapa, pergunta_do_dono
 from scripts.fabrica.contexto_mapa import rodape
 from scripts.fabrica.entrega import Recusa, conferir_texto, exigir_sem_segredo
 
@@ -42,7 +42,8 @@ def aprendizado(item):
 
 def arquivos(item):
     tipo = item["kind"]
-    material = {c: v for c, v in item["material"].items() if c != "learning" or tipo == "prototype"}
+    fora = "escolha" if tipo == "prototype" else "learning"
+    material = {c: v for c, v in item["material"].items() if c != fora}
     if tipo == "research" and set(material) == {"texto"}:
         return {"ETAPA.md": texto(material["texto"])}
     if tipo == "prototype" and set(material) == {"html"}:
@@ -53,6 +54,25 @@ def arquivos(item):
         partes = [f"## {titulo}\n\n{texto(material[chave])}" for chave, titulo in MEDICAO.items()]
         return {"ETAPA.md": "\n\n".join(partes) + "\n"}
     raise Recusa("campos inesperados ou ausentes na etapa")
+
+
+SEM_ESCOLHA = "este protótipo serve ou o que muda nele?"
+
+
+def pergunta_da_escolha(item):
+    dados = item["material"].get("escolha")
+    if item["kind"] != "prototype" or dados is None:
+        return ""
+    if not pergunta_do_dono.valida(dados):
+        raise Recusa("escolha inválida")
+    return f"Decisão nova: {dados['pergunta']}\n\n{pergunta_do_dono.escrever(dados)}"
+
+
+def decisao_da_etapa(etapa, aprendido, escolha):
+    tipo, linha = aprendido
+    if etapa == "prototype" and not escolha:
+        return f"\n\nDecisão nova: {SEM_ESCOLHA}"
+    return f"\n\nDecisão nova: {linha}" if tipo == "product" else ""
 
 
 def resposta(item, fonte):
@@ -82,7 +102,10 @@ def api(caminho, **dados):
     args = ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{caminho}"]
     if dados:
         args.extend(["--input", "-"])
-    feito = subprocess.run(args, input=json.dumps(dados), capture_output=True, text=True, check=True)
+    feito = subprocess.run(args, input=json.dumps(dados), capture_output=True, text=True, check=False)
+    if feito.returncode:
+        sys.stderr.write(feito.stderr)
+        feito.check_returncode()
     return json.loads(feito.stdout)
 
 
@@ -108,6 +131,11 @@ def comentar(n, comentario, versao):
     publicado = api(f"issues/{n}/comments", body=comentario)
     if versao and (motivo := passo_do_mapa.concluir(n, publicado, comentario)):
         api(f"issues/{n}/comments", body=f"Etapa não fechada: {motivo}.")
+
+
+def comentar_escolha(n, escolha):
+    if escolha:
+        comentar(n, escolha, None)
 
 
 def pedido_tecnico(repo, n, fonte, aprendido):
@@ -143,14 +171,15 @@ def publicar(item, repo, base):
         versao = json.loads(os.getenv("VERSOES", "{}")).get(f"mapa:{n}")
     if versao:
         comentario += f"\n\n<!-- mapa:{versao} -->"
-    if tipo == "product":
-        comentario += f"\n\nPergunta ao dono: {linha}"
-    privacidade([titulo, *material, *material.values(), comentario, pedido, corpo])
+    escolha = pergunta_da_escolha(item)
+    comentario += decisao_da_etapa(item["kind"], (tipo, linha), escolha)
+    privacidade([titulo, *material, *material.values(), comentario, pedido, corpo, escolha])
     if not guardar(ramo, base, titulo, material):
         print(f"::warning::Já existe {ramo}. Confira o comentário antes de retomar.")
         estado.main("issue", str(n), estado.BLOQUEIO)
         return
     comentar(n, comentario, versao)
+    comentar_escolha(n, escolha)
     if pedido:
         abrir(repo, n, pedido, corpo)
     if item["kind"] == "prototype" or tipo == "product":

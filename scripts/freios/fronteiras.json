@@ -25,6 +25,7 @@
       "common.ts",
       "extraction-prompt.ts",
       "owner-areas.ts",
+      "owner-question.ts",
       "run-with-extraction.ts"
     ],
     "scripts/aprender": [
@@ -47,6 +48,7 @@
       "agente",
       "espera_fluxo",
       "painel_da_volta",
+      "paradas_do_dono",
       "porta",
       "rigor"
     ],
@@ -59,13 +61,16 @@
       "github_api",
       "instalar",
       "links",
+      "listas_juntadas",
       "registrar_na_pr",
       "registro_da_pr",
       "registro_texto",
       "saida_utf8",
-      "segredo"
+      "segredo",
+      "sim_no_pedido"
     ],
     "scripts/mutar": [
+      "ligados",
       "relatorio"
     ],
     "scripts/video": [

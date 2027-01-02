@@ -7,11 +7,21 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import depois_das_revisoes, prova_pedida, registro_do_revisor, reserva_pr, rigor, travas
-from scripts.fabrica import ultima_revisao
+from scripts.fabrica import (
+    depois_das_revisoes,
+    prova_de_tela,
+    prova_pedida,
+    registro_do_revisor,
+    reserva_pr,
+    rigor,
+    travas,
+    ultima_revisao,
+)
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, mexidos_no_conserto
 from scripts.fabrica.observador import Alvo, executar
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -26,7 +36,7 @@ from scripts.freios.registro_texto import valores_de
 ENTREGA = Path("/tmp/delivery/pr-reply.md")
 LINHA = re.compile(r"^- Achado (\d+):")
 FECHADO = re.compile(r"^- Achado \d+: fechado \| Commit: ([0-9a-f]{7,40}) \| (Teste|Prova): (\S.*)$")
-TESTE = re.compile(r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+")
+TESTE = re.compile(f"{prova_pedida.DE_PYTHON}|{prova_pedida.DE_TELA}")
 MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
@@ -66,6 +76,8 @@ def testes_citados(fechos):
 
 def falhava_e_passa(teste, inicial, ponta):
     try:
+        if "/" in teste:
+            return prova_de_tela.falhava_e_passa(teste, inicial, ponta)
         antes = executar(inicial, "", Alvo(teste, ponta))[1]
         return antes == "asserção" and executar(ponta, "", Alvo(teste, ponta))[1] == "passou"
     except subprocess.CalledProcessError:
@@ -75,8 +87,11 @@ def falhava_e_passa(teste, inicial, ponta):
 def medir_prova(teste, base, ponta):
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as eco:
         try:
-            antes = executar(base, "", Alvo(teste, ponta, eco))[1]
-            depois = executar(ponta, "", Alvo(teste, ponta, eco))[1]
+            if "/" in teste:
+                antes, depois = prova_de_tela.medir(teste, base, ponta, eco)
+            else:
+                antes = executar(base, "", Alvo(teste, ponta, eco))[1]
+                depois = executar(ponta, "", Alvo(teste, ponta, eco))[1]
         except subprocess.CalledProcessError:
             antes = depois = "erro"
         eco.seek(0)
@@ -141,10 +156,17 @@ def commits_do_conserto(inicial, ponta):
     return git("rev-list", "--no-merges", ponta, f"^{inicial}", "^refs/remotes/origin/main").split()
 
 
+def dispensa(ambiente, regra):
+    cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
+    return regra(cliente, numero, ler_pr(cliente, numero))
+
+
 def registrar(ambiente, registro, provas=""):
     textos = textos_do_registro(registro)
     campos = {nome: valores_de(textos, nome)[-1] for nome in ("Risco", "Muda o produto", "Exige pessoa")}
-    pessoa = "sim" if SO_DEPOIS in registro else campos["Exige pessoa"]
+    pessoa = (
+        "sim" if SO_DEPOIS in registro and not dispensa(ambiente, sim_no_pedido.adia_prova) else campos["Exige pessoa"]
+    )
     achados, nota = Path("/tmp/achados.json"), Path("/tmp/achados.md")
     achados.write_text("[]", encoding="utf-8")
     nota.write_text(
@@ -156,16 +178,21 @@ def registrar(ambiente, registro, provas=""):
     comando += ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["LEFT_SHA"], "--autor", "agent-implement-pr"]
     comando += ["--revisor", f"conserto conferido (execução {ambiente['GITHUB_RUN_ID']})", "--risco", campos["Risco"]]
     comando += ["--muda-produto", campos["Muda o produto"], "--exige-pessoa", pessoa]
+    comando += sim_no_pedido.porta_herdada([textos])
     comando += ["--achados", str(achados), "--nota", str(nota)]
     dito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", check=False).stdout
     if "Publicado; " not in dito:
         raise registro_do_revisor.Recusa("o registrador não confirmou a publicação")
 
 
+def de_teste_da_suite(ponta, nome):
+    return ultima_revisao.de_teste(nome) or (ultima_revisao.de_tela(nome) and prova_de_tela.roda_na_suite(ponta, nome))
+
+
 def recusar_fora_do_teste(ambiente):
-    cliente, numero, head = Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"]
+    cliente, numero, head = (Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"])
     mexidos = mexidos_no_conserto(head, ambiente["LEFT_SHA"])
-    fora = [nome for nome in mexidos if not ultima_revisao.de_teste(nome)]
+    fora = [nome for nome in mexidos if not de_teste_da_suite(ambiente["LEFT_SHA"], nome)]
     if not fora:
         return False
     dados = ler_pr(cliente, numero)
@@ -182,7 +209,9 @@ def recusar_fora_do_teste(ambiente):
 def avisar(ambiente):
     if recusar_fora_do_teste(ambiente):
         sys.exit(RECUSADO)
-    if not travas.muda_trava(mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])):
+    mexidos = mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
+    decide = any(map(sim_no_pedido.decide_a_mescla, mexidos))
+    if not (decide or travas.muda_trava(mexidos)) or dispensa(ambiente, sim_no_pedido.cobre):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
     frase = re.sub(r"[^\w ,.:;()/-]", "", ditas[-1])[:200] if ditas else "o robô não disse; leia o diff"
@@ -199,7 +228,7 @@ def dizer_por_que_nao(ambiente, motivo, aberta):
 
 
 def decidir(ambiente):
-    cliente, inicial, ponta = Cliente(ambiente), ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
+    cliente, inicial, ponta = (Cliente(ambiente), ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
     dados = ler_pr(cliente, ambiente["PR_NUMBER"])
     if dados["head"] != ponta:
         return print("a PR recebeu outro commit: o conserto não libera nada")
@@ -259,7 +288,7 @@ def decidir_da_pessoa(cliente, ambiente, dados, caso):
 
 
 def base_da_pessoa(ambiente):
-    cliente, numero, inicial = Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"]
+    cliente, numero, inicial = (Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"])
     dados = ler_pr(cliente, numero)
     origem = prova_pedida.origem_do_conserto(cliente, numero, dados, inicial)
     if not origem or not (feito := prova_pedida.da_pessoa(cliente, numero, dados, origem)):
@@ -271,7 +300,7 @@ def base_da_pessoa(ambiente):
 def com_a_principal(revisado, ponta):
     principal = git("merge-base", "refs/remotes/origin/main", ponta).strip()
     try:
-        arvore = git("merge-tree", "--write-tree", revisado, principal).split()[0]
+        arvore = git("merge-tree", "--write-tree", "-X", "ours", revisado, principal).split()[0]
     except subprocess.CalledProcessError:
         return revisado
     quem = ["-c", f"user.name={IDENTIDADE['GIT_COMMITTER_NAME']}"]
@@ -289,4 +318,5 @@ def medir(ambiente):
 
 
 if __name__ == "__main__":
-    {"base": base_da_pessoa, "medir": medir, "avisar": avisar, "decidir": decidir}[sys.argv[1]](dict(os.environ))
+    acoes = {"base": base_da_pessoa, "medir": medir, "avisar": avisar, "decidir": decidir}
+    acoes[sys.argv[1]](dict(rt.entrar(os.environ)))

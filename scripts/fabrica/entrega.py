@@ -1,11 +1,13 @@
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import corpo_da_pr, fluxos, liberacao, porteiro
+from scripts.fabrica import corpo_da_pr, fluxos, liberacao, mudanca_de_fluxo, porteiro
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import QUEM_REGISTRA, ErroDoGitHub
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
@@ -22,7 +24,8 @@ SECAO_MEDIDA = (
 MEDICAO_NO_FIM = re.compile(rf"{SECAO_MEDIDA}\s*\Z", re.M)
 PNG = b"\x89PNG\r\n\x1a\n"
 DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
-MEDICAO_E_CAMPOS = re.compile(rf"{SECAO_MEDIDA}(?=(?:\s*\*\*(?:{'|'.join(DO_REGISTRO)}):\*\* .*)*\s*\Z)", re.M)
+MOTIVO_DO_REFS = "**Por que Refs:** "
+LINHA_DO_MOTIVO = re.compile(rf"\n*^{re.escape(MOTIVO_DO_REFS)}.*$", re.M)
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
 PROVA_DO_REVISOR = "/tmp/prova-do-revisor.json"
 
@@ -52,10 +55,30 @@ def exigir_sem_segredo(nome, texto):
 def conferir_commits(base, novo):
     if subprocess.run(["git", "merge-base", "--is-ancestor", base, novo], check=False).returncode:
         raise Recusa("o agente reescreveu o histórico da branch")
-    faixa = f"{base}..{novo}"
-    exigir_sem_segredo("mensagens de commit", git("log", "--format=%an%n%ae%n%B", faixa))
-    mudancas = git("log", "-p", "-m", "--text", "--no-ext-diff", "--no-textconv", "--format=", faixa)
-    exigir_sem_segredo("commits do agente", "\n".join(linha for linha in mudancas.split("\n") if linha.startswith("+")))
+    try:
+        principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    except subprocess.CalledProcessError:
+        principal = base
+    faixa = (f"{base}..{novo}", f"^{principal}")
+    exigir_sem_segredo("mensagens de commit", git("log", "--format=%an%n%ae%n%B", *faixa))
+    exigir_sem_segredo("commits do agente", "\n".join(linhas_novas(faixa, principal)))
+
+
+def somadas(*diff):
+    saida = git(*diff[:1], "-p", "--text", "--no-ext-diff", "--no-textconv", *diff[1:])
+    return [linha for linha in saida.split("\n") if linha.startswith("+")]
+
+
+def linhas_novas(faixa, principal):
+    linhas = []
+    for linha in git("rev-list", "--parents", *faixa).splitlines():
+        commit, *pais = linha.split()
+        if len(pais) == 2 and da_main(pais[1], principal):
+            da_juncao = set(somadas("diff", pais[1], commit))
+            linhas += [texto for texto in somadas("diff", pais[0], commit) if texto in da_juncao]
+        else:
+            linhas += somadas("log", "-1", "-m", "--format=", commit)
+    return linhas
 
 
 def tem_conteudo(caminho):
@@ -135,7 +158,8 @@ def fluxos_do_commit(commit):
 
 def recusadas_na_entrega(base, novo):
     nomes = mexidos_no_conserto(base, novo)
-    return [porteiro.caminho_seguro(nome) for nome in fluxos.recusados(nomes, lambda: fluxos_do_commit(novo))]
+    barrados = mudanca_de_fluxo.recusados(nomes, lambda: fluxos_do_commit(novo), lambda: fluxos_do_commit(base))
+    return [porteiro.caminho_seguro(nome) for nome in barrados]
 
 
 def conferir_dados(valor):
@@ -191,6 +215,8 @@ def guardar(pasta, base, *textos):
         git("bundle", "create", str(pasta / "commits.bundle"), "HEAD", f"^{base}")
     if any(Path(texto).name == "review-findings.json" for texto in textos):
         textos = (*textos, PROVA_DO_REVISOR)
+    if "RUNNER_TEMP" in os.environ:
+        textos = (*textos, Path(os.environ["RUNNER_TEMP"], "conflito.md"))
     for texto in map(Path, textos):
         if texto.is_file() and not texto.is_symlink():
             shutil.copyfile(texto, pasta / texto.name)
@@ -253,17 +279,48 @@ def texto(*caminhos):
         limpar_texto(caminho)
 
 
-def vinculo(corpo, head):
-    campos = [linha.texto for linha in linhas_que_valem(corpo)]
-    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", MEDICAO_E_CAMPOS.sub("", corpo)):
-        return "Refs"
+def e_parcial(valor):
+    return bool(re.match(r"parcial\b", sem_caixa_nem_acento(valor)))
+
+
+def motivo_do_campo_entrega(valores, head):
+    if valores == [f"integral {head}"]:
+        return None
+    if not valores:
+        return "a PR não tem o campo `Entrega`"
+    if len(valores) > 1:
+        return "a PR tem mais de um campo `Entrega`"
+    if e_parcial(valores[0]):
+        return "o campo `Entrega` diz parcial"
+    return f"o campo `Entrega` não é `integral` do commit final nem `{liberacao.FALTA_SO_A_PROVA}`"
+
+
+def motivo_do_refs(corpo, head):
+    if not re.fullmatch("[0-9a-f]{40}", head):
+        return "o commit da entrega não foi identificado"
     if liberacao.declara_so_a_prova(corpo):
-        return "Refs" if falta_o_caso_real(corpo) else "Closes"
+        return "falta a linha `Primeiro caso real`" if falta_o_caso_real(corpo) else None
+    campos = [linha.texto for linha in linhas_que_valem(corpo)]
+    if motivo := motivo_do_campo_entrega(valores_de(campos, "Entrega"), head):
+        return motivo
     pendencias = valores_de(campos, "Falta provar")
     if pendencias or "para decidir" in map(sem_caixa_nem_acento, campos):
         if [sem_caixa_nem_acento(p) for p in pendencias] != ["nada"]:
-            return "Refs"
-    return "Closes" if valores_de(campos, "Entrega") == [f"integral {head}"] else "Refs"
+            return "o campo `Falta provar` não diz só `nada`"
+    return None
+
+
+def vinculo(corpo, head):
+    return "Refs" if motivo_do_refs(corpo, head) else "Closes"
+
+
+def vincular(corpo, head):
+    faltas = faltas_do_cartao(corpo, formato=False)
+    motivo = "o cartão tem falta: " + "; ".join(faltas) if faltas else motivo_do_refs(corpo, head)
+    corpo = LINHA_DO_MOTIVO.sub("", corpo)
+    if not motivo:
+        return "Closes", corpo
+    return "Refs", f"{corpo.rstrip()}\n\n{MOTIVO_DO_REFS}{sem_palavras_de_fechar(motivo)}.\n"
 
 
 def arrumar(caminho):
@@ -296,7 +353,7 @@ def sem_palavras_de_fechar(texto):
 
 def falta_declarada(linha, head):
     dita = next(iter(valores_de([linha.texto], "Entrega")), "")
-    if re.match(r"parcial\b", sem_caixa_nem_acento(dita)):
+    if e_parcial(dita):
         return "o que falta construir, escrito na entrega."
     if liberacao.declara_so_a_prova(linha.texto):
         return "o primeiro caso real, escrito na PR."
@@ -309,7 +366,7 @@ def paragrafo_da_entrega(linhas, serve=corpo_da_pr.e_entrega):
 
 
 def declaracao_da_execucao(cliente, numero, execucao, head):
-    marca = f"[logs](https://github.com/{cliente.repositorio}/actions/runs/{execucao})"
+    marca = f"[logs](https://github.com/{rt.da_fabrica(cliente.repositorio)}/actions/runs/{execucao})"
     for item in reversed(cliente.todas(f"issues/{numero}/comments")):
         texto = item.get("body") or ""
         if item.get("author_association") in QUEM_REGISTRA and marca in texto:
@@ -348,7 +405,7 @@ def revincular(cliente, numero, execucao, head):
     corpo = redeclarar(antes, declaracao, head)
     if corpo == antes:
         return
-    link = "Refs" if faltas_do_cartao(corpo, formato=False) else vinculo(corpo, head)
+    link, corpo = vincular(corpo, head)
     fim = re.sub(r"(?:Closes|Refs) ", f"{link} ", atual[rodape.start() :], count=1)
     cliente.pedir("PATCH", f"pulls/{numero}", {"body": corpo + fim})
 
@@ -370,10 +427,13 @@ def completar(caminho, head=None):
     if re.search(r"\b(atencao|alta)\b", sem_caixa_nem_acento(corpo)):
         faltam = [linha for linha in faltam if not linha.startswith("**Atenção")]
     if faltam:
-        Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
+        corpo = "\n\n".join([corpo.rstrip(), *faltam]) + "\n"
+        Path(caminho).write_text(corpo, encoding="utf-8")
     if not head:
         return None
-    return "Refs" if faltas_do_cartao(corpo, formato=False) else vinculo(corpo, head)
+    link, corpo = vincular(corpo, head)
+    Path(caminho).write_text(corpo, encoding="utf-8")
+    return link
 
 
 PASSOS = {

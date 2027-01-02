@@ -109,6 +109,27 @@ class Paralelo(Repo):
         self.assertIn("1 mortos por tempo", relatorio.texto(dados))
         self.assertIn("andamento: m.py: 7/7 mutantes, 1 vivos", " ".join(self.avisos))
 
+    def test_grupos_de_copias_diferentes_nao_dividem_arquivo_do_cosmic(self):
+        usados = []
+
+        def iniciar(_copia, _init, _cfg, sessao):
+            Path(sessao).write_text(json.dumps({"jobs": ["a", "b"], "resultados": {}}))
+
+        def motores(tarefas, *_):
+            usados.append({caminho for args, _ in tarefas for caminho in args[2:]})
+            return [processos.Feito(0, 1, "") for _ in tarefas]
+
+        with (
+            mock.patch.dict(sys.modules, FALSOS),
+            mock.patch.object(python_cosmic, "_cosmic", iniciar),
+            mock.patch.object(processos, "rodar_motores", motores),
+        ):
+            for grupo in ((0, 1), (2, 3)):
+                copias = tuple(self.pasta / f"copia-{n}" for n in grupo)
+                python_cosmic.mutar(Pedido(self.raiz, copias[0], "m.py", {2}, "", 3, copias, avisar=lambda _: None))
+        self.assertEqual([len(u) for u in usados], [3, 3])
+        self.assertEqual(usados[0] & usados[1], set())
+
     def test_maquina_nao_roda_o_mutante_de_outra(self):
         dados = self.rodar([f"morto{n}" for n in range(6)] + ["trava"], quantos=2, prazo_s=20, fatia=(1, 3))
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"] * 2)

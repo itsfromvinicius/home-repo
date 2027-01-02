@@ -28,7 +28,8 @@ ULTIMA = principal_quebrada.ULTIMA
 class Repo(Api):
     def __init__(self, *args):
         super().__init__(*args)
-        self.issues, self.runs = [], []
+        self.issues, self.runs, self.diarias = [], [], []
+        self.jobs, self.avisos = [], {}
 
     def nova(self, corpo, etiquetas, estado_="open", titulo="t"):
         numero = 100 + len(self.issues)
@@ -52,6 +53,12 @@ class Repo(Api):
     def pedir(self, metodo, rota, corpo=None):
         if (metodo, rota) == ("GET", ULTIMA):
             return {"workflow_runs": self.runs}
+        if (metodo, rota) == ("GET", principal_quebrada.DIARIA):
+            return {"workflow_runs": self.diarias}
+        if rota.endswith("/jobs?per_page=100"):
+            return {"jobs": self.jobs}
+        if rota.startswith("check-runs/"):
+            return self.avisos[int(rota.split("/")[1])]
         if rota.startswith("issues?state=all&"):
             return self.com_etiqueta(rota)
         partes = rota.split("/")
@@ -217,7 +224,7 @@ class Destinos(Caso):
             self.assertIn(trecho, corpo)
         self.assertEqual("Ler a chave que falta", self.api.issues[0]["title"])
         self.assertEqual([investigacao.ETIQUETA, "agent:implement"], self.nomes())
-        self.assertEqual([estado.ATIVA, estado.ESPERA_CONSERTO], self.api.marcas)
+        self.assertEqual([estado.ESPERA_CONSERTO], self.api.marcas)
         self.assertIn("O diagnóstico investigou a falha.", self.ultimo())
         self.assertIn("Conserto aberto em #100.", self.ultimo())
         self.assertIn("Espera o conserto #100.", self.ultimo())
@@ -278,7 +285,7 @@ class Destinos(Caso):
         marca = f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=x -->"
         self.api.nova(marca, [investigacao.ETIQUETA])
         self.assertIsNone(self.escolher())
-        self.assertEqual([estado.ATIVA, estado.ESPERA_CONSERTO], self.api.marcas)
+        self.assertEqual([estado.ESPERA_CONSERTO], self.api.marcas)
         self.assertIn("Espera o conserto #100.", self.ultimo())
 
     def test_chave_generica_nao_junta_causas_diferentes(self):

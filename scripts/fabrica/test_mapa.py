@@ -5,7 +5,9 @@ from pathlib import Path
 from scripts.fabrica import atualiza_aviso, estado
 
 RAIZ = Path(__file__).resolve().parents[2]
-MAPA = (RAIZ / "docs/fabrica-mapa.md").read_text(encoding="utf-8")
+MAPA = "".join(
+    (RAIZ / "docs" / f"fabrica-mapa{parte}.md").read_text(encoding="utf-8") for parte in ("", "-etapas", "-conflito")
+)
 AGENTES = RAIZ / ".sandcastle/agent-workflows"
 FLUXOS = RAIZ / ".github/workflows"
 COMUM = (AGENTES / "shared/common.ts").read_text(encoding="utf-8")

@@ -1,13 +1,15 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import depois_das_revisoes, entrada, fluxos, laco, rigor
+from scripts.fabrica import depois_das_revisoes, entrada, fluxos, laco, prova_de_tela, rigor
 from scripts.freios.github_api import ler_pr, ler_prova
 from scripts.freios.registro_da_pr import Pr, com_veredito, falta_da_prova_no_head, grave, veredito_que_reprova
 from scripts.freios.segredo import achar_na_linha
 
 MARCA = re.compile(r"<!-- fabrica:pedido-de-prova origem=([0-9a-f]{40}) -->\nMotivo: (.*)")
-CITADA = re.compile(r"(?m)^- Prova: Teste: (scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+)[ \t\r]*$")
+DE_PYTHON = r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+"
+DE_TELA = r"(?:scripts|\.sandcastle)(?:/[\w-]+)+\.test\.(?:cjs|mjs|ts)"
+CITADA = re.compile(rf"(?m)^- Prova: Teste: ({DE_PYTHON}|{DE_TELA})[ \t\r]*$")
 MAXIMO = 3
 LETRAS = 1500
 
@@ -27,7 +29,7 @@ def anterior(registros, head):
 
 def falta_no_commit(dados, head, prova):
     nomes = dados.get("arquivos") or []
-    if not grave(nomes) or any(map(fluxos.e_fluxo, nomes)):
+    if not grave(nomes) or fluxos.fora_do_alcance(nomes):
         return False
     herdado = dados.get("herdado") if head == dados["head"] else None
     return bool(falta_da_prova_no_head(Pr(dados.get("corpo") or "", head, prova=prova, herdado=herdado)))
@@ -73,9 +75,10 @@ def da_pessoa(cliente, numero, dados, head):
     if depois_das_revisoes.julgado(dados, head):
         return None
     feito = depois_das_revisoes.novo(cliente, numero, dados, head)
-    if not feito or not feito.codigo or not entrada.revisoes_gastas(cliente, cliente.pedir("GET", f"pulls/{numero}")):
+    if not feito or not feito.codigo:
         return None
-    return feito
+    revisoes = entrada.execucoes(cliente, "agent-review.yml", cliente.pedir("GET", f"pulls/{numero}"))
+    return feito if laco.acabou(revisoes) else None
 
 
 def citados(resposta):
@@ -89,6 +92,8 @@ def saida_publica(texto):
 
 def motivo_do_teste(teste, medida):
     antes, depois = medida["antes"], medida["depois"]
+    if antes == prova_de_tela.FORA_DA_SUITE:
+        return f"o teste {teste} não roda na suíte"
     if antes == "passou":
         return f"o teste {teste} passa mesmo sem a mudança"
     if (antes, depois) != ("asserção", "passou"):
@@ -102,9 +107,13 @@ def reprovada(provas):
     return next(filter(None, (motivo_do_teste(t, m) for t, m in provas.items())), None)
 
 
+def comando_da_prova(teste):
+    return prova_de_tela.comando(teste) if "/" in teste else f"python3 -m unittest {teste}"
+
+
 def linhas_da_prova(provas):
     return "".join(
-        f"\n- Comando: python3 -m unittest {teste} | sem a mudança: {m['antes']} | com a mudança: {m['depois']}"
+        f"\n- Comando: {comando_da_prova(teste)} | sem a mudança: {m['antes']} | com a mudança: {m['depois']}"
         for teste, m in provas.items()
     )
 
@@ -129,7 +138,8 @@ def pedido_ao_implementador(cliente, numero, head):
         return ""
     texto = (
         "## Proof request\n\nThis commit has no proof. Take the risk and the scenario from the review "
-        "verdict, change test files only, and answer with `- Prova: Teste: <unittest id>` as your instructions say."
+        "verdict, change test files only, and answer with "
+        "`- Prova: Teste: <unittest id or screen test path>` as your instructions say."
     )
     if feito:
         texto += f"\n\n{depois_das_revisoes.pedido_ao_implementador(feito)}"

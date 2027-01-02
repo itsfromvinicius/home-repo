@@ -136,26 +136,39 @@ class Marca(unittest.TestCase):
             "git merge-tree falhou sem produzir conflito",
             "git merge falhou sem informar conflito",
             "o resultado não é um único merge do head com a principal",
-            ".github não ficou idêntica à junção automática do git",
-            "a PR não muda .github, mas a junção mudou",
-            "conflito dentro de `.github`: `zzz`, `yyy`",
-            "o merge deixou marcadores de conflito nas linhas da PR",
             "o merge ainda está em andamento",
             "o agente deixou mudanças fora do commit",
-            "o agente mudou arquivo fora do conflito: `zzz`, `yyy`",
-            "o agente mudou o modo do arquivo em conflito: `zzz`",
-            "o conflito deixou de ser arquivo comum: `zzz`",
-            "o conflito mudou durante a leitura: `zzz`",
-            "o agente não pode gravar o conflito em `zzz` (binário), `yyy` (lugar vedado ao agente)",
+            "arquivo `zzz` barrado pela regra: dentro de `.git/`",
             "o conflito em `zzz`, `yyy` só é resolvido no modo tudo",
-            "a resolução é binária: `zzz`",
             "o ramo andou antes do merge",
         )
         self.assertEqual(len(exemplos), len(aviso.RECUSAS))
         for exemplo, (_, frase) in zip(exemplos, aviso.RECUSAS):
             with self.subTest(exemplo=exemplo):
                 motivo = self.nota_da_recusa(f"{arvore.PARADA}{exemplo}. O chief deve juntar à mão.")
-                self.assertEqual(motivo, f"falha ao atualizar o ramo. {frase}")
+                esperado = f"Barrado: {exemplo}" if "barrado" in exemplo else frase
+                self.assertEqual(motivo, f"falha ao atualizar o ramo. {esperado}")
+
+    def test_parada_do_agente_ou_dos_testes_diz_o_arquivo_e_a_regra(self):
+        dita = "arquivo `a.py` barrado pela regra: os testes passam antes de publicar"
+        self.assertEqual(self.nota_da_falha(dita), f"falha ao atualizar o ramo. Barrado: {dita}")
+
+    def test_recusa_longa_ou_com_simbolo_ainda_diz_o_arquivo_e_a_regra(self):
+        inicio = "arquivo `a.py` barrado pela regra:"
+        casos = (
+            (f"{inicio} {'x' * 200}", "x" * 200),
+            (f"{inicio} {'x' * 201}", "x" * 200),
+            (f"Não juntei: {inicio} usa lista[str]\ne avisa @fulano <b>", "usa listastr e avisa fulano b"),
+        )
+        for dita, regra in casos:
+            with self.subTest(dita=dita):
+                self.assertEqual(self.nota_da_falha(dita), f"falha ao atualizar o ramo. Barrado: {inicio} {regra}")
+
+    def test_segredo_na_recusa_nao_sai_nem_partido_por_letra_invisivel(self):
+        for meio in ("", "\u200b", "\ufe0f", "@"):
+            with self.subTest(meio=ascii(meio)):
+                dita = f"arquivo `a.py` barrado pela regra: usa ghp_A1b2C3d4E5{meio}{'A1b2C3d4E5' * 3}"
+                self.assertIn("Motivo não reconhecido", self.nota_da_falha(dita))
 
     def test_recusa_gravada_pela_mescla_e_reconhecida(self):
         recusa = arvore.Recusa("o conflito em `a` só é resolvido no modo tudo")

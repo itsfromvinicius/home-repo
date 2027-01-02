@@ -21,6 +21,10 @@ Crie uma issue no GitHub.
 
 Rode `gh issue view <n> --comments`.
 
+## Pedido que depende de outra PR
+
+Antes de pedir `agent:implement`, confira se o código de que o pedido depende já está na main. Se está numa PR aberta, registre no corpo da issue, numa linha própria: `Depende da PR: #N` (várias: `#N, #M`). A Fábrica só implementa depois que todas entram; com a fila ligada o pedido espera e volta sozinho, sem ela é recusado e a etiqueta sai. Uma PR fechada sem entrar segura o pedido até a linha ser corrigida. A dependência nativa do GitHub só liga issues.
+
 ## Operações do wayfinder (Wayfinding operations)
 
 Usadas pelo skill `wayfinder`. O **mapa** é uma issue só, com as **issues filhas** como tickets.
@@ -59,6 +63,8 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 | `needs-a-human` | nada; espera uma decisão de gente |
 
 A PR leva uma etiqueta de estado só: pôr a nova retira a anterior. `needs-a-human` não conta como estado do robô.
+
+Enquanto a PR está em `agent:in-progress` e a execução ainda roda, o `crew.py` não a tira do rascunho, não abre worker de conserto para ela nem deixa o vigia empurrar ou etiquetar. Emergência: `--mesmo-em-execucao "motivo"` em `spawn` ou `mesclar`, que fica nos eventos como `pr_em_execucao_forcada`. `crew.py sim` continua livre. Push direto por git não é coberto.
 
 `ready-for-agent`, da triagem, não começa agente neste repositório.
 

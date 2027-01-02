@@ -119,7 +119,7 @@ class AvisoAtrasado(Reserva):
             return original(metodo, rota, corpo)
 
         with (
-            patch.object(entrada, "execucoes", side_effect=[[laco.Rodada(VELHO, True)] * 2, []] * 4),
+            patch.object(entrada, "execucoes", return_value=[laco.Rodada(VELHO, True)] * 2),
             patch.object(entrada, "permissao_por_id", return_value="write"),
             patch.object(self.api, "pedir", side_effect=pedir),
         ):

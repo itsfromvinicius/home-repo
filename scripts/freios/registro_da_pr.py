@@ -20,6 +20,7 @@ from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.graves import correcao_do_registro as correcao_do_registro
 from scripts.freios.graves import grave, sim_registrado, veto
 from scripts.freios.prova_da_fabrica import COMPLETA as COMPLETA, DEPOIS, da_fabrica as da_fabrica
+from scripts.freios.sim_no_pedido import adia_prova, julgado
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
     falta_do_head,
@@ -27,6 +28,7 @@ from scripts.freios.registro_texto import (
     igual,
     linhas_do_corpo,
     linhas_que_valem,
+    marca_de_prova_parcial,
     sem_caixa_nem_acento,
     trecho_da_secao,
     valores_de,
@@ -60,7 +62,6 @@ MODELO = ".github/PULL_REQUEST_TEMPLATE.md"
 CATEGORIAS = Path(__file__).with_name("categorias.json")
 LISTA_DE_CATEGORIAS = "scripts/freios/categorias.json"
 PUBLICADOR = "scripts.freios.registrar_na_pr"
-MARCAS_DE_PROVA_PARCIAL = re.compile(r"\b(nao[\s-]+cobert[oa]s?|bloquead[oa]s?)\b")
 LINHA_DE_FECHAMENTO = re.compile(r"^(?:closes|refs)\s+(\S.*)$", re.I)
 
 
@@ -94,6 +95,8 @@ class Pr:
     etiquetas: set = field(default_factory=set)
     prova: Optional[str] = None
     herdado: Optional[str] = None
+    adia_prova: bool = False
+    sim_do_pedido: Optional[str] = None
     sensiveis_do_repo: tuple = ()
 
 
@@ -115,11 +118,6 @@ def atencao_valida(valor):
 def maior_atencao(*atencoes):
     indices = [ATENCOES.index(atencao) for atencao in atencoes if atencao]
     return ATENCOES[max(indices)] if indices else None
-
-
-def marca_de_prova_parcial(texto):
-    achada = MARCAS_DE_PROVA_PARCIAL.search(sem_caixa_nem_acento(re.sub(r"[*_`]", "", texto or "")))
-    return re.sub(r"[\s-]+", " ", achada.group(1)).upper() if achada else None
 
 
 def atencao_de(textos):
@@ -448,7 +446,7 @@ def falta_da_prova_grave(pr):
     if falta := falta_da_prova_no_head(pr):
         return falta
     depois = pr.prova == DEPOIS or prova_depois_de_entrar(pr.corpo)
-    if depois and not any(sim_registrado(r, pr.head) for r in pr.registros):
+    if depois and not pr.adia_prova and not any(sim_registrado(r, pr.head) for r in pr.registros):
         return SoFaltaOSim("para adiar a prova de caso grave falta Sim do dono neste head")
     return None
 
@@ -485,6 +483,8 @@ def ler_da_api(env):
     dados = ler_pr(cliente, env["PR"])
     if grave(dados.get("arquivos")):
         exigir_refs(cliente, dados["corpo"])
+        dados["adia_prova"] = adia_prova(cliente, env["PR"], dados)
+    dados["sim_do_pedido"] = julgado(cliente, env["PR"], dados)
     checkout = env.get("GITHUB_WORKSPACE")
     actions = env.get("GITHUB_ACTIONS") == "true"
     if actions and not checkout:

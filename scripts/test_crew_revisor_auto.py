@@ -87,6 +87,51 @@ class RevisorAuto(ComRevisor):
         self.assertIn("ACHADOS", self.avisos()[0])
         self.assertTrue(self.uma.ler_livro())
 
+    def fabrica(self, ligada="ligada", comentarios=(), etiquetas=(), **fora):
+        repo = dict(full_name="x/home-repo", default_branch="main")
+        head = dict(sha=self.pr["headRefOid"], repo=dict(full_name=fora.get("origem", "x/home-repo")))
+        atual = dict(head=head, base=dict(ref=fora.get("base", "main"), repo=repo))
+        atual |= dict(body="", draft=False, state="open", labels=[dict(name=n) for n in etiquetas])
+
+        def gh(argumentos):
+            if "actions/variables" in argumentos[0]:
+                return json.dumps(dict(value=ligada))
+            if "--jq" in argumentos:
+                return "".join(json.dumps(texto) + "\n" for texto in comentarios)
+            return json.dumps(atual)
+
+        self.uma.chamar_gh = gh
+
+    def test_1683_pr_que_a_fabrica_revisou_revisa_ou_vai_revisar_nao_abre(self):
+        casos = (
+            dict(),
+            dict(ligada="desligada", etiquetas=("agent:review",)),
+            dict(ligada="desligada", etiquetas=("agent:in-progress",)),
+            dict(ligada="desligada", comentarios=("<!-- factory:reviewed %s -->" % ("a" * 40),)),
+            dict(ligada="desligada", comentarios=("Revisor: agent-review (execução 9)",)),
+        )
+        for caso in casos:
+            with self.subTest(caso):
+                self.crew.write_text(self.auto.arquivo(), "{}")
+                self.fabrica(**caso)
+                self.rodada()
+                self.assertFalse(self.abertos or self.uma.ler_livro())
+
+    def test_fabrica_desligada_e_pr_sem_parecer_dela_abre(self):
+        self.fabrica(ligada="desligada")
+        self.rodada()
+        self.assertEqual(1, len(self.abertos))
+
+    def test_pr_para_outro_ramo_a_fabrica_nao_revisa_e_o_crew_abre(self):
+        self.fabrica(base="outra")
+        self.rodada()
+        self.assertEqual(1, len(self.abertos))
+
+    def test_pr_de_fork_a_fabrica_nao_revisa_e_o_crew_abre(self):
+        self.fabrica(origem="y/home-repo")
+        self.rodada()
+        self.assertEqual(1, len(self.abertos))
+
     def test_autor_helium_abre_e_autor_neon_nao(self):
         meta = self.crew.file_state(self.crew.meta_path(self.autor["name"]))
         for modelo, abertos in (("agy/gemini-4-neon-medium", 0), ("agy/gemini-helium-medium", 1)):

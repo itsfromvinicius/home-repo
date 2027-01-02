@@ -115,6 +115,10 @@ class Decisao(unittest.TestCase):
         self.vigia.assert_called_once_with(dict(self.ambiente, PONTA=PONTA), ["vigiar"])
         self.cliente.pedir.assert_not_called()
 
+    def test_porta_e_alcance_do_parecer_passam_para_o_registro_do_conserto(self):
+        self.decidir(parecer(achado(), extra="\nDoor: two-way\nBlast Radius: grande\n"))
+        self.assertIn("--porta two-way --alcance grande", " ".join(self.run.call_args.args[0]))
+
     def test_prova_que_so_cabe_depois_continua_pedindo_o_dono(self):
         self.decidir(parecer(achado(), extra="\n- Só depois do merge: ver a primeira execução\n"))
         comando = self.run.call_args.args[0]
@@ -145,12 +149,18 @@ class Decisao(unittest.TestCase):
                 self.assertTrue(travas.pede_sim({"arquivos": self.arquivos}))
                 (self.raiz / "saida").unlink()
 
-    def avisar(self, *nomes, resposta=FECHO):
+    def avisar(self, *nomes, resposta=FECHO, coberto=False):
         self.cliente.reset_mock()
         conserto.ENTREGA.write_text(resposta, encoding="utf-8")
         self.mexidos.return_value = list(nomes)
-        conserto.avisar(self.ambiente)
+        with patch.object(conserto, "dispensa", return_value=coberto):
+            conserto.avisar(self.ambiente)
         return self.comentario() if self.cliente.pedir.called else ""
+
+    def test_com_o_sim_do_pedido_nem_o_que_decide_a_mescla_avisa(self):
+        self.assertEqual("", self.avisar("AGENTS.md", coberto=True))
+        self.assertEqual("", self.avisar("scripts/fabrica/rigor.py", coberto=True))
+        self.assertIn("sim do dono", self.avisar("scripts/fabrica/rigor.py"))
 
     def test_conserto_em_trava_ou_instrucao_avisa_que_pede_o_sim(self):
         for nome in ("scripts/freios/x.py", ".claude/x", "docs/AGENTS.md", ".pi/x", ".mcp.json", ".sandcastle/x"):
@@ -172,7 +182,8 @@ class Decisao(unittest.TestCase):
         self.assertEqual(200, len(longa[1]))
         conserto.ENTREGA.unlink()
         self.mexidos.return_value = ["AGENTS.md"]
-        conserto.avisar(self.ambiente)
+        with patch.object(conserto, "dispensa", return_value=False):
+            conserto.avisar(self.ambiente)
         self.assertIn("o robô não disse", self.comentario())
 
     def publicar(self, aviso):

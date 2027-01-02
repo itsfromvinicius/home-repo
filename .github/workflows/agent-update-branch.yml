@@ -1,4 +1,5 @@
 name: Agent Update Branch
+run-name: "agent:update-branch #${{ inputs.pr }}"
 
 on:
   workflow_dispatch:
@@ -132,6 +133,8 @@ jobs:
 
       - name: Keep the Claude key away from the agent's commands
         if: needs.liberar.outputs.conflito
+        env:
+          FLUXOS_ABERTOS: sim
         run: bash scripts/fabrica/blindar.sh pr "$RUNNER_TEMP/pasta_do_agente/pr"
 
       - name: Configure git identity
@@ -165,6 +168,7 @@ jobs:
             ${{ env.OUTPUT_DIR }}/resolvidos
             ${{ env.OUTPUT_DIR }}/should_push.txt
             ${{ env.OUTPUT_DIR }}/comment.md
+            ${{ env.OUTPUT_DIR }}/motivos.json
             ${{ env.OUTPUT_DIR }}/failure_reason.txt
 
       - name: Measure the agent job
@@ -250,8 +254,54 @@ jobs:
             ${{ env.OUTPUT_DIR }}/merge.bundle
             ${{ env.OUTPUT_DIR }}/comment.md
 
-  publish:
+  prova:
     needs: [liberar, update-branch, juntar]
+    if: needs.juntar.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      HEAD_SHA: ${{ needs.liberar.outputs.head }}
+      BASE_SHA: ${{ needs.liberar.outputs.base }}
+      PACOTE: /tmp/update-branch/merge.bundle
+    outputs:
+      prova: ${{ steps.testes.outputs.prova }}
+      motivo: ${{ steps.testes.outputs.motivo }}
+    steps:
+      - name: Checkout the factory's own scripts
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout PR branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.liberar.outputs.head }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the merge
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: update-branch
+          path: /tmp/update-branch
+
+      - name: Test the touched files and prove new code
+        id: testes
+        working-directory: pr
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          test -f "$PACOTE" || exit 0
+          git cat-file -e "$BASE_SHA^{commit}"
+          python3 -P -m scripts.fabrica.atualiza_prova
+
+  publish:
+    needs: [liberar, update-branch, juntar, prova]
     if: >-
       always() && needs.liberar.result == 'success' && !contains(needs.*.result, 'cancelled')
       && needs.liberar.outputs.head && needs.liberar.outputs.reserva == 'success'
@@ -282,9 +332,15 @@ jobs:
           name: ${{ needs.juntar.result == 'skipped' && 'resolucao' || 'update-branch' }}
           path: ${{ env.OUTPUT_DIR }}
 
+      - name: Record why the tests held the merge
+        if: needs.prova.outputs.motivo
+        env:
+          MOTIVO: ${{ needs.prova.outputs.motivo }}
+        run: printf '%s\n' "$MOTIVO" > "$OUTPUT_DIR/failure_reason.txt"
+
       - name: Verify the merge and its commit
         id: verify
-        if: needs.juntar.result == 'success'
+        if: needs.juntar.result == 'success' && needs.prova.result == 'success'
         run: python3 -m scripts.fabrica.atualiza_pr conferir
 
       - name: Push branch (abort cleanly if non-fast-forward)
@@ -303,7 +359,7 @@ jobs:
         run: python3 -m scripts.fabrica.atualiza_pr cancelar
 
       - name: Post PR comment
-        if: success() && needs.juntar.result == 'success' && !steps.push.outputs.adiado
+        if: success() && needs.juntar.result == 'success' && needs.prova.result == 'success' && !steps.push.outputs.adiado
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -328,6 +384,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           NOVO: ${{ steps.verify.outputs.novo }}
+          PROVA: ${{ needs.prova.outputs.prova }}
         run: python3 -m scripts.fabrica.juncao
 
       - name: "Factory merge #${{ inputs.pr }} ${{ steps.juncao.outputs.selo }}"
@@ -360,7 +417,7 @@ jobs:
         run: python3 -m scripts.fabrica.atualiza_pr avisar-falha-da-revisao
 
   partida:
-    needs: [liberar, update-branch, juntar]
+    needs: [liberar, update-branch, juntar, prova]
     if: >-
       always() && github.run_attempt == 1
       && (needs.liberar.result == 'failure' || needs.liberar.result == 'cancelled'

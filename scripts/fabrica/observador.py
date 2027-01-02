@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.entrada import gh
 from scripts.fabrica.entrega import git
 from scripts.fabrica.retorno import pendentes, registros_de_revisao
@@ -54,6 +55,10 @@ class Alvo(NamedTuple):
     eco: object = None
 
 
+def navegadores():
+    return os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
+
+
 def executar(head, fonte, alvo=None):
     teste, origem, eco = alvo or (None, None, None)
     programa = Path(__file__).with_name("executar_caso.py").resolve()
@@ -61,6 +66,8 @@ def executar(head, fonte, alvo=None):
         destino = Path(pasta, "repo")
         recibo = Path(pasta, "resultado.json")
         git("worktree", "add", "--quiet", "--detach", str(destino), head)
+        Path(pasta, ".cache").mkdir()
+        Path(pasta, ".cache/ms-playwright").symlink_to(navegadores())
         try:
             if teste:
                 git("-C", str(destino), "checkout", origem, "--", teste.rsplit(".", 2)[0].replace(".", "/") + ".py")
@@ -130,4 +137,4 @@ def main(acao, env):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], os.environ)
+    main(sys.argv[1], rt.entrar(os.environ))

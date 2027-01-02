@@ -1,7 +1,8 @@
 ## Para decidir
 
 <!-- Até 800 caracteres nas dez linhas. Português simples, sem código.
-Muda: efeito para quem usa. Blast Radius: se falhar, quem sofre e como.
+Muda: efeito para quem usa. Blast Radius: comece por "pequeno" ou "grande"; depois, quem sofre e como.
+Grande: gasta dinheiro, publica em nome do dono, apaga ou migra dado sem cópia que volte, ou expõe ou amplia acesso a segredo.
 Desfazer: ação concreta ou o que é irreversível. Provado e Falta provar: limites reais.
 Decisão: o pedido ao dono (ou "só aprovar o merge, sem decisão de produto").
 Recomendo: ação e motivo. Tela: "não muda" ou a mudança, com imagens de título alternativo «antes» e «depois» em Evidence.
@@ -33,8 +34,8 @@ Closes https://github.com/OWNER/REPO/issues/N
 
 <!--
 O check "Registro da PR" (.github/workflows/registro-da-pr.yml, scripts/freios/registro_da_pr.py) confere, no head exato da PR.
-Door: declare two-way ou one-way. Se repetir um campo, use o mesmo valor. One-way ou Exige pessoa: sim requer «Sim do dono» na revisão oficial deste head. needs-a-human, agent:blocked e FINDINGS continuam barrando.
-A automação só pede mescla após parecer CLEAN para o SHA da ponta. Em arquivo grave, até risco baixo requer prova desse SHA. Para adiá-la, registre «Sim do dono» na revisão oficial da mesma versão.
+Door: declare two-way ou one-way. Se repetir um campo, use o mesmo valor. No pedido autorizado, só one-way com Blast Radius grande requer «Sim do dono» na revisão oficial deste head; fora dele, one-way ou Exige pessoa: sim. needs-a-human, agent:blocked e FINDINGS continuam barrando.
+A automação só pede mescla após parecer CLEAN para o SHA da ponta. Em arquivo grave, até risco baixo requer prova desse SHA. Para adiá-la, veja o item 5.
 Os itens abaixo são obrigatórios nos casos graves de scripts/freios/graves.py da base e avisos nos demais.
 O que está em comentário de HTML, em bloco de código ou em citação (>) não conta.
 
@@ -74,7 +75,9 @@ O que está em comentário de HTML, em bloco de código ou em citação (>) não
    Primeiro caso real: <qual será e como conferir>
    Como desfazer: <ação concreta>
 
-   Nesse formato, o merge é do Dono, com revisão CLEAN neste head e checks verdes. Se houver interruptor, entra desligado.
+   Com o pedido autorizado (docs/agents/revisao-de-protegido.md), entra sem o sim e a Fábrica confere depois:
+   comente "Conferência: passou" ou "Conferência: falhou" na PR mesclada, ou some a linha "Como conferir: fluxo <arquivo.yml>".
+   Sem o pedido autorizado, o merge é do Dono. Nos dois casos: revisão CLEAN neste head, checks verdes e interruptor desligado, se houver.
 
    python -m scripts.freios.registrar_na_pr prova --pr <número> --head <SHA> --cobertura total|depois --nota <arquivo> --publicar
    escreve a seção com o head lido no GitHub. Com depois, a nota traz as três linhas preenchidas.

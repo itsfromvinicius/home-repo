@@ -89,6 +89,30 @@ class Contribuicao(Tela):
         self.cartao("2").locator('[data-tipo="reply"] textarea').fill("Sem motivo")
         self.assertEqual(self.cartao("2").locator('[data-tipo="reply"] .abrir').count(), 1)
 
+    def test_deslizar_passa_dos_destaques_para_as_demais_uma_por_tela(self):
+        self.montar(FICHA, None)
+        deslizar = "document.querySelector('#app').scrollBy(0, document.querySelector('#app').clientHeight)"
+        visto = """s => {
+          const a = document.querySelector('#app').getBoundingClientRect();
+          const r = document.querySelector(s).getBoundingClientRect();
+          return r.height > 0 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1;
+        }"""
+        self.pagina.evaluate(deslizar)
+        self.pagina.wait_for_function(visto, arg="#demais-sugestoes summary")
+        self.pagina.click("#demais-sugestoes summary")
+        self.pagina.evaluate(deslizar)
+        self.pagina.wait_for_function(visto, arg='article[data-id="2"]')
+
+    def test_reler_com_um_destaque_so_nao_esconde_o_titulo(self):
+        self.montar(FICHA, None)
+        topo = "document.querySelector('#contribuicao').getBoundingClientRect().top"
+        antes = self.pagina.evaluate(topo)
+        for _ in range(2):
+            with self.pagina.expect_response("**/responder.json"):
+                self.pagina.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            self.pagina.wait_for_timeout(200)
+            self.assertEqual(self.pagina.evaluate(topo), antes)
+
     def test_demais_sugestoes_tem_alvo_de_toque_e_o_titulo_respira(self):
         self.montar(FICHA, None)
         self.assertGreaterEqual(self.pagina.locator("#demais-sugestoes summary").bounding_box()["height"], 44)

@@ -52,6 +52,11 @@ finding about code an earlier commit already fixed needs nothing.
   tell what to fix, refuse it.
 - Finish with a clean working tree. The workflow pushes. Most fixes get no
   new review, so prove them here.
+- When your commits change `.github/workflows/` or `.github/actions/`, start
+  /tmp/pr-reply.md with a `## Para decidir` section, in plain Portuguese:
+  `- **Muda:**`, `- **Blast Radius:**` (what can go wrong) and `- **Desfazer:**`.
+  The first sentence of `Muda:` is the title on the owner's screen: what the factory
+  starts doing, at most 12 words, no file name, number or technical term.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
   /tmp/evidence/.
 
@@ -59,12 +64,22 @@ Decide technical doubts yourself: take the safest option that is easiest to undo
 apply it and write in the reply "Decidi X porque Y; para desfazer, Z". Never leave a
 question for the chief: settle a technical doubt by testing. The owner decides only
 money, publishing, secrets, permissions, an action that cannot be undone, the merge
-rules (what may enter main, who approves it, which checks it needs), what
+rules (who may approve or merge, and the rule for when the owner
+must approve), what
 `CODING_STANDARDS.md` lists under "O que é do dono" (a new exception in
 `scripts/freios/excecoes.json`, a changed number in `scripts/freios/limites.json`, an
 unrequested skill), or a real product choice users would notice. When a finding needs one of those, or depends on code that is not in this
 repository's `{{BASE_REF}}`, do not invent a way around it. If nothing else is left
-to fix, make no commit: the factory then stops and calls a person.
+to fix, make no commit and say why in /tmp/pr-reply.md. The factory reads the reason from a
+fixed field there:
+
+When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
+`Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
+`Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
+`Sem commit: falta-decisao` when only the owner can decide, followed by the lines
+`Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
+`Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
+Any other reason takes no field.
 
 If your commits built what the pull request declared missing, and now every
 criterion of the ticket is built and tested, add to the reply, as its own paragraph,
@@ -76,7 +91,7 @@ the PR link so the merge closes the issue. Otherwise write no `Entrega:` line.
 ## Proof request
 
 When /tmp/pr-feedback.md has a `## Proof request` section, a dangerous change has
-no proof yet. Change only `scripts/**/test_*.py` files: the factory publishes
+no proof yet. Change only `scripts/**/test_*.py` files, or the screen test files described below: the factory publishes
 nothing when the delivery touches any other file, and that spends one of the two
 attempts. When the test shows a defect, do not fix it; describe it in the reply. Build the scenario of the verdict (`Se estiver errada: ...`) as one
 test, following the reproduction step of `.agents/skills/diagnosing-bugs/SKILL.md`:
@@ -89,6 +104,13 @@ skip), and on your commit it must pass. Every pull request will run it. Add to t
 ```
 - Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
 ```
+
+A screen change (JS, TS, HTML or CSS) is proved the same way, by a test file the suite already
+runs: `.sandcastle/agent-workflows/**/*.test.ts`, or a `.test.cjs`/`.test.mjs` under `scripts/` that
+a `test_*.py` in the same folder or one above runs with `node --test`. A browser test in `scripts/**/test_*.py` counts too, and is the
+way to prove a CSS-only change: measure it in the real browser and assert with an `assert` method (a
+timeout is not an assertion, a skip does not count). For a JS or TS test file the line is its path:
+`- Prova: Teste: .sandcastle/agent-workflows/review/diff-lines.test.ts`.
 
 Always leave a commit: when no file needs to change, use `git commit --allow-empty`.
 A previous attempt in that section shows why it failed and the output; fix that.
@@ -103,7 +125,7 @@ the verdict gave it, in exactly one of these forms:
 ```
 
 The commit is one you made in this run. A finding with danger 4 or 5
-closes only with `Teste`: a `unittest` that fails by assertion on the commit you received and passes
+closes only with `Teste`: a `unittest`, or the path of a screen test file described above, that fails by assertion on the commit you received and passes
 on your last one; the factory runs it on both. A finding refused, or without its
 line, sends the pull request to a second review, and there is never a third; a security
 finding goes to the chief instead. Never
@@ -111,3 +133,7 @@ claim a finding is closed when it is not. When you change a lock, a hook, a chec
 `.github/`, `.claude/`, `.pi/`, `.sandcastle/`, `.mcp.json` or agent instructions, also add one line the owner can
 understand without reading code: `- Trava: aperta: <one plain sentence>`, with
 `afrouxa` or `neutra` instead of `aperta` when that is the truth. Then add one line per failed check.
+
+When your fix makes the change `one-way`, try once to make it reversible or smaller
+first (copy before deleting, two steps, a switch left off, a dry run, less reach)
+and say in your reply what you tried.

@@ -169,6 +169,8 @@ class Parada(base.Caminho):
                 api = base.Protegida(base.DA_FABRICA)
                 api.revisoes = [base.oficial(achado=ACHADO.replace("scripts/x.py", ".github/workflows/x.yml"))]
                 api.execucoes["agent-review.yml"] = rodadas
+                marca = f"<!-- factory:reviewed {HEAD} -->"
+                api.comentarios = [dict(id=0, body=marca, user={"login": "dono"}, author_association="OWNER")]
                 self.rodar(api)
                 self.assertIn(acao, self.parada(api))
 

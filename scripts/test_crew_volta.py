@@ -1,4 +1,5 @@
 import http.client
+import re
 import socket
 import threading
 import unittest
@@ -121,14 +122,13 @@ class GitHubSimulado:
         texto = "<!-- tarefas-prontas:%s -->\nTarefas: %s." % (selo, ", ".join("#%d" % n for n in numeros))
         self.comentarios[spec].append(dict(body=texto, user=ROBO, created_at="2026-01-02T00:00:00Z"))
 
-    def entregar(self, numero, muda=None, **pr):
+    def entregar(self, numero, muda=None, abre="\n## Summary\n\nTestar: /volta\n", **pr):
         self.issues[numero].update(state="closed", state_reason="completed", closed_at="2026-03-01T10:00:00Z")
         pedido = numero + 1000
         cartao = "## Para decidir\n\n- **Muda:** %s\n- **Muda o resto:** não\n\n" % muda if muda else ""
         lado = dict(ref="main", repo=dict(full_name=REPO))
-        dados = dict(
-            number=pedido, body="%sCloses #%d\n" % (cartao, numero), merged_at="2026-03-01", base=lado, head=lado
-        )
+        corpo = "%sCloses #%d\n%s" % (cartao, numero, abre)
+        dados = dict(number=pedido, body=corpo, merged_at="2026-03-01", base=lado, head=lado)
         self.prs[pedido] = dict(dados, **pr)
         self.fechadas_por[numero] = pedido
 
@@ -138,6 +138,7 @@ class GitHubSimulado:
         casa = dict(full_name=REPO)
         corpo = "## Para decidir\n\n- **Muda:** %s\n\nRefs #%d\n\n" % (muda, numero)
         corpo += "Built unattended by [this run](https://github.com/%s/actions/runs/99)." % REPO
+        corpo += "\n\n## Summary\n\nTestar: /volta\n"
         self.prs[pedido].update(dict(body=corpo, head=dict(ref="agent/issue-%d-99" % numero, repo=casa)), **pr)
         self.citadas[numero] = [pedido]
 
@@ -155,7 +156,7 @@ class VoltaCase(DecisoesCase):
             self.porta = livre.getsockname()[1]
         self.casa = "http://127.0.0.1:%d" % self.porta
         servidor = self.crew.module("crew_decisoes_servidor").montar(self.porta, [self.casa])
-        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        threading.Thread(target=servidor.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)
 
@@ -191,11 +192,31 @@ class Painel(VoltaCase):
         numero = corpo.index('href="#pronto"><b>2</b> entregas para testar</a>')
         self.assertLess(frase, numero)
         self.assertLess(numero, corpo.index('id="pronto"'))
-        self.assertIn("<li>a página se atualiza sozinha</li>", corpo)
-        self.assertIn("<li>Painel com o resultado</li>", corpo)
+        self.assertIn("<b>a página se atualiza sozinha</b>", corpo)
+        self.assertIn("<b>Painel com o resultado</b>", corpo)
         self.assertIn(">painel da volta<", corpo)
-        self.assertNotIn("1011", corpo)
+        na_tela = re.sub(r"<[^>]*>", " ", corpo)
+        self.assertNotIn("1011", na_tela)
         self.assertNotIn("#11", corpo)
+
+    def test_entrega_sem_volta_diz_como_desfazer_e_as_outras_nao(self):
+        self.pedido()
+        self.gh.entregar(11, body="Closes #11\n\nDoor: one-way\nDesfazer: ligar <de novo>.\n")
+        self.gh.entregar(12)
+        corpo = self.painel()
+        aviso = '<p class="aviso-entrada">Entrou sem volta. Como desfazer: ligar &lt;de novo&gt;.</p>'
+        self.assertIn(aviso, corpo)
+        self.assertEqual(1, corpo.count("aviso-entrada"))
+
+    def test_entrega_sem_volta_que_da_para_abrir_tambem_diz_como_desfazer(self):
+        self.pedido()
+        corpo_da_pr = "Closes #11\n\nDoor: one-way\nDesfazer: ligar <de novo>.\n\n## Summary\n\nTestar: /volta\n"
+        self.gh.entregar(11, body=corpo_da_pr)
+        self.gh.entregar(12)
+        pronto = self.painel().split('id="pronto"')[1].split("</section>")[0]
+        aviso = '<p class="aviso-entrada">Entrou sem volta. Como desfazer: ligar &lt;de novo&gt;.</p>'
+        self.assertIn("<b>Servidor que se atualiza</b>%s<a" % aviso, pronto)
+        self.assertEqual(1, pronto.count("aviso-entrada"))
 
     def test_issue_fechada_a_mao_nao_conta_nem_deixa_dizer_tudo(self):
         self.pedido()
@@ -216,7 +237,7 @@ class Painel(VoltaCase):
         self.gh.entregar_com_refs(12, "o painel abre no celular")
         corpo = self.painel()
         self.assertIn("<h1>Tudo ficou pronto.</h1>", corpo)
-        self.assertIn("<li>o painel abre no celular</li>", corpo)
+        self.assertIn("<b>o painel abre no celular</b>", corpo)
         self.gh.issues[12].update(state="open", state_reason=None)
         self.assertIn("<b>1</b> entrega para testar", self.painel())
         self.gh.entregar_com_refs(12, "o painel abre no celular", merged_at=None)
@@ -304,7 +325,7 @@ class Leitura(VoltaCase):
         self.assertIn("caiu", str(erro.write.call_args))
         depois = self.abrir()[2]
         self.assertIn(antes[antes.index('<p class="lido">') :], depois)
-        self.assertIn("<li>Servidor que se atualiza</li>", depois)
+        self.assertIn("<b>Servidor que se atualiza</b>", depois)
 
     def test_le_em_segundo_plano(self):
         self.pedido()
@@ -340,7 +361,18 @@ class Servindo(DecisoesCase):
     def test_servir_liga_a_leitura_e_a_desliga_ao_sair(self):
         porteiro, volta = self.crew.module("crew_decisoes_servidor"), self.crew.module("crew_volta")
         ligados = []
+        destrava = self.crew.module("crew_destrava")
+        ligar = destrava.ligar
+
+        def acompanhar(*args):
+            fio = ligar(*args)
+            self.addCleanup(lambda: self.assertFalse(fio.is_alive()))
+            self.addCleanup(fio.join, 5)
+            return fio
+
         with (
+            mock.patch.object(destrava, "ligar", acompanhar),
+            mock.patch.object(volta, "conectar", return_value=None),
             mock.patch.object(porteiro, "montar"),
             mock.patch.object(porteiro, "sair_na_troca"),
             mock.patch.object(porteiro, "girar"),

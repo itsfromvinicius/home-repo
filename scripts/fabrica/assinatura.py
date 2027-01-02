@@ -105,7 +105,7 @@ def por_comecar(tarefa, numero):
     marca = divisao.FATIA.search(tarefa.get("body") or "")
     if not marca or int(marca[1]) != numero or tarefa["state"] != "open":
         return False
-    return not estado.ESTADOS & {etiqueta["name"] for etiqueta in tarefa.get("labels") or []}
+    return not estado.ABERTOS & {etiqueta["name"] for etiqueta in tarefa.get("labels") or []}
 
 
 def da_versao(tarefa, versao):

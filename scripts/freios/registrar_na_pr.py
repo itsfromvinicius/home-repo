@@ -52,6 +52,8 @@ def ler_argumentos(argv):
         "--muda-produto", choices=["sim", "não", "dúvida"], help="avaliação independente do efeito sobre o usuário"
     )
     analisador.add_argument("--exige-pessoa", choices=["sim", "não", "dúvida"], help="veto independente à mescla")
+    analisador.add_argument("--porta", choices=["two-way", "one-way"], help="Door que o revisor conferiu")
+    analisador.add_argument("--alcance", choices=["pequeno", "grande"], help="blast radius que o revisor conferiu")
     analisador.add_argument("--sim-do-dono", help="só o chief: palavras do dono para esta PR e este head")
     analisador.add_argument("--risco", help="o risco que o revisor viu: baixa, media ou alta")
     analisador.add_argument("--achados", help="arquivo JSON com a lista de achados; o veredito sai da conta deles")
@@ -78,6 +80,8 @@ def registro_da_revisao(args, head, achados, nota):
         f"Revisor: {args.revisor}",
         f"Risco: {RISCOS[sem_caixa_nem_acento(args.risco)]}",
         *([f"Muda o produto: {args.muda_produto}"] if args.muda_produto else []),
+        *([f"Door: {args.porta}"] if args.porta else []),
+        *([f"Blast Radius: {args.alcance}"] if args.alcance else []),
         f"Exige pessoa: {args.exige_pessoa or 'dúvida'}",
         *([f"Sim do dono: {args.sim_do_dono}"] if args.sim_do_dono else []),
         *linhas_dos_achados(achados),

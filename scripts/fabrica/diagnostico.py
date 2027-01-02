@@ -5,8 +5,9 @@ import subprocess
 import sys
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, estado, laco, paradas, rigor, travas
-from scripts.freios import execucao_da_pr, saida_utf8
+from scripts.fabrica import entrada, estado, laco, motivo, paradas, rigor, travas
+from scripts.fabrica import repo_de_trabalho as rt
+from scripts.freios import execucao_da_pr, saida_utf8, sim_no_pedido
 from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
@@ -131,10 +132,11 @@ def variavel_ausente(textos):
         return achar([quebra.erro.string], r"^KeyError: '[A-Z][A-Z0-9_]+'$")
 
 
+PRAZO_DO_JOB = r"^The job has exceeded the maximum execution time"
 AVISOS_DO_GITHUB = (
     (CANCELADA, "por-pessoa", r"^The run was canceled by @"),
     (CANCELADA, "pela-fila", r"^Canceling since a higher priority waiting request"),
-    (TEMPO, "prazo-do-job", r"^The job has exceeded the maximum execution time"),
+    (TEMPO, "prazo-do-job", PRAZO_DO_JOB),
 )
 
 
@@ -187,12 +189,15 @@ def com_o_teste(chave, textos):
     return next((f"{chave}: {achado[1]}" for achado in achados if achado), chave)
 
 
-TESTE_NO_TS = r"^\s*(Test Files|Tests)\s+\d+ failed\b|^ℹ fail [1-9]"
+SO_NA_MAIN = (
+    r"^\s*(Test Files|Tests)\s+\d+ failed\b|^ℹ fail [1-9]"
+    r"|^os testes abriram \S+: |^REPROVADO scripts/\S+: |[.]{3} skipped "
+)
 
 
 def reprovado(execucao, textos):
-    na_main = execucao.evento == "push" and execucao.ramo == "main"
-    prova = achar(textos, TESTE_OU_MUTACAO) or (achar(textos, TESTE_NO_TS) if na_main else None)
+    na_main = execucao.evento in ("push", "schedule") and execucao.ramo == "main"
+    prova = achar(textos, TESTE_OU_MUTACAO) or (achar(textos, SO_NA_MAIN) if na_main else None)
     if not prova:
         return None
     if execucao.evento.startswith(("pull_request", DA_PRINCIPAL)):
@@ -305,7 +310,7 @@ def sem_commit(execucao, textos):
     if not prova and "Stop when nothing was fixed" in execucao.passos:
         prova = "o passo Stop when nothing was fixed falhou"
     if prova:
-        return Diagnostico(SEM_COMMIT, "sem-commit", prova)
+        return Diagnostico(SEM_COMMIT, motivo.chave(textos), prova)
 
 
 PESSOA_ANTES_DO_AUTOMATICO = (
@@ -334,7 +339,7 @@ def diagnosticar(execucao):
 
 
 def ramo_em_dia(dados, gh):
-    repo = "repos/{owner}/{repo}"
+    repo = rt.caminho_da_fabrica()
     try:
         na_hora = f"{repo}/commits?sha=main&per_page=1&until={dados['createdAt']}"
         principal = gh("api", na_hora, "--jq", ".[0].sha").strip()
@@ -349,7 +354,7 @@ def avisos_dos_cancelados(jobs, gh):
     for job in jobs:
         if job.get("conclusion") == "cancelled":
             try:
-                lidos = gh("api", f"repos/{{owner}}/{{repo}}/check-runs/{job['databaseId']}/annotations")
+                lidos = gh("api", f"{rt.caminho_da_fabrica()}/check-runs/{job['databaseId']}/annotations")
             except subprocess.CalledProcessError:
                 continue
             avisos += [item["message"] for item in json.loads(lidos)]
@@ -358,6 +363,7 @@ def avisos_dos_cancelados(jobs, gh):
 
 def ler(numero, tentativa=None, gh=estado.gh, registro=None):
     alvo = ["run", "view", str(numero)] + (["--attempt", str(tentativa)] if tentativa else [])
+    alvo += rt.alvo_da_fabrica()
     dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs,displayTitle"))
     passos = frozenset(
         passo["name"] for job in dados["jobs"] for passo in job["steps"] if passo["conclusion"] == "failure"
@@ -418,7 +424,8 @@ def achado_de_revisao(cliente, pr, dados):
 
 def falta_o_sim(dados):
     registros, head = dados["registros"], dados["head"]
-    motivo = veto(Pr(dados["corpo"], head, registros=registros), do_head_de(com_veredito(registros), head))
+    proposta = Pr(dados["corpo"], head, registros=registros, sim_do_pedido=dados.get("sim_do_pedido"))
+    motivo = veto(proposta, do_head_de(com_veredito(registros), head))
     return motivo if motivo and "Sim do dono" in motivo else None
 
 
@@ -452,7 +459,7 @@ def espera_pessoa(dados, cliente=None, pr=None):
     registros, head, nomes = dados["registros"], dados["head"], dados.get("arquivos", ())
     if pergunta := laco.pergunta(dados):
         return pergunta
-    if cliente and travas.conserta_antes_do_sim(cliente, pr, dados):
+    if rigor.coberta(dados) or (cliente and travas.conserta_antes_do_sim(cliente, pr, dados)):
         return None
     return pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
 
@@ -469,6 +476,7 @@ def parada_conhecida(cliente, pr, dados):
 
 def diagnosticar_parada(cliente, numero):
     pr, dados = cliente.pedir("GET", f"pulls/{numero}"), ler_pr(cliente, numero)
+    dados["sim_do_pedido"] = sim_no_pedido.julgar(cliente, numero, dados)
     achado = parada_conhecida(cliente, pr, dados)
     if achado.causa != SEM_SIM and (pedido := espera_pessoa(dados, cliente, pr)):
         return Diagnostico(DECISAO, "pergunta-na-pr", pedido)

@@ -221,8 +221,8 @@ class Avisos(VoltaCase):
         corpo = self.tudo_pronto()
         self.assertIn('<div class="numeros-volta"><a class="numero-pronto" href="#pronto">', corpo)
         self.assertIn('href="/"><b>0</b> decisões</a></div>', corpo)
-        self.assertIn("<ul><li>Servidor que se atualiza</li>", corpo)
-        self.assertIn("<p>Nada ficou sem terminar.</p>", corpo)
+        self.assertIn('<ul><li><div class="entrega" data-entrega="1011"><b>Servidor que se atualiza</b>', corpo)
+        self.assertIn('<p class="vazia">Nada ficou sem terminar.</p>', corpo)
 
     def test_sem_leitura_boa_nao_conseguiu_ler(self):
         corpo = self.falhar()

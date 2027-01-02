@@ -269,6 +269,13 @@ class Mapa(unittest.TestCase):
         passo.andar(ENV)
         self.assertIn("- " + "x" * 240 + " [Resposta]", mapa["body"])
 
+    def test_etapa_que_espera_conserto_nao_e_reservada(self):
+        self.api.mapa()
+        filha = self.api.filha(2)
+        self.assertEqual("reservar", passo.proximo(self.api, filha, 7)[0])
+        filha["labels"].append({"name": "fabrica:espera-conserto"})
+        self.assertIsNone(passo.proximo(self.api, filha, 7))
+
     def test_decisao_sem_secao_nao_confirma_fechamento(self):
         mapa = self.api.mapa()
         mapa["body"] = "Sem seção"
@@ -280,8 +287,9 @@ class Mapa(unittest.TestCase):
 
     def test_concorrencia_serializada_pela_reserva_do_workflow(self):
         fluxo, partes = jobs("promote-queued")
-        self.assertEqual(fluxo.count("- cron:"), 1)
+        self.assertEqual(fluxo.count("- cron:"), 2)
         job = partes["etapas"]
+        self.assertIn("github.event.schedule != '2,12,22,32,42,52 * * * *'\n", job)
         self.assertIn("group: fabrica-reserva-etapa", job)
         self.assertIn("cancel-in-progress: false", job)
         self.assertIn("vars.FABRICA_MAPA == 'ligada'", job)

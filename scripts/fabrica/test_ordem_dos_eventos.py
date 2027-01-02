@@ -62,9 +62,9 @@ class Mundo:
         robo = {"name": "agent-factory[bot]", "email": "48294278+itsfromvinicius@users.noreply.github.com"}
         do_robo = {"sha": HEAD, "commit": {"author": robo, "committer": robo}}
         for de, ate in itertools.permutations(COMMITS, 2):
-            r[f"compare/{de}...{ate}"] = {"status": "ahead", "total_commits": 1, "commits": [do_robo]}
+            r[f"compare/{de}...{ate}"] = {"status": "ahead", "total_commits": 1, "commits": [do_robo], "files": []}
         for ate in COMMITS:
-            r[f"compare/main...{ate}"] = {"status": "ahead", "total_commits": 1, "commits": [do_robo]}
+            r[f"compare/main...{ate}"] = {"status": "ahead", "total_commits": 1, "commits": [do_robo], "files": []}
         r["issues/12/events"] = [{"event": "labeled", "label": {"name": "agent:review"}, "actor": DONO}]
         for fluxo in TRABALHO.values():
             r[rota_das_rodadas(fluxo)] = {"total_count": 0, "workflow_runs": []}

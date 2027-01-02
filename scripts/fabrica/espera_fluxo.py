@@ -1,15 +1,21 @@
 import contextlib
+import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, porteiro, recibo
+from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, pergunta_do_dono, porteiro, recibo
+from scripts.fabrica import repo_de_trabalho as rt
+
+RAIZ = Path(__file__).resolve().parents[2]
 
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE = "agent-implement.yml"
 DE_PR = {"agent-implement-pr.yml": "agent:implement", "agent-review.yml": "agent:review"}
+TEXTO_DE = {DA_ISSUE: "pr-body.md", "agent-implement-pr.yml": "pr-reply.md", "agent-review.yml": "review-verdict.md"}
 COM_ESCRITA = {"OWNER", "MEMBER", "COLLABORATOR"}
 CREDENCIAL = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 MAIOR_DIFF = 50000
@@ -36,7 +42,7 @@ def remoto(repo):
 
 
 def url_da_execucao(repo, execucao):
-    return f"https://github.com/{repo}/actions/runs/{execucao}"
+    return f"https://github.com/{rt.da_fabrica(repo)}/actions/runs/{execucao}"
 
 
 def fluxo_da(execucao):
@@ -45,7 +51,7 @@ def fluxo_da(execucao):
 
 def baixar(repo, execucao, pasta):
     try:
-        gh("run", "download", str(execucao), "--repo", repo, "-n", "delivery", "-D", str(pasta))
+        gh("run", "download", str(execucao), "--repo", rt.da_fabrica(repo), "-n", "delivery", "-D", str(pasta))
     except subprocess.CalledProcessError as erro:
         raise Recusa(f"o artefato delivery da execução {execucao} venceu ou não existe") from erro
 
@@ -74,13 +80,22 @@ def bloco_do_diff(diff):
     return f"{cerca}diff\n{diff[:MAIOR_DIFF].rstrip()}\n{cerca}{corte}"
 
 
-def pergunta(repo, pendencia, mudanca):
+def cartao_da_entrega(pasta, fluxo):
+    texto = pasta / TEXTO_DE[fluxo]
+    if texto.is_symlink() or not texto.is_file():
+        return ""
+    return pergunta_do_dono.escrever_cartao(texto.read_text(encoding="utf-8", errors="replace"))
+
+
+def pergunta(repo, pendencia, mudanca, cartao):
     nomes, diff = mudanca
     lista = ", ".join(f"`{porteiro.caminho_seguro(nome)}`" for nome in nomes)
     return (
         f"<!-- fabrica:fluxo-espera-sim {pendencia.sha} {pendencia.base} {pendencia.execucao} -->\n"
         "O robô quer mudar um fluxo protegido, e a Fábrica não publica isso sozinha. "
         "O trabalho está guardado e nada foi publicado.\n\n"
+        f"{cartao}"
+        f"- Decisão nova: publicar a mudança que o robô fez em {lista}?\n"
         f"- Quer mudar: {lista}\n"
         f"- Commit entregue: `{pendencia.sha}`\n"
         f"- Execução: {url_da_execucao(repo, pendencia.execucao)}\n"
@@ -97,10 +112,11 @@ def perguntar(cliente, escrita, parada, execucao):
     with tempfile.TemporaryDirectory() as temporaria:
         baixar(repo, execucao["id"], temporaria)
         novo = abrir(Path(temporaria), base)
+        cartao = cartao_da_entrega(Path(temporaria), fluxo_da(execucao))
     pendencia = Pendencia(numero, novo, base, str(execucao["id"]), {})
     feitas = recibo.esperam_sim_do_fluxo(cliente.todas(f"issues/{numero}/comments"))
     if not any(achada[1] == novo for achada in feitas):
-        corpo = pergunta(repo, pendencia, mudanca_nos_fluxos(base, novo))
+        corpo = pergunta(repo, pendencia, mudanca_nos_fluxos(base, novo), cartao)
         cliente.pedir("POST", f"issues/{numero}/comments", {"body": corpo})
     atuais = {item["name"] for item in cliente.pedir("GET", f"issues/{numero}")["labels"]}
     estado.via_api(escrita.pedir, numero, atuais, estado.PESSOA)
@@ -146,7 +162,7 @@ def esperando(cliente, numero):
 
 def conferir_execucao(cliente, pendencia, pr):
     numero = pendencia.numero
-    execucao = cliente.pedir("GET", f"actions/runs/{pendencia.execucao}")
+    execucao = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{pendencia.execucao}")
     titulo = execucao.get("display_title") or ""
     fluxo = fluxo_da(execucao)
     if pr:
@@ -229,16 +245,47 @@ def atualizar_pr(repo, pr, pendencia, pacote):
     return f"https://github.com/{repo}/pull/{pr['number']}"
 
 
-def entregar(repo, pendencia, pr, temporaria):
+def ambiente_do_registro(cliente, pendencia, pr, temporaria):
+    repo = cliente.repositorio
+    ambiente = dict(os.environ, GITHUB_REPOSITORY=repo, GH_REPO=repo, RAIZ=str(RAIZ), SEM_RESERVA="sim")
+    ambiente |= dict(PR_NUMBER=str(pendencia.numero), HEAD_SHA=pendencia.base, LEFT_SHA=pendencia.sha)
+    ambiente |= dict(GITHUB_RUN_ID=pendencia.execucao, RUN_URL=url_da_execucao(repo, pendencia.execucao))
+    ambiente["GITHUB_OUTPUT"] = str(temporaria / "saida")
+    if token := getattr(cliente, "token", None):
+        ambiente["GITHUB_TOKEN"] = token
+    if autor := (pr.get("user") or {}).get("login"):
+        ambiente["PR_AUTHOR"] = autor
+    return ambiente
+
+
+def registrar_pacote(ambiente, pacote):
+    comando = [sys.executable, "-P", "-m", "scripts.fabrica.registro_do_revisor", str(pacote)]
+    return subprocess.run(comando, env=dict(ambiente, PYTHONPATH=ambiente["RAIZ"]), check=False).returncode
+
+
+def registrar_a_revisao(cliente, pendencia, pr, pacote):
+    ambiente = ambiente_do_registro(cliente, pendencia, pr, pacote.parent)
+    if registrar_pacote(ambiente, pacote):
+        numero = pendencia.numero
+        cliente.pedir("POST", f"issues/{numero}/labels", {"labels": [estado.BLOQUEIO]})
+        texto = f"O registro da revisão de `{pendencia.sha}` falhou ao rodar. Nenhuma revisão nova é pedida; chief: confira."
+        cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+
+
+def entregar(cliente, pendencia, pr, temporaria):
+    repo = cliente.repositorio
     pacote, clone = temporaria / "delivery", temporaria / "repo"
     baixar(repo, pendencia.execucao, pacote)
     entrega.git(*CREDENCIAL, "clone", "-q", "--no-checkout", remoto(repo), str(clone))
     with contextlib.chdir(clone):
         if abrir(pacote, pendencia.base) != pendencia.sha:
             raise Recusa("o commit do artefato não é o do comentário")
-        if pr:
-            return atualizar_pr(repo, pr, pendencia, pacote)
-        return abrir_pr(repo, pendencia, pacote)
+        if not pr:
+            return abrir_pr(repo, pendencia, pacote)
+        url = atualizar_pr(repo, pr, pendencia, pacote)
+        if (pacote / "review-findings.json").is_file():
+            registrar_a_revisao(cliente, pendencia, pr, pacote)
+        return url
 
 
 def registrar_fala(cliente, pendencia, fala):
@@ -259,12 +306,11 @@ def publicar(cliente, pendencia, fala, ambiente):
         raise Recusa("passe a fala do dono, numa linha só")
     if pendencia.item["state"] != "open":
         raise Recusa("a issue ou PR não está aberta")
-    repo = cliente.repositorio
     pr = pr_parada(cliente, pendencia)
     conferir_execucao(cliente, pendencia, pr)
     try:
         with tempfile.TemporaryDirectory() as temporaria:
-            url = entregar(repo, pendencia, pr, Path(temporaria).resolve())
+            url = entregar(cliente, pendencia, pr, Path(temporaria).resolve())
     except subprocess.CalledProcessError as erro:
         raise Recusa(f"a publicação falhou: {(erro.stderr or '').strip()[-300:]}") from erro
     if pr:

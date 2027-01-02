@@ -75,6 +75,7 @@ class GitHub(Simulador):
             LISTA: [spec],
             "issues/3/dependencies/blocked_by": [],
             BLOQUEIOS: [],
+            "issues/4/comments": [],
         }
         recursos["collaborators/dono/permission"] = {"user": DONO, "permission": "admin"}
         recursos["issues?state=all&sort=updated&direction=desc&per_page=100&page=1"] = recursos[LISTA]

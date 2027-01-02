@@ -12,6 +12,8 @@ AUTORES = ("astra", "claude", "helium")
 TETO = 2
 RODAPE_DO_AGY = "\n\nDocumento do worker preservado à parte, fora deste relatório:\n"
 AVISADOS = set()
+DA_FABRICA_REVISANDO = {"agent:review", "agent:in-progress", "agent:queued"}
+DA_FABRICA_REVISOU = ("<!-- factory:reviewed ", "Revisor: agent-review (")
 
 
 def arquivo():
@@ -110,6 +112,19 @@ def concluir():
         crew.write_text(arquivo(), json.dumps(dados))
 
 
+def da_fabrica(uma, slug, atual):
+    if {item["name"] for item in atual.get("labels", [])} & DA_FABRICA_REVISANDO:
+        return True
+    textos = uma.textos_da_pr(slug, atual.get("number") or 0)
+    if any(marca in texto for texto in textos for marca in DA_FABRICA_REVISOU):
+        return True
+    base, origem = atual.get("base") or {}, atual["head"].get("repo") or {}
+    principal = (base.get("repo") or {}).get("default_branch")
+    if not principal or base.get("ref") != principal or origem.get("full_name") != slug:
+        return False
+    return json.loads(uma.chamar_gh([f"repos/{slug}/actions/variables/FABRICA_AGENTES"])).get("value") == "ligada"
+
+
 def solicitar(pr, dados, slug):
     uma = crew.module("crew_uma_revisao")
     numero, head = pr["number"], pr["head"]
@@ -120,6 +135,10 @@ def solicitar(pr, dados, slug):
     try:
         atual = json.loads(uma.chamar_gh(["repos/%s/pulls/%d" % (slug, numero)]))
         if atual["head"]["sha"] != head or atual["draft"] or atual["state"] != "open":
+            return
+        if da_fabrica(uma, slug, dict(atual, number=numero)):
+            dados.setdefault("tentadas", []).append(nome)
+            crew.write_text(arquivo(), json.dumps(dados))
             return
         corpo = os.path.join(crew.STATE, nome + "-corpo.md")
         crew.write_text(corpo, atual.get("body") or "")

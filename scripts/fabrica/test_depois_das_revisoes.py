@@ -40,11 +40,22 @@ class DuasGastas(GitHub):
         if caminho.startswith("actions/workflows/"):
             self.revisado = VELHO if "agent-review" in caminho else self.consertado
         if caminho.startswith("compare/"):
-            commit = {"sha": HEAD, "commit": {"author": self.quem, "committer": self.quem, "message": "ajuste"}}
-            return {"status": "ahead", "total_commits": 1, "commits": [commit]}
+            ponta = caminho.rsplit("...", 1)[1]
+            commits = self.commits_da_pr(ponta)
+            resposta = {"status": "ahead", "total_commits": len(commits), "commits": commits}
+            return dict(resposta, files=self.linhas_da_pr(ponta))
         if caminho == f"commits/{HEAD}":
             return {"files": [{"filename": nome} for nome in self.nomes]}
         return super().pedir(metodo, caminho, corpo)
+
+    def linhas_da_pr(self, ponta):
+        return [] if ponta == VELHO else [{"filename": nome, "patch": "+novo"} for nome in self.nomes]
+
+    def commits_da_pr(self, ponta):
+        if ponta == VELHO:
+            return []
+        commit = {"author": self.quem, "committer": self.quem, "message": "ajuste"}
+        return [{"sha": HEAD, "parents": [{"sha": VELHO}], "commit": commit}]
 
     def todas(self, caminho):
         if caminho == "issues/12/comments":

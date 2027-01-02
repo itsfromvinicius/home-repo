@@ -1,11 +1,13 @@
+import functools
 import os
 import subprocess
 import sys
 from pathlib import Path
 from time import sleep
 
-from scripts.fabrica import rigor
-from scripts.fabrica.atualiza_git import ajustes_extras
+from scripts.fabrica import estado, rigor, segunda
+from scripts.fabrica import repo_de_trabalho as rt
+from scripts.fabrica.atualiza_prova import PROVADA, codigo_novo, mudanca_perdida
 from scripts.freios.github_api import Cliente, ler_pr, ler_prova
 from scripts.freios.registro_da_pr import (
     COMPLETA,
@@ -18,6 +20,7 @@ from scripts.freios.registro_da_pr import (
     risco_do_revisor,
 )
 from scripts.freios.registro_texto import igual, valores_de
+from scripts.freios.sim_no_pedido import porta_herdada
 
 
 def estava_aprovado(dados, antes):
@@ -70,11 +73,47 @@ def publicar(ambiente, registros):
     comando += ["--revisor", f"{rigor.REVISOR_DA_JUNCAO} (execução {ambiente['GITHUB_RUN_ID']})"]
     comando += ["--risco", risco_do_revisor(registros, antes)]
     comando += ["--muda-produto", herdado(pareceres, "Muda o produto")]
-    comando += ["--exige-pessoa", herdado(pareceres, "Exige pessoa")]
+    comando += ["--exige-pessoa", herdado(pareceres, "Exige pessoa"), *porta_herdada(pareceres)]
     comando += ["--achados", str(achados), "--nota", str(nota)]
     dito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", check=False).stdout
     if "Publicado; " not in dito:
         raise SystemExit("o registrador não confirmou a publicação da junção")
+
+
+PERGUNTA = (
+    "A junção da principal trouxe código novo sem teste que o prove, ou perdeu parte da mudança desta PR, "
+    "que já teve duas revisões.\n\n"
+    "Decisão nova: posso mesclar assim que os checks ficarem verdes, ou o chief deve conferir "
+    "e escrever o teste antes? Recomendo conferir antes."
+)
+
+
+def linhas_da_proposta(lida):
+    arquivos = lida["files"]
+    if len(arquivos) >= segunda.CHEIA:
+        return None
+    return {um["filename"]: segunda.so_o_mudado(um["patch"]) if "patch" in um else um.get("sha") for um in arquivos}
+
+
+def iguais_as_aprovadas(cliente, dados, lidos):
+    ler = functools.cache(
+        lambda sha: linhas_da_proposta(cliente.pedir("GET", f"compare/{dados.get('base') or 'main'}...{sha}"))
+    )
+    aprovados = (sha for _, sha, _ in reversed(lidos) if estava_aprovado(dados, sha))
+    return any(ler(sha) is not None and ler(sha) == ler(dados["head"]) for sha in aprovados)
+
+
+def sem_terceira_revisao(cliente, numero, dados):
+    da_juncao = rigor.REVISOR_DA_JUNCAO.lower()
+    lidos = list(rigor.revisoes_independentes(dados["registros"], dados["autor"]))
+    if len({(revisor, head) for revisor, head, _ in lidos if not revisor.startswith(da_juncao)}) < 2:
+        return print("entrou código novo sem teste ou sumiu parte da mudança: segue para a revisão")
+    if iguais_as_aprovadas(cliente, dados, lidos):
+        return print("as linhas contra a principal são as aprovadas: o passo segue sem pergunta")
+    pr = cliente.pedir("GET", f"pulls/{numero}")
+    estado.na_pr(estado.gh, pr, estado.PESSOA, motivo="junção que precisa de leitura depois de duas revisões")
+    estado.gh("pr", "comment", str(numero), "--body", PERGUNTA)
+    return None
 
 
 def registrar(ambiente):
@@ -83,12 +122,14 @@ def registrar(ambiente):
     dados = ler_publicada(cliente, numero, antes)
     if dados["head"] != novo:
         return print("a PR recebeu outro commit: a junção não herda a aprovação")
-    if not estava_aprovado(dados, antes):
-        return print("o commit anterior não estava aprovado: a junção segue para a revisão")
+    aprovado = estava_aprovado(dados, antes)
     if not so_a_juncao(cliente, antes, base, novo):
         return print("o commit novo não é só a junção da Fábrica: não herda a aprovação")
-    if ajustes_extras(antes, base, novo):
-        return print("a junção ajustou arquivo fora do conflito: segue para a revisão")
+    sem_prova = codigo_novo(antes, base, novo) and ambiente.get("PROVA") != PROVADA
+    if sem_prova or mudanca_perdida(antes, base, novo):
+        return sem_terceira_revisao(cliente, numero, dados)
+    if not aprovado:
+        return print("o commit anterior não estava aprovado: a junção segue para a revisão")
     prova = prova_herdada(cliente, numero, dados, antes)
     publicar(ambiente, dados["registros"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
@@ -97,4 +138,4 @@ def registrar(ambiente):
 
 
 if __name__ == "__main__":
-    registrar(dict(os.environ))
+    registrar(dict(rt.entrar(os.environ)))

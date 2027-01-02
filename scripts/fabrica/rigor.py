@@ -25,6 +25,11 @@ TRAVAS = (
     "scripts/fabrica/travas.py",
     "scripts/fabrica/rigor.py",
     "scripts/fabrica/passo.py",
+    "scripts/fabrica/mescla_vps.py",
+    "scripts/fabrica/reserva_passo.py",
+    "scripts/fabrica/relogio/mescla",
+    ".github/workflows/agent-promote-queued.yml",
+    "scripts/fabrica/escolha_do_passo.py",
     "scripts/fabrica/entrada.py",
     "scripts/fabrica/laco.py",
     "scripts/fabrica/puro.py",
@@ -50,8 +55,11 @@ TRAVAS = (
     "scripts/fabrica/juncao.py",
     "scripts/fabrica/juntar_listas.py",
     "scripts/fabrica/prova_do_revisor.py",
+    "scripts/fabrica/medir.sh",
+    "scripts/fabrica/prova_de_tela.py",
     "scripts/fabrica/prova_pedida.py",
     "scripts/fabrica/registro_do_revisor.py",
+    "scripts/fabrica/conferencia.py",
     "scripts/fabrica/assinatura.py",
     "scripts/fabrica/passkey_do_dono.json",
     ".claude/",
@@ -59,11 +67,6 @@ TRAVAS = (
 )
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
-TESTES_DE_TELA = (".test.cjs", ".test.mjs", ".test.ts")
-
-
-def de_teste(nome):
-    return nome.startswith("scripts/") and posixpath.basename(nome).startswith("test_") and nome.endswith(".py")
 
 
 def da_fabrica(nomes):
@@ -76,7 +79,7 @@ def clean(registros, head, autor):
 
 
 def falta_a_prova(cliente, pr, registros, nomes):
-    if not grave(nomes) or any(map(fluxos.e_fluxo, nomes)):
+    if not grave(nomes) or fluxos.fora_do_alcance(nomes):
         return False
     head = pr["head"]["sha"]
     prova = ler_prova(cliente, pr["number"], {"arquivos": nomes, "registros": registros, "head": head})
@@ -149,12 +152,23 @@ def sim_so_na_mescla(dados):
     todos, head = com_veredito(dados["registros"]), dados["head"]
     if veredito_que_reprova(todos, head) != "FINDINGS" or laco.pergunta(dados):
         return False
+    if do_pedido(dados):
+        return True
     return not any(igual(dito, "dúvida") for dito in ditos_de_pessoa(do_head_de(todos, head)))
+
+
+def do_pedido(dados):
+    return dados.get("sim_do_pedido") is not None
+
+
+def coberta(dados):
+    return dados.get("sim_do_pedido") == ""
 
 
 def trava(dados, pedido, julgado):
     registros, head, nomes = dados["registros"], dados["head"], dados["arquivos"]
-    if not julgado or (pedido == "agent:implement" and da_fabrica(nomes)):
+    conserta = pedido == "agent:implement" and (do_pedido(dados) or da_fabrica(nomes))
+    if coberta(dados) or not julgado or conserta:
         return None, False
     pessoa = pede_pessoa(registros, head, nomes)
     return pessoa, bool(pessoa and pedido == "mesclar" and pediu_antes(registros, head, nomes))
@@ -204,11 +218,15 @@ def motivo_nos_achados(registro):
     return None
 
 
-def para_antes_do_conserto(arquivos, ler_registros, pr):
+def espera_o_dono(dados, julgar):
+    return bool(laco.pergunta(dados) and laco.pergunta(dict(dados, sim_do_pedido=julgar(dados))))
+
+
+def para_antes_do_conserto(arquivos, ler_registros, pr, julgar=lambda dados: None):
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
     if not da_fabrica(nomes):
         return None
     registros, head = ler_registros(), pr["head"]["sha"]
-    if laco.pergunta({"corpo": pr.get("body") or "", "registros": registros, "head": head}):
+    if espera_o_dono({"corpo": pr.get("body") or "", "registros": registros, "head": head}, julgar):
         return "a PR espera uma resposta do dono"
     return achado_do_chief(registros, head) if veredito_que_reprova(com_veredito(registros), head) else None

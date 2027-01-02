@@ -86,6 +86,19 @@ def historias(spec):
     return [linha.split(". ", 1)[1] for linha in itens]
 
 
+def pedir_confirmacao(spec, etiqueta):
+    entregas = historias(spec)
+    lista = "\n".join(f"- {h}" for h in entregas[:5])
+    alvo, itens = ("issue", "critérios de pronto") if comum(spec) else ("spec", "histórias")
+    return (
+        f"Você confirma a {alvo} #{spec['number']} — {spec['title']}? "
+        f"São {len(entregas)} {itens}. A confirmação vale para o texto completo, incluindo decisões e limites. "
+        f"Ela permite dividir em tarefas, sem iniciar a construção.\n\n{lista}\n\n"
+        "Se estiver de acordo, use o botão de copiar do bloco abaixo, cole como único texto de um novo "
+        f"comentário e reaplique a etiqueta `{etiqueta}`.\n\n```text\n{confirmacao(spec)}\n```"
+    )
+
+
 def citar(trecho):
     visivel = "".join(c if c >= " " else repr(c)[1:-1] for c in trecho)
     return "`" + visivel.replace("`", "'").replace("<!--", "<! --") + "`"

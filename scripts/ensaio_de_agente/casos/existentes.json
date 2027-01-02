@@ -1,0 +1,22 @@
+[
+  {
+    "alvo": [
+      ".pi/extensions/crew-state.ts",
+      ".pi/extensions/crew-aviso.ts",
+      ".pi/extensions/lib/crew-chief.ts",
+      ".pi/extensions/lib/crew-saida.ts",
+      ".pi/extensions/lib/crew-varredura.ts",
+      ".pi/extensions/lib/chief-trava.ts"
+    ],
+    "comando": "python3 scripts/crew.py drill-chief"
+  },
+  {
+    "alvo": [
+      "docs/video/revisor/perguntas.md",
+      "docs/video/revisor/identidade.md",
+      "docs/video/padroes-de-copy.md",
+      "scripts/video/escrita/revisor.py"
+    ],
+    "comando": "python3 -m scripts.video comparar-revisores"
+  }
+]

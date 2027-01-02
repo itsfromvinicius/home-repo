@@ -1,8 +1,9 @@
 import collections
 
 from scripts.freios.github_api import ErroDoGitHub
-from scripts.freios.registro_da_pr import Pr, com_veredito, do_head_de, veto
+from scripts.freios.registro_da_pr import Pr, com_veredito, do_head_de, veredito_que_reprova, veto
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
+from scripts.freios.sim_no_pedido import SEM_VOLTA
 
 VOLTAS = 3
 REVISAR, CORRIGIR, REEXECUTAR = "revisar", "corrigir", "reexecutar"
@@ -12,9 +13,11 @@ REGISTRO = "Registro da PR"
 DO_CODIGO = ("Freios", "Auditoria de dependências")
 PUBLICADAS = 2
 SEM_PARECER = 3
+SEM_TERCEIRA = "não há terceira revisão; prove o conserto com um teste ou leve uma pergunta ao dono"
 PUBLICA = {"agent-review.yml": "Post the verdict on the pull request", "agent-implement-pr.yml": "Push the fixes"}
 Rodada = collections.namedtuple("Rodada", "head publicada")
 OCUPADA = {"agent:queued", "agent:review", "agent:implement", "agent:in-progress", "agent:blocked", "needs-a-human"}
+OCUPADA |= {"fabrica:espera-conserto"}
 
 
 def situacao(check):
@@ -49,6 +52,14 @@ def publicou(execucao, fluxo, ler):
         return True
 
 
+def deu_parecer(execucao, fluxo, ler):
+    return fluxo == "agent-review.yml" and bool(execucao.get("conclusion")) and publicou(execucao, fluxo, ler)
+
+
+def fora_do_teto(execucao, fluxo, ler, fora):
+    return str(execucao.get("id")) in fora and not deu_parecer(execucao, fluxo, ler)
+
+
 def no_commit(rodadas, pr):
     return any(rodada.head == pr["head"]["sha"] for rodada in rodadas)
 
@@ -60,13 +71,17 @@ def acabou(rodadas):
 
 def pergunta(dados):
     campos = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
-    sem_volta = valores_distintos(campos, "Door") == ["one-way"]
+    julgado = dados.get("sim_do_pedido")
+    sem_volta = julgado is None and valores_distintos(campos, "Door") == ["one-way"]
     registros, head = dados["registros"], dados["head"]
     if sem_volta:
         registros = [r for r in registros if do_head_de(com_veredito([r]), head)][-1:]
     pareceres = do_head_de(com_veredito(registros), head)
-    if not veto(Pr(dados["corpo"], head, registros=registros), pareceres):
+    if not veto(Pr(dados["corpo"], head, registros=registros, sim_do_pedido=julgado), pareceres):
         return None
+    if julgado is not None:
+        limpo = julgado and julgado != SEM_VOLTA and pareceres and not veredito_que_reprova(pareceres, head)
+        return f"Decida se a mudança sem volta e de grande alcance deve prosseguir: {julgado}." if limpo else None
     if sem_volta:
         return "Decida se a mudança irreversível deve prosseguir."
     for parecer in pareceres:

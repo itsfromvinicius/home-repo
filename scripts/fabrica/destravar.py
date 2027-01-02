@@ -7,9 +7,12 @@ from typing import NamedTuple
 from urllib.parse import quote
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import decisao, entrada, estado, fila, historico_paradas, investigacao, porteiro, recibo
+from scripts.fabrica import decisao, entrada, estado, etiqueta_repetida, fila, historico_paradas, investigacao
+from scripts.fabrica import porteiro, recibo
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica import tentativas, travas
-from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
+from scripts.freios.github_api import Cliente, ErroDoGitHub
+from scripts.freios.sim_no_pedido import ler_julgada
 
 PRAZO_DO_DIAGNOSTICO = timedelta(hours=6)
 SEM_HORA = timedelta(hours=5)
@@ -107,7 +110,7 @@ def da_issue(contexto, parada):
 
 def da_pr(contexto, parada, execucao):
     cliente = contexto.cliente
-    pr, dados = cliente.pedir("GET", f"pulls/{parada.numero}"), ler_pr(cliente, parada.numero)
+    pr, dados = cliente.pedir("GET", f"pulls/{parada.numero}"), ler_julgada(cliente, parada.numero)
     if pedido := d.espera_pessoa(dados, cliente, pr):
         return f"espera uma pessoa: {pedido}"
     pedido = pedido_de(parada, execucao)
@@ -128,7 +131,8 @@ def pedido_de(parada, execucao):
 
 def explicar(contexto, nova, motivo, volta):
     achado = nova.achado
-    url = f"https://github.com/{contexto.cliente.repositorio}/actions/runs/{nova.execucao.partition(':')[0]}"
+    fabrica = rt.da_fabrica(contexto.cliente.repositorio)
+    url = f"https://github.com/{fabrica}/actions/runs/{nova.execucao.partition(':')[0]}"
     texto = f"A [execução]({url}) parou por {achado.causa} (`{achado.chave}`)."
     if motivo or achado.travada or achado.causa not in REPETE:
         completo = f"{texto} Não retomo: {motivo}." if motivo else f"{texto} Não retomo."
@@ -164,7 +168,7 @@ def mudar(contexto, parada, destino, motivo=""):
 def destino_de_quem_para(contexto, parada, achado):
     if achado.causa == d.DECISAO:
         return estado.PESSOA
-    if parada.head and d.espera_pessoa(ler_pr(contexto.cliente, parada.numero)):
+    if parada.head and d.espera_pessoa(ler_julgada(contexto.cliente, parada.numero)):
         return estado.PESSOA
     return estado.BLOQUEIO
 
@@ -210,7 +214,7 @@ def chamar_dono(contexto, alvo, numero, contado):
 def decidir(contexto, parada, execucao, achado):
     numero = parada.numero
     if parada.head and achado.causa in tentativas.POR_PR:
-        if pedido := d.espera_pessoa(ler_pr(contexto.cliente, numero)):
+        if pedido := d.espera_pessoa(ler_julgada(contexto.cliente, numero)):
             achado = d.Diagnostico(d.DECISAO, "espera-pessoa", pedido)
     comentarios = contexto.cliente.todas(f"issues/{numero}/comments")
     historico = tentativas.recibos(numero, comentarios)
@@ -309,10 +313,11 @@ def tratar(contexto, numero, marca):
         return
     if marca == fila.ESPERA:
         if not ultima.achado.travada and recibo.volta_pendente(comentario, contexto.agora) is False:
-            execucao = cliente.pedir("GET", f"actions/runs/{ultima.execucao.partition(':')[0]}")
+            execucao = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{ultima.execucao.partition(':')[0]}")
             retomar(contexto, parada, ultima, execucao)
         return
-    if estado.ESPERA_CONSERTO in parada.etiquetas or retomada(cliente, numero, comentario):
+    do_conserto = estado.ESPERA_CONSERTO in parada.etiquetas
+    if do_conserto or retomada(cliente, numero, comentario) or recibo.MARCA_DA_ESPERA.search(comentario["body"]):
         return
     if contexto.agora - datetime.fromisoformat(comentario["created_at"]) > PRAZO_DO_DIAGNOSTICO:
         esperava = ultima.achado.causa == d.SEM_COMMIT or investigacao.pede(ultima.achado)
@@ -329,6 +334,7 @@ def varrer(contexto):
         rota = f"issues?state=open&labels={quote(marca)}&sort=updated&direction=desc&per_page=100"
         for item in contexto.cliente.pedir("GET", rota):
             try:
+                etiqueta_repetida.acertar(contexto, item)
                 tratar(contexto, item["number"], marca)
             except NAO_LIDA as erro:
                 falhas += 1
@@ -346,4 +352,4 @@ def main(ambiente):
 
 
 if __name__ == "__main__":
-    main(dict(os.environ))
+    main(dict(rt.entrar(os.environ)))

@@ -1,8 +1,7 @@
 "use strict";
 
-const doc = globalThis.document;
 const { criar, desenhar } = globalThis.visual;
-const { envio, comparar, notas, recibo, anotador, fim, marcas } = globalThis;
+const { envio, comparar, notas, recibo, anotador, fim, marcas, document: doc } = globalThis;
 const alvo = (id) => doc.getElementById(id);
 const TROCA_MS = 350;
 const MARCA_MS = 650;
@@ -25,6 +24,7 @@ const estado = {
   armada: null,
   comparador: null,
   volta: "",
+  conversa: false,
   semLista: false,
 };
 const relogio = { soma: 0, desde: 0 };
@@ -347,12 +347,21 @@ function marcada(peca, nome) {
   return peca;
 }
 
+function mostrarSaber(d, pe, linha) {
+  if (d.destrava && d.saber) pe.append(...d.saber.split("\n").map((dito) => criar("p", dito, "risco")));
+  else if (d.saber) linha.append(atalho("Saber mais", "", () => abrirFolha(d.titulo, criar("p", d.saber))));
+}
+
 function rodape(d) {
   const pe = criar("footer");
   if (d.se_errar) pe.append(marcada(criar("p", d.se_errar, "risco"), "se der errado"));
   const linha = criar("nav");
   linha.setAttribute("aria-label", "Outras saídas");
-  if (d.saber) linha.append(atalho("Saber mais", "", () => abrirFolha(d.titulo, criar("p", d.saber))));
+  mostrarSaber(d, pe, linha);
+  if (d.link)
+    linha.append(
+      atalho(d.destrava?.rotulo || "Abrir versões", "", () => globalThis.open(d.link, "_blank", "noopener")),
+    );
   if (!d.pagina) {
     const escreve = atalho("Escrever", "", () => escrever(d));
     escreve.dataset.soTexto = "";
@@ -431,8 +440,11 @@ function pintarFim() {
       respostas: respostas(),
       depois: estado.depois.size,
       esperam: estado.esperam,
+      teto: estado.teto,
+      reler: atualizar,
       lista: notasDoFim(),
       volta: estado.volta,
+      conversa: estado.conversa,
       falhar,
       trocar,
       verDepois: () => {
@@ -542,10 +554,10 @@ async function atualizar(primeiro) {
   estado.semLista = false;
   recolherRecusadas();
   Object.assign(estado, {
-    faltam: lido.faltam,
-    esperam: lido.esperam,
+    ...fim.fila(lido, estado.depois),
     respondidas: lido.respondidas,
     volta: lido.volta || "",
+    conversa: lido.conversa,
   });
   mostrar(primeiro);
 }
@@ -640,4 +652,3 @@ anotador.comecar({
 });
 envio.tentar();
 reler();
-globalThis.Conversa?.montar({ assunto: () => estado.atual?.titulo || "Fim das decisões" });

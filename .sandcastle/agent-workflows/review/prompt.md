@@ -20,6 +20,17 @@ permissions, irreversible changes, merge rules or anything else in the owner's l
 area, one question in plain Portuguese and your recommendation. Without one of those
 areas it is not the owner's decision. Use "dúvida" only when you cannot tell whether
 the diff touches one of those areas. Settle a technical doubt by testing, never by answering "dúvida".
+Check the author's `Door` and `Blast Radius` against the diff and answer `door`,
+`blastRadius` and `doorProof` yourself. On an authorized request, only a `one-way`
+change with a `grande` blast radius reaches the owner: spending money, publishing in
+the owner's name, deleting or migrating data with no copy that comes back, or
+exposing or widening access to a secret. A reversible change enters alone, whatever
+its risk or file. Any disagreement with the author, or a missing line, counts as the
+more severe answer. A `one-way` change must say in the PR what was tried to make it
+reversible or smaller; that is one attempt, never an extra review. `requiresHuman`
+still records the owner's areas above, but on an authorized request it does not hold
+the merge: `door` and `blastRadius` do.
+
 Read /tmp/review-previous.md first. When it names a commit, this is a follow-up:
 review only the correction. Check each finding of 5 or more it lists and read what
 changed since that commit, leaving out what only came from the base. Judge risk, proofs and
@@ -56,7 +67,11 @@ the owner decides. The chief is not an answer to a doubt. The owner decides:
 - secrets;
 - permissions;
 - an action that cannot be undone;
-- the merge rules: what may enter main, who approves it, which checks it needs;
+- the merge rules: who may approve or merge, and the rule for when the owner must
+  approve (`docs/agents/revisao-de-protegido.md`). A check, lock or agent
+  instruction the ticket asked for is not one: the request already carries the yes.
+  Neither is a change whose only effect in that file is adding a file path to
+  `GRAVES`, `TRAVAS` or `CAMINHOS_SENSIVEIS`, which only makes the rule stricter;
 - what `CODING_STANDARDS.md` lists under "O que é do dono", naming the `ownerDecision` area:
   - answer the merge rules area for a new exception in `scripts/freios/excecoes.json`,
     or a changed number in `scripts/freios/limites.json`;
@@ -123,21 +138,50 @@ Write in the verdict, alone on its line:
 
     - Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
 
-A script runs it: it must fail by assertion (not by import error or skip) on the
+A screen change (JS, TS, HTML or CSS) is proved the same way, by a test file the suite already
+runs: `.sandcastle/agent-workflows/**/*.test.ts`, or a `.test.cjs`/`.test.mjs` under `scripts/` that
+a `test_*.py` in the same folder or one above runs with `node --test`. A browser test in `scripts/**/test_*.py` counts too, and is the
+way to prove a CSS-only change: measure it in the real browser and assert with an `assert` method (a
+timeout is not an assertion, a skip does not count). For a JS or TS test file the line is its path:
+`- Prova: Teste: .sandcastle/agent-workflows/review/diff-lines.test.ts`.
+
+A script runs the cited test, Python or screen: it must fail by assertion (not by import error or skip) on the
 merge base with `{{BASE_REF}}` and pass on your last commit. Commit a new test and
 list that commit in `fixed`, with the Danger of the defect it revealed, or 1 when it
 revealed none. If you cannot write it, say why and leave no finding for the missing
 proof alone: the implementer gets the scenario and may change only test files. List in `proofAfterMerge` only
-what cannot exist before the merge, each with the command that will check it; it
-takes the owner's approval. On a dangerous change, write one line in the verdict,
+what cannot exist before the merge; `docs/agents/revisao-de-protegido.md` says when it
+needs the owner. Give each item with the command that will check it. On a dangerous change, write one line in the verdict,
 in Portuguese: `Se estiver errada: <what breaks>; cenário: <what would show it>.`
+
+## Does it work
+
+Answer `works` for this pull request: use the change yourself, after your last fix.
+Unit tests never answer it alone.
+
+- A screen: open it in a real browser with `agent-browser` and use it as a user would.
+- A command or script: run it through its real entry point, with made-up data.
+- A factory flow or rule: rehearse the whole path before the merge. Call the real
+  entry points in the order the workflows call them, with
+  `scripts.fabrica.simulador.Simulador` in place of GitHub; for a check that
+  `.github/workflows/ensaio-da-fabrica.yml` runs, run it the way that workflow does.
+- Only tests changed: run those tests. This is the one case where they answer alone.
+
+`não` is a defect: fix it here and use it again, at most twice. If it still fails,
+answer `não` and leave the spec finding; the pull request stops.
+`não deu para ver` is only for what cannot exist before the merge: say why in
+`reason`, name the file in `unseen` and put just what is left in `proofAfterMerge`.
+A `sim` that leaves something in `proofAfterMerge` needs `reason` and `unseen` too.
+`só texto` is for a change with no effect at run time, and it leaves no proof for later.
+A script checks the answer and returns it to you at most once. Keep rehearsal files in /tmp.
 
 {{SCRIPTS_NOTE}}
 
 Commit each fix separately; the hook must accept it.
 Commit only what a finding needs. You may fix any file, the factory's own included.
 Your verdict counts even when you fixed something. Every commit of yours that changes
-code carries, in the same commit, a `test_*` method in a `scripts/**/test_*.py` file
+code carries, in the same commit, a `test_*` method in a `scripts/**/test_*.py` file,
+or a case in a screen test file the suite runs (above),
 that fails by assertion without the fix and passes with it. The factory runs it on
 both. A commit that only changes Markdown or tests needs none. List every commit you
 made in `fixed`, with the Danger of what it fixed. A second review happens only when
@@ -201,6 +245,12 @@ Write your verdict on the branch, after your fixes, to /tmp/review-verdict.md:
     ## Rules this review wanted and could not find
     Anything you wanted to fail the change for that no standard covers.
     The retro reads this list.
+
+When your commits change `.github/workflows/` or `.github/actions/`, end the verdict
+with a `## Para decidir` section, in plain Portuguese: `- **Muda:**`,
+`- **Blast Radius:**` (what can go wrong) and `- **Desfazer:**`. The first sentence
+of `Muda:` is the title on the owner's screen: what the factory starts doing, at most
+12 words, no file name, number or technical term.
 
 The workflow adds the findings you left to each section, from your structured
 output. They appear there once, not in your text.

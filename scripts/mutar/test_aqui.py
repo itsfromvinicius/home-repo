@@ -73,10 +73,8 @@ class Rodar(Repo):
         self.assertEqual(dados["problemas"], [])
         self.assertEqual(medidos, ["m.py", "n.py"])
 
-    def test_sobra_na_segunda_copia_invalida_mortes_e_para_antes_do_proximo_arquivo(self):
+    def test_sobra_na_segunda_copia_invalida_as_mortes(self):
         self.preparar(BOM)
-        self.escrever("n.py", "x = 1\n")
-        self.escrever("test_n.py", BOM.replace("from m", "import n\nfrom m"))
         medidos = []
 
         def interrompido(pedido):
@@ -291,8 +289,9 @@ class Repeticao(Repo):
         dados = self.rodar()
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["vivo"])
         self.assertEqual(len(self.pedidos), 1)
-        self.assertIn("os testes de m.py falham sem mutante", dados["problemas"][0])
-        self.assertNotIn("PARCIAL", " ".join(dados["problemas"]))
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(dados["arquivos"][0]["fora"], {"test_porta.py": "falhou sem mutante"})
+        self.assertEqual(dados["arquivos"][0]["repeticao"]["testes"], [])
 
     def test_prazo_na_repeticao_sai_parcial_e_diz_os_testes_de_fora(self):
         self.preparar()

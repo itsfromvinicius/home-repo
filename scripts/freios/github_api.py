@@ -1,3 +1,4 @@
+import copy
 import http.client
 import json
 import os
@@ -49,6 +50,11 @@ class Cliente:
         self.base = env.get("GITHUB_API_URL") or "https://api.github.com"
         self.repositorio = env["GITHUB_REPOSITORY"]
         self.token = token_do_ambiente(env)
+
+    def em(self, repositorio):
+        outro = copy.copy(self)
+        outro.repositorio = repositorio
+        return outro
 
     def cabecalhos(self):
         cabecalhos = {"Accept": "application/vnd.github+json", "Content-Type": "application/json"}
@@ -150,7 +156,7 @@ def so_texto_depois(registros, head):
     return antes
 
 
-def ler_pr(cliente, numero):
+def ler_pr(cliente, numero, *, somente_api=False):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     registros = cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews")
     arquivos = cliente.todas(f"pulls/{numero}/files")
@@ -167,7 +173,11 @@ def ler_pr(cliente, numero):
         "base": (pr.get("base") or {}).get("ref"),
     }
     dados["sensiveis_do_repo"] = ler_sensiveis(cliente, dados["base"])
-    dados = sim_herdado.herdar(os.environ.get("GITHUB_WORKSPACE") or ".", numero, dados)
+    if somente_api:
+        if sim_herdado.assinados_antes(dados["registros"], dados["head"]):
+            raise ErroDoGitHub("sim anterior: só o Actions pode conferir a junção com git")
+    else:
+        dados = sim_herdado.herdar(os.environ.get("GITHUB_WORKSPACE") or ".", numero, dados)
     if antes := so_texto_depois(dados["registros"], dados["head"]):
         dados = dict(dados, herdado=antes)
     prova = ler_prova(cliente, numero, dados)

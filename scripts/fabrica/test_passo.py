@@ -112,7 +112,8 @@ class GitHub:
             return {"truncated": getattr(self, "cortada", False), "tree": getattr(self, "arvore", [])}
         quem = {"name": "agent-factory[bot]", "email": "48294278+itsfromvinicius@users.noreply.github.com"}
         commit = {"sha": HEAD, "commit": {"author": quem, "committer": quem}}
-        return {"status": "ahead", "total_commits": 1, "commits": [commit]}
+        linhas = [{"filename": um["filename"], "patch": f"+{caminho[-40:]}"} for um in self.arquivos]
+        return {"status": "ahead", "total_commits": 1, "commits": [commit], "files": linhas}
 
     def todas(self, caminho):
         if caminho == "issues/12/events":

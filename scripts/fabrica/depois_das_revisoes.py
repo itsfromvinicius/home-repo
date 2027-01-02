@@ -4,9 +4,9 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import juncao, rigor
-from scripts.fabrica.atualiza_git import IDENTIDADE
-from scripts.freios.github_api import SO_TEXTO, sim_herdado
+from scripts.fabrica import atualiza_git, juncao, laco, rigor, rodadas, segunda
+from scripts.fabrica import repo_de_trabalho as rt
+from scripts.freios.github_api import SO_TEXTO, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
     de_seguranca,
@@ -16,6 +16,7 @@ from scripts.freios.registro_da_pr import (
     risco_do_revisor,
     veredito_que_reprova,
 )
+from scripts.freios.sim_no_pedido import porta_herdada
 
 REVISOR = "depois das revisões"
 LISTADOS = 8
@@ -47,49 +48,57 @@ def julgado(dados, head):
 def de_pessoa(commit):
     for quem, papel in (("author", "AUTHOR"), ("committer", "COMMITTER")):
         dito = commit["commit"][quem]
-        if (dito.get("name"), dito.get("email")) != (IDENTIDADE[f"GIT_{papel}_NAME"], IDENTIDADE[f"GIT_{papel}_EMAIL"]):
+        if (dito.get("name"), dito.get("email")) != (
+            atualiza_git.IDENTIDADE[f"GIT_{papel}_NAME"],
+            atualiza_git.IDENTIDADE[f"GIT_{papel}_EMAIL"],
+        ):
             return True
     return False
-
-
-def juncao_limpa(numero, sha):
-    pasta = os.environ.get("GITHUB_WORKSPACE") or "."
-    try:
-        sim_herdado.buscar(pasta, numero)
-        return sim_herdado.antes_da_juncao(pasta, sha) is not None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
-
-
-def nomes_do_commit(cliente, numero, commit):
-    if len(commit.get("parents") or ()) > 1 and juncao_limpa(numero, commit["sha"]):
-        return []
-    arquivos = cliente.pedir("GET", f"commits/{commit['sha']}")["files"]
-    return [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-
-
-def e_texto_ou_teste(nome):
-    return nome.lower().endswith((".md", *rigor.TESTES_DE_TELA)) or rigor.de_teste(nome)
 
 
 def novo(cliente, numero, dados, head):
     sha, registro = revisado(dados["registros"], head)
     if not sha:
         return None
-    lida = cliente.pedir("GET", f"compare/{sha}...{head}")
-    commits = lida["commits"]
-    if lida["status"] != "ahead" or len(commits) != lida["total_commits"]:
-        return Novo(sha, registro, tuple(commits), tuple(dados["arquivos"]), True)
-    da_pr = {um["sha"] for um in cliente.pedir("GET", f"compare/main...{head}")["commits"]}
-    entrou = tuple(um for um in commits if um["sha"] in da_pr)
-    if not any(map(de_pessoa, entrou)):
+    base = dados.get("base") or "main"
+    lidas = [cliente.pedir("GET", f"compare/{base}...{um}") for um in (sha, head)]
+    antes, depois = map(juncao.linhas_da_proposta, lidas)
+    if antes is None or depois is None or any(len(um["commits"]) != um["total_commits"] for um in lidas):
+        return Novo(sha, registro, (), tuple(dados["arquivos"]), True)
+    lidos = {um["sha"] for um in lidas[0]["commits"]}
+    entrou = tuple(um for um in lidas[1]["commits"] if um["sha"] not in lidos)
+    mudados = tuple(sorted(nome for nome in antes.keys() | depois.keys() if antes.get(nome) != depois.get(nome)))
+    aprovadas_iguais = not mudados and rigor.clean(dados["registros"], sha, dados.get("autor"))
+    if not aprovadas_iguais and not any(map(de_pessoa, entrou)):
         return None
-    nomes = tuple(dict.fromkeys(nome for um in entrou for nome in nomes_do_commit(cliente, numero, um)))
-    return Novo(sha, registro, entrou, nomes, not all(map(e_texto_ou_teste, nomes)))
+    return Novo(sha, registro, entrou, mudados, any(map(segunda.e_codigo, mudados)))
+
+
+def velhos(cliente, pr, revisoes):
+    if not laco.acabou(revisoes) or not (novos := commits_da_pessoa(cliente, pr)):
+        return set()
+    consertos = rodadas.todas(rt.cliente_da_fabrica(cliente), "agent-implement-pr.yml", pr)
+    return {str(um.get("id")) for um in consertos if um.get("head_sha") not in novos}
+
+
+def liberou(ambiente, evento, motivo):
+    if not motivo or evento["label"]["name"] != "agent:review" or motivo == segunda.SEM_MOTIVO:
+        return False
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        saida.write("limpo=sim\n")
+    return True
+
+
+def commits_da_pessoa(cliente, pr):
+    dados = ler_pr(cliente, pr["number"])
+    if julgado(dados, dados["head"]):
+        return None
+    feito = novo(cliente, pr["number"], dados, dados["head"])
+    return feito and {um["sha"] for um in feito.commits}
 
 
 def perigosos(nomes):
-    return [nome for nome in nomes if not rigor.de_teste(nome) and (grave([nome]) or rigor.trava_da_fabrica(nome))]
+    return [nome for nome in nomes if not segunda.de_teste(nome) and (grave([nome]) or rigor.trava_da_fabrica(nome))]
 
 
 def seguranca_aberta(feito):
@@ -104,7 +113,7 @@ def limpo(texto):
 
 def o_que_entrou(feito):
     ditos = [f"{um['sha'][:8]} {limpo(um['commit']['message'].partition(chr(10))[0])}" for um in feito.commits]
-    nomes = ", ".join(limpo(nome) for nome in feito.arquivos[:LISTADOS]) or "nenhum arquivo"
+    nomes = ", ".join(limpo(nome) for nome in feito.arquivos[:LISTADOS]) or "nenhuma linha que a PR muda contra a main"
     resto = len(feito.arquivos) - LISTADOS
     return f"{'; '.join(ditos[-LISTADOS:])}; mexeu em {nomes}{f' e mais {resto}' if resto > 0 else ''}"
 
@@ -140,7 +149,7 @@ def publicar(ambiente, dados, feito, extra):
     comando += ["--revisor", f"{revisor} (execução {ambiente['GITHUB_RUN_ID']})"]
     comando += ["--risco", risco_do_revisor(dados["registros"], feito.revisado)]
     comando += ["--muda-produto", juncao.herdado(pareceres, "Muda o produto"), "--exige-pessoa", pessoa]
-    comando += ["--achados", str(achados), "--nota", str(arquivo)]
+    comando += [*porta_herdada(pareceres), "--achados", str(achados), "--nota", str(arquivo)]
     token = ambiente.get("MUTACAO_PAT") or ambiente.get("GH_TOKEN") or ""
     filho = dict(os.environ, GITHUB_REPOSITORY=ambiente["GITHUB_REPOSITORY"], GITHUB_TOKEN=token)
     dito = subprocess.run(comando, env=filho, capture_output=True, text=True, encoding="utf-8", check=False).stdout
@@ -149,7 +158,7 @@ def publicar(ambiente, dados, feito, extra):
 
 def dizer_o_que_muda(cliente, numero, feito):
     if perigosos(feito.arquivos):
-        texto = f"<!-- fabrica:sim-do-conserto -->\nO que muda: {o_que_entrou(feito)}\n\nSó mescla com o sim do dono."
+        texto = f"<!-- fabrica:sim-do-conserto -->\nO que muda: {o_que_entrou(feito)}"
         cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
 
 

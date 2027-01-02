@@ -7,11 +7,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import achado, depois_das_revisoes, divisao, estado, laco, pedido_da_pr, porteiro
-from scripts.fabrica import recibo, rigor, rodadas, selecao
+from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, segunda
+from scripts.fabrica import dependencia_de_pr, depois_das_revisoes, selecao
+from scripts.fabrica import medidas_do_ticket
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
-from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem, ler_pr
+from scripts.freios import sim_no_pedido
+from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 
 FLUXOS = (
     "agent-implement.yml",
@@ -27,7 +30,10 @@ SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
 
 
 def gh(caminho, *args):
-    feito = subprocess.run(["gh", "api", caminho, *args], capture_output=True, text=True, encoding="utf-8", check=True)
+    feito = subprocess.run(["gh", "api", caminho, *args], capture_output=True, text=True, encoding="utf-8", check=False)
+    if feito.returncode:
+        sys.stderr.write(feito.stderr)
+        feito.check_returncode()
     return json.loads(feito.stdout)
 
 
@@ -121,6 +127,7 @@ def paginas_do_dia(repo, fluxo, hoje):
 
 
 def execucoes_de_hoje(repo, fila_ligada=False, teto=None, vagas=1):
+    repo = rt.da_fabrica(repo)
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
     candidatas = []
     for fluxo in fluxos_da_casa():
@@ -139,6 +146,7 @@ historico = rodadas.historico
 
 
 def encerradas(cliente, pr, fluxo):
+    cliente = rt.cliente_da_fabrica(cliente)
     caminho = historico(fluxo, pr["head"]["ref"])
     dados = cliente.pedir("GET", f"{caminho}&page=1")
     runs = dados["workflow_runs"]
@@ -149,56 +157,36 @@ def encerradas(cliente, pr, fluxo):
 
 
 def execucoes(cliente, fluxo, pr, fora=()):
-    return cobrar(cliente, fluxo, rodadas.todas(cliente, fluxo, pr), fora)
-
-
-def cobrar(cliente, fluxo, lidas, fora):
+    cliente = rt.cliente_da_fabrica(cliente)
     ler = functools.cache(functools.partial(cliente.pedir, "GET"))
     cobradas = []
-    for uma in lidas:
-        if str(uma.get("id")) not in fora and contou(uma, fluxo, ler, uso="pr"):
+    for uma in rodadas.todas(cliente, fluxo, pr):
+        if not laco.fora_do_teto(uma, fluxo, ler, fora) and contou(uma, fluxo, ler, uso="pr"):
             cobradas.append(laco.Rodada(uma.get("head_sha"), laco.publicou(uma, fluxo, ler)))
         if laco.acabou(cobradas):
             break
     return cobradas
 
 
-REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
+REPETIDA = segunda.REPETIDA
 
 
 def teto_da_pr(cliente, pr, pedido, atual):
-    motivo = teto_sem(cliente, pr, pedido, (atual, {atual}))
+    motivo = teto_sem(cliente, pr, pedido, (atual, ()))
     if motivo and (perdoadas := recibo.perdoadas(cliente, pr["number"])):
-        return teto_sem(cliente, pr, pedido, (atual, {atual, *perdoadas}))
+        return teto_sem(cliente, pr, pedido, (atual, perdoadas))
     return motivo
 
 
 def teto_sem(cliente, pr, pedido, descontos):
-    atual, fora = descontos
+    atual, perdoadas = descontos
+    fora = {atual, *perdoadas}
     revisoes = execucoes(cliente, "agent-review.yml", pr, fora)
-    consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     if pedido == "agent:review":
-        if atual is None and laco.no_commit(revisoes, pr):
-            return REPETIDA
-        consertos = revisoes
-    elif pedido == "agent:implement" and laco.acabou(revisoes) and (novos := desde_a_pessoa(cliente, pr)):
-        fluxo = "agent-implement-pr.yml"
-        lidas = (uma for uma in rodadas.todas(cliente, fluxo, pr) if uma.get("head_sha") in novos)
-        consertos = cobrar(cliente, fluxo, lidas, fora)
+        return segunda.recusa(cliente, pr, revisoes, manual=atual is None)
+    fora |= depois_das_revisoes.velhos(cliente, pr, revisoes)
+    consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     return "teto de rodadas da PR atingido; confira o último parecer" if laco.acabou(consertos) else None
-
-
-def revisoes_gastas(cliente, pr):
-    return laco.acabou(execucoes(cliente, "agent-review.yml", pr))
-
-
-def desde_a_pessoa(cliente, pr):
-    dados = ler_pr(cliente, pr["number"])
-    head = dados["head"]
-    if depois_das_revisoes.julgado(dados, head):
-        return None
-    feito = depois_das_revisoes.novo(cliente, pr["number"], dados, head)
-    return feito and {um["sha"] for um in feito.commits}
 
 
 clean = rigor.clean
@@ -223,7 +211,7 @@ def rascunho_externo(repo, pr):
 
 
 def da_implementacao(repo, pr):
-    return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{repo}/{caminho}"))
+    return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{rt.da_fabrica(repo)}/{caminho}"))
 
 
 def conferir_lista(repo, caminho, pr, pedido):
@@ -242,7 +230,10 @@ def conferir_lista(repo, caminho, pr, pedido):
     def registros():
         return corpos_em_ordem([item for f in fontes for item in paginas(f"repos/{repo}/{f}?per_page=100")])
 
-    return rigor.para_antes_do_conserto(arquivos, registros, atual)
+    def julgar(dados):
+        return sim_no_pedido.julgado(Cliente({**os.environ, "GITHUB_REPOSITORY": repo}), pr["number"], dados)
+
+    return rigor.para_antes_do_conserto(arquivos, registros, atual, julgar)
 
 
 def revisao_manual(repo, pr, pedido):
@@ -252,7 +243,8 @@ def revisao_manual(repo, pr, pedido):
 
 
 def implementando(repo, numero):
-    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+    fluxo = f"repos/{rt.da_fabrica(repo)}/actions/workflows/agent-implement.yml"
+    caminho = f"{fluxo}/runs?event=issues&status=in_progress&per_page=100"
     lotes = gh(caminho, "--paginate", "--slurp")
     atual = os.environ.get("GITHUB_RUN_ID")
     return any(
@@ -304,6 +296,13 @@ def falta_no_achado(repo, issue):
     return f"a PR #{numero} do achado fechou sem entrar; feche a issue" if estado == achado.ABANDONADO else None
 
 
+def falta_para_implementar(repo, issue):
+    if motivo := falta_no_achado(repo, issue):
+        return motivo
+    falta = dependencia_de_pr.impedimento(issue.get("body"), lambda pr: gh(f"repos/{repo}/pulls/{pr}"))
+    return falta and falta.motivo
+
+
 def liberar(ambiente):
     evento, repo = pedido_da_pr.com_quem_pediu(ambiente), ambiente["GITHUB_REPOSITORY"]
     autor = (evento.get("pull_request") or evento["issue"])["user"]
@@ -319,20 +318,18 @@ def liberar(ambiente):
         "hoje": execucoes_de_hoje(repo, fila_ligada, limite) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
-    terceira = None
     if not motivo and "pull_request" in evento and ambiente.get("GITHUB_RUN_ID"):
         motivo = teto_da_pr(
             Cliente(ambiente), evento["pull_request"], evento["label"]["name"], ambiente["GITHUB_RUN_ID"]
         )
-        terceira = motivo if evento["label"]["name"] == "agent:review" else None
+        if depois_das_revisoes.liberou(ambiente, evento, motivo):
+            return
     if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = porteiro.onde_vedado(evento["issue"].get("body"), ambiente)
     if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
-        motivo = falta_no_achado(repo, evento["issue"])
+        motivo = falta_para_implementar(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
-        if terceira:
-            print(f"::warning::Sem terceira revisão: {terceira}.")
-        saida.write(("limpo=sim" if terceira else resultado(evento, repo, motivo)) + "\n")
+        saida.write(resultado(evento, repo, motivo) + "\n")
 
 
 def ler_issue(repo, numero):
@@ -382,7 +379,9 @@ def ticket(ambiente):
     ):
         motivo = "a divisão não terminou ou a dependência ainda não foi mesclada"
     if not motivo:
-        Path("/tmp/ticket.md").write_text(texto, encoding="utf-8")
+        destino = Path("/tmp/ticket.md")
+        texto = medidas_do_ticket.anexar(texto, ambiente["GITHUB_REPOSITORY"], destino.parent)
+        destino.write_text(texto, encoding="utf-8")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(f"motivo={motivo}\n" if motivo else "liberado=sim\n")
 
@@ -486,4 +485,4 @@ def spec(ambiente):
 PASSOS = {"liberar": liberar, "ticket": ticket, "lote": lote, "vigente": vigente, "spec": spec}
 
 if __name__ == "__main__":
-    PASSOS[sys.argv[1]](os.environ)
+    PASSOS[sys.argv[1]](rt.entrar(os.environ))

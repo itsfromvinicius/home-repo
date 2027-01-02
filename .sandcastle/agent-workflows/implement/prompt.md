@@ -17,6 +17,11 @@ open any code. Build the ticket, and only the ticket. Preserve explicit constrai
 
 Read CODING_STANDARDS.md and AGENTS.md.
 
+- Before building, check the ticket: a clear result, a ready criterion and no open
+  owner decision. A task born of a confirmed spec or map already passed this. If any
+  is missing, commit nothing: your final answer asks every question at once, in plain
+  Portuguese, with your recommendation. The request's yes carries the work to main
+  without asking again, so this is the moment to ask.
 - Behaviour goes in a deep module under scripts/, behind an entry point a
   test can call, never inline in a command's `main`.
 - Ship tests with the code. End with more passing tests than you started
@@ -53,6 +58,22 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
+  When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
+  `Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
+  `Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
+  `Sem commit: falta-decisao` when only the owner can decide and the ticket body has
+  `<!-- tarefa-da-spec:` (in any other ticket, use only the `Pergunta ao dono:` lines
+  of the next item, never both forms), followed by the lines
+  `Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
+  `Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
+  Any other reason takes no field.
+- Before building, check that the ticket has a clear result, a done criterion and no
+  open decision that belongs to the owner. If it does not, commit nothing and write
+  in that final answer, one line each, `Pergunta ao dono: <question ending in ?>` and
+  `Recomendação: <what you would do and why>`, once per question, in Portuguese and
+  without links or `@`. The factory takes it to the owner and resumes on the answer.
+  Skip this check when the ticket body has `<!-- tarefa-da-spec:` (a confirmed spec
+  task), and do not ask again what the comments already answer.
 - When the ticket has an `Onde:` line, first check that the defect still
   exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <commit>` with the commit
@@ -67,6 +88,11 @@ for, what you built, what you deliberately left out. In its Evidence section,
 reference each screenshot by its absolute path, e.g.
 `![antes](/tmp/evidence/before.png)` and `![depois](/tmp/evidence/after.png)`. The workflow uploads them.
 
+The first sentence of `Muda:` is the title of the question on the owner's screen:
+say what the factory or the product starts doing, in at most 12 plain words, with
+no file name, no number and no technical term (workflow, PR, commit, merge, check,
+script). Without it the question goes to the chief instead.
+
 Start with ## Para decidir from .github/PULL_REQUEST_TEMPLATE.md. Fill its ten
 lines once, in plain Portuguese, at most 800 characters total. Say what changes
 for users, who suffers if it fails (Blast Radius), how to undo it, what you
@@ -75,8 +101,8 @@ a reason. Say explicitly when there is no product decision beyond merge.
 Technical choices are yours: take the safest option that is easiest to undo and
 write "Decidi X porque Y; para desfazer, Z" below the `## Summary` heading, never before it. Never stop to ask
 the chief. The owner decides only money, publishing, secrets, permissions, an
-action that cannot be undone, the merge rules (what may enter main, who approves
-it, which checks it needs), what `CODING_STANDARDS.md` lists under "O que é do dono"
+action that cannot be undone, the merge rules (who may approve or merge, and the rule for when the owner
+must approve), what `CODING_STANDARDS.md` lists under "O que é do dono"
 (a new exception in `scripts/freios/excecoes.json`, a changed number in
 `scripts/freios/limites.json`, an unrequested skill), or a real
 product choice users would notice.
@@ -110,8 +136,8 @@ One example of each:
     Entrega: parcial
     Falta construir a tela que assina; o conferidor está pronto e testado.
 
-Write only one of these. The word `parcial` anywhere in the body makes
-this a reference only, even alongside an integral declaration.
+Write only one of these. Only the `Entrega` field decides: the word `parcial`
+in other text changes nothing, and a second `Entrega` field keeps the issue open.
 
 In the card use one of:
 `**Atenção:** BAIXA`, `**Atenção:** MÉDIA` or `**Atenção:** ALTA` (ALTA when
@@ -124,6 +150,14 @@ Use "Falta provar: nada" only when nothing remains to prove, and "Tela: não mud
 Count changes to user experience. Never assume "não" if unsure. For automatic
 merge, include completed evidence for the exact commit in "## Prova real"
 as specified by the PR template. Never claim a proof you did not run.
+
+The Door and Blast Radius lines are read by code. Start `**Blast Radius:**` with
+`pequeno` or `grande`. It is `grande` when the change can spend money, publish in the
+owner's name, delete or migrate data with no copy that comes back, or expose or widen
+access to a secret. A missing word counts as `grande`. Only `one-way` with `grande`
+reaches the owner. Before you declare `one-way`, try once to make it reversible or
+smaller (copy before deleting, two steps, a switch left off, a dry run, less reach)
+and say below `## Summary` what you tried.
 
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason
