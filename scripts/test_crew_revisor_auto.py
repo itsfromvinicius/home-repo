@@ -112,6 +112,7 @@ class RevisorAuto(ComRevisor):
         )
         for caso in casos:
             with self.subTest(caso):
+                self.crew.write_text(self.auto.arquivo(), "{}")
                 self.fabrica(**caso)
                 self.rodada()
                 self.assertFalse(self.abertos or self.uma.ler_livro())
