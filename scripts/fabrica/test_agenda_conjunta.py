@@ -11,7 +11,11 @@ from scripts.fabrica.test_passo import FUSAO, HEAD, GitHub, simulado
 class AgendaConjunta(unittest.TestCase):
     def test_um_agendamento_dois_destinos(self):
         texto, partes = jobs("promote-queued")
-        self.assertEqual(texto.count("- cron:"), 1)
+        self.assertEqual(texto.count("- cron:"), 2)
+        so_da_vps = "github.event.schedule != '2,12,22,32,42,52 * * * *'"
+        self.assertIn(f"({so_da_vps} || vars.FABRICA_VPS == 'ligada')", partes["listar"])
+        for nome in ("promote", "etapas"):
+            self.assertIn(f"{so_da_vps}\n", partes[nome])
         self.assertEqual(set(partes), {"promote", "listar", "retomar", "etapas"})
         for nome in ("listar", "etapas"):
             self.assertIn("github.event_name == 'schedule'", partes[nome])

@@ -10,7 +10,8 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.mutar import diff, js_stryker, ligados, ordem, processos, python_cosmic, relatorio, vizinhos
+from scripts.mutar import diff, js_stryker, juntos, ligados, ordem, processos, python_cosmic, relatorio, vizinhos
+from scripts.mutar.juntos import CopiaSuja
 from scripts.mutar.pedido import CONTAGEM_S, Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
@@ -158,6 +159,8 @@ def _registrar(dados, arquivo, fora):
     item = next(i for i in dados["arquivos"] if i["arquivo"] == arquivo)
     if not fora:
         return
+    if vizinhos.FALHOU in fora.values():
+        juntos.falhou_acompanhado(dados)
     item.setdefault("fora", {}).update(fora)
     for lista in (item, item.get("repeticao", {})):
         if "testes" in lista:
@@ -165,10 +168,12 @@ def _registrar(dados, arquivo, fora):
 
 
 def _falha_sem_mutante(arquivo, ruim, dados):
+    juntos.falhou_acompanhado(dados)
     dados["problemas"].append(f"os testes de {arquivo} falham sem mutante:\n{_fim_da_falha(ruim)}")
 
 
 def _sem_teste_que_passe(alvo, fora, dados):
+    juntos.falhou_acompanhado(dados)
     if alvo.so is None:
         dados["problemas"].append(f"nenhum teste de {alvo.arquivo} passou sem mutante: {', '.join(sorted(fora))}")
 
@@ -252,8 +257,9 @@ def _medir_com_a_carga_dos_mutantes(rodada, alvo, triados, dados):
     copias = rodada.copias if Path(alvo.arquivo).suffix in diff.PYTHON else rodada.copias[:1]
     rodada.avisar(f"andamento: {alvo.arquivo}: testes sem mutante em {len(copias)} cópias juntas")
 
-    def avisar(juntos):
-        dados["avisos"].append(f"{alvo.arquivo} rodou com 1 processo: os testes falham quando juntos:\n{juntos}")
+    def avisar(saida):
+        juntos.falhou_acompanhado(dados)
+        dados["avisos"].append(f"{alvo.arquivo} rodou com 1 processo: os testes falham quando juntos:\n{saida}")
 
     while True:
         vizinhanca = [t for t in testes if t not in alvo.obrigatorios]
@@ -279,10 +285,6 @@ class Alvo:
     linhas: set
     so: frozenset | None = None
     obrigatorios: tuple | list = ()
-
-
-class CopiaSuja(Exception):
-    pass
 
 
 def _conferir_copias(rodada, arquivo):
@@ -455,10 +457,9 @@ def aceitar_equivalentes(raiz, dados, codigo):
 
 def _medir_arquivos(rodada, dados, codigo):
     numero, total = rodada.fatia
-    for item in dados["arquivos"]:
-        arquivo = item["arquivo"]
-        if item["testes"] and (not numero or Path(arquivo).suffix in diff.PYTHON):
-            _um_arquivo(rodada, item, codigo[arquivo], dados)
+    itens = [i for i in dados["arquivos"] if i["testes"]]
+    itens = [i for i in itens if not numero or Path(i["arquivo"]).suffix in diff.PYTHON]
+    juntos.medir(rodada, itens, dados, lambda r, i, d: _um_arquivo(r, i, codigo[i["arquivo"]], d))
     if total == 1:
         aceitar_equivalentes(rodada.raiz, dados, codigo)
     _repetir_sobreviventes(rodada, dados)

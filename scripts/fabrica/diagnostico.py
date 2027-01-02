@@ -132,10 +132,11 @@ def variavel_ausente(textos):
         return achar([quebra.erro.string], r"^KeyError: '[A-Z][A-Z0-9_]+'$")
 
 
+PRAZO_DO_JOB = r"^The job has exceeded the maximum execution time"
 AVISOS_DO_GITHUB = (
     (CANCELADA, "por-pessoa", r"^The run was canceled by @"),
     (CANCELADA, "pela-fila", r"^Canceling since a higher priority waiting request"),
-    (TEMPO, "prazo-do-job", r"^The job has exceeded the maximum execution time"),
+    (TEMPO, "prazo-do-job", PRAZO_DO_JOB),
 )
 
 
