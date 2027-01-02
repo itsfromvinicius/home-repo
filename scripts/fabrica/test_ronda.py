@@ -203,6 +203,23 @@ class Ronda(unittest.TestCase):
         self.assertEqual(self.estado(self.um, 1), "aceito")
         self.assertEqual(self.um.issues[1]["labels"], [{"name": "agent:in-progress"}])
 
+    def test_quem_ja_foi_aceito_nao_perde_a_vaga_para_pedido_mais_antigo(self):
+        self.um.pedir_trabalho(1).etiquetar(1, "needs-a-human")
+        self.um.pedir_trabalho(2)
+        self.rodar()
+        self.um.etiquetar(1, "needs-a-human", por=False)
+        self.rodar()
+        self.assertEqual((self.estado(self.um, 1), self.estado(self.um, 2)), ("fila", "aceito"))
+
+    def test_cancelar_antes_da_primeira_resposta_nao_comenta(self):
+        self.um.pedir_trabalho(1)
+        self.um.interromper_apos_gravar()
+        with self.assertRaises(Interrompido):
+            self.rodar()
+        self.um.etiquetar(1, "agent:implement", por=False)
+        self.rodar()
+        self.assertEqual((self.um.respostas(1), self.um.issues[1]["labels"]), ([], []))
+
     def test_pedido_repetido_usa_o_mesmo_comentario(self):
         self.um.pedir_trabalho(1)
         self.rodar()
