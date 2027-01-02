@@ -143,6 +143,20 @@ class SemNavegador(DecisoesCase):
                 with self.assertRaisesRegex(AssertionError, "texto cortado"):
                     caso.conferir_tela()
 
+    def test_pedido_cortado_ao_voltar_nao_e_erro_da_pagina(self):
+        caso = tela_falsa(volta.Volta, "voltar-no-meio")
+        caso.limitar, caso.erros = mock.Mock(), []
+        falso = mock.MagicMock()
+        with mock.patch.dict(sys.modules, {"playwright": falso, "playwright.sync_api": falso.sync_api}):
+            caso.abrir_navegador()
+        avisar = caso.tela.on.call_args.args[1]
+        avisar("//copia/api/lista due to access control checks.")
+        self.assertEqual(caso.erros, [])
+        reais = ["TypeError: quebrou em http://copia/", "//fora.example/a due to access control checks."]
+        for erro in reais:
+            avisar(erro)
+        self.assertEqual(caso.erros, reais)
+
     def test_so_vale_o_aviso_de_que_a_resposta_nao_saiu(self):
         codigo = f"globalThis.document = {{body: {{innerText: process.argv[1]}}}}; console.log(({decisoes.AVISO})())"
         avisos = {"Sem conexão. O que você tocar fica guardado aqui.": "false", "Sim NÃO enviada": "true"}

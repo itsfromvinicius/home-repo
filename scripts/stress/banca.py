@@ -9,6 +9,7 @@ from scripts.test_crew_decisoes import DecisoesCase
 LARGURAS = (390, 1280)
 PASSAGEM_MS = 450
 LENTA_S = 2
+PEDIDO_CORTADO_NO_WEBKIT = " due to access control checks."
 CASOS = (
     "texto-enorme",
     "lista-vazia",
@@ -107,9 +108,14 @@ class Banca(DecisoesCase):
             viewport={"width": self.largura, "height": 844}, is_mobile=celular, has_touch=celular
         )
         self.tela.set_default_timeout(8000)
-        self.tela.on("pageerror", lambda erro: self.erros.append(str(erro)))
+        self.tela.on("pageerror", lambda erro: self.anotar_erro(str(erro)))
         self.limitar(self.tela.context, self.casa, self.erros)
         self.plantar_defeito()
+
+    def anotar_erro(self, texto):
+        da_copia = self.casa.removeprefix("http://") in texto
+        if not (da_copia and texto.endswith(PEDIDO_CORTADO_NO_WEBKIT)):
+            self.erros.append(texto)
 
     def plantar_defeito(self):
         if not self.plantar:
