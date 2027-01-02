@@ -136,6 +136,8 @@ def rodada(cliente, vistos, escrita=None):
                 vistos[str(numero)] = [chave, agora]
         except (ErroDoGitHub, OSError) as erro:
             print(f"#{numero}: adiada ({erro})")
+            repetida = vistos.get(str(numero), [None])[0] == chave
+            vistos[str(numero)] = [chave, agora if repetida else 0]
 
 
 def main():

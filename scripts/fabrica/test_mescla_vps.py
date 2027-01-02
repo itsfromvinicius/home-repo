@@ -90,6 +90,20 @@ class Observacao(unittest.TestCase):
             vps.rodada(self.api, vistos)
             self.assertEqual(2, avaliar.call_count)
 
+    def test_erro_repetido_espera_cinco_minutos_e_mudanca_na_pr_nao_espera(self):
+        vistos = {}
+        with (
+            patch.object(vps, "avaliar", side_effect=ErroDoGitHub("sim anterior")) as avaliar,
+            patch.object(vps.time, "time", return_value=1000) as relogio,
+        ):
+            for instante, esperadas in ((1000, 1), (1025, 2), (1050, 2), (1324, 2), (1325, 3), (1350, 3)):
+                relogio.return_value = instante
+                vps.rodada(self.api, vistos)
+                self.assertEqual(esperadas, avaliar.call_count, instante)
+            self.pr["updated_at"] = "2027-01-02T00:02:00Z"
+            vps.rodada(self.api, vistos)
+            self.assertEqual(4, avaliar.call_count)
+
     def test_sem_sim_para_mudar_a_trava(self):
         self.api.recursos["pulls/12/files"] = [{"filename": "scripts/fabrica/passo.py"}]
         self.assertIsNone(vps.avaliar(self.api, 12, HEAD))
