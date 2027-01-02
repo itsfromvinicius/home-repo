@@ -86,7 +86,8 @@ O implementador escreve o motivo em uma linha própria da resposta, uma vez só.
 |---|---|
 | `Sem commit: outra-pr #N` | confere que a PR existe e mira a main; o item sai da vaga, guarda o número e volta quando ela entra (`espera.py`) |
 | `Sem commit: pasta-so-leitura` | defeito da Fábrica: abre o conserto e retoma uma vez, sem esperar por ele |
-| `Sem commit: falta-decisao`, com `Área:`, `Pergunta:` e `Recomendo:` | `needs-a-human` com a pergunta |
+| `Sem commit: falta-decisao`, com `Área:`, `Pergunta:` e `Recomendo:` (tarefa de spec e conserto de PR) | `needs-a-human` com a pergunta |
+| `Pergunta ao dono:` e `Recomendação:`, uma linha cada, sem `Sem commit:` (issue avulsa e `fabrica:conserto`) | `needs-a-human` com a pergunta, sem recibo nem retomada, mesmo com `FABRICA_DESTRAVA` desligada; com a fila ligada, o comentário de quem tem escrita devolve a issue a `agent:queued` (`pergunta.py`) |
 | `Já resolvido:` e `Teste:` | segue a conferência de sempre: só fecha com commit e teste que passa na main |
 
 Sem campo, ou quando ele não se confirma (PR fechada, inexistente ou de outra base), o agente que só lê é chamado. A espera não gasta a retomada; pedir de novo a mesma PR vai à investigação. PR fechada sem entrar vai ao diagnóstico. Em PR atrasada, o ramo é atualizado antes da retomada. A espera vale para `implement` e `implement-pr` e não vence em 6 horas.
