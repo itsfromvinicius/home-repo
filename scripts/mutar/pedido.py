@@ -4,6 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+CONTAGEM_S = 30
+
 
 def avisar_na_hora(texto):
     sys.stdout.write(f"{texto}\n")

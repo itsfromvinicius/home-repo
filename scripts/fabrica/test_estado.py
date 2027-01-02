@@ -264,8 +264,9 @@ class Troca(unittest.TestCase):
     def test_fluxos_usam_a_troca_unica(self):
         for arquivo in (RAIZ / ".github/workflows").glob("agent-*.yml"):
             self.assertNotIn("--add-label", arquivo.read_text(), arquivo)
+        troca_e_simuladores = {"estado.py", "simulador.py", "mundo_da_pr.py"}
         for arquivo in (RAIZ / "scripts/fabrica").glob("*.py"):
-            if not arquivo.name.startswith("test_") and arquivo.name not in {"estado.py", "simulador.py"}:
+            if not arquivo.name.startswith("test_") and arquivo.name not in troca_e_simuladores:
                 self.assertNotIn("--add-label", arquivo.read_text(), arquivo)
 
     def test_conserto_e_atualizador_sao_serializados(self):

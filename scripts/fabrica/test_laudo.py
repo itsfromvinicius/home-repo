@@ -25,11 +25,13 @@ from scripts.fabrica.test_destravar import AGORA, HEAD, NOVO, Base, GitHub
 
 SEM = d.Diagnostico(d.SEM_COMMIT, "sem-commit", "o passo falhou")
 COMUM = {"causa": "Faltou dizer o arquivo.", "prova": "linha 3 do log.", "proximo": "Mude `a.py`."}
-RETOMAR = COMUM | {"destino": "retomar"}
+COMUM |= {"prevencao": "Nomear o arquivo no pedido."}
+CAUSA = {"chave": "falta-o-arquivo", "titulo": "Dizer o arquivo", "destinos": ["regra"]}
+RETOMAR = COMUM | CAUSA | {"destino": "retomar", "depende": "nao"}
 PARAR = COMUM | {"destino": "parar"}
 PERGUNTA = {"area": "dinheiro", "pergunta": "Pode gastar?", "recomendacao": "Não gastar."}
-PESSOA = COMUM | PERGUNTA | {"destino": "pessoa"}
-RESOLVIDO = COMUM | {"destino": "resolvido", "commit": "a" * 40, "teste": "scripts.fabrica.test_x"}
+PESSOA = COMUM | CAUSA | PERGUNTA | {"destino": "pessoa"}
+RESOLVIDO = COMUM | CAUSA | {"destino": "resolvido", "commit": "a" * 40, "teste": "scripts.fabrica.test_x"}
 
 
 class Api(GitHub):
@@ -41,6 +43,9 @@ class Api(GitHub):
         return super().pedir(metodo, rota, corpo)
 
     def escrever(self, metodo, rota, corpo):
+        if rota == "issues":
+            self.escritas.append((metodo, rota, corpo))
+            return {"number": 90}
         if metodo == "PATCH":
             self.escritas.append((metodo, rota, corpo))
             self.comentarios[int(rota.split("/")[-1])].update(corpo)

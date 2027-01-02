@@ -33,6 +33,7 @@ NOMES = (
     "marcar.js",
     "pagina.js",
     "volta.css",
+    "volta.js",
 )
 ARQUIVOS = {
     "/": ("index.html", "text/html"),
@@ -136,7 +137,8 @@ class Porteiro(BaseHTTPRequestHandler):
         if extra:
             self.mandar(200, *extra)
         elif self.path == "/api/lista":
-            self.responder(200, dict(crew.module("crew_decisoes").lista(), volta=self.server.volta))
+            lista = crew.module("crew_decisoes").lista()
+            self.responder(200, dict(lista, volta=self.server.volta, conversa=bool(self.server.conversa)))
         else:
             self.mandar_arquivo()
 
@@ -182,6 +184,7 @@ class Porteiro(BaseHTTPRequestHandler):
             "/api/pular": decisoes.pular,
             "/api/anotar": notas.anotar,
             "/api/apagar-nota": notas.apagar,
+            "/api/volta": crew.module("crew_volta_respostas").responder,
         }.get(self.path)
 
     def do_POST(self):
@@ -203,6 +206,8 @@ class Porteiro(BaseHTTPRequestHandler):
         self.executar(acao, pedido)
 
     def so_com_conversa(self, pedido):
+        if self.path == "/api/volta" and not self.server.conversa:
+            raise Fail("volta", "esta página não confere quem envia; avaliar a entrega só vale com --conversa")
         if (
             self.path == "/api/responder"
             and not self.server.conversa
@@ -273,16 +278,17 @@ def sair_na_troca(servidor, partida):
 
 def girar(parar):
     while not parar.is_set():
-        try:
-            crew.module("crew_decisoes").rodada()
-        except Exception as e:
-            sys.stderr.write(
-                json.dumps(
-                    dict(ok=False, step="decisoes", error="%s: %s" % (type(e).__name__, getattr(e, "error", e))),
-                    ensure_ascii=False,
+        for passo in ("decisoes", "volta_respostas"):
+            try:
+                crew.module("crew_" + passo).rodada()
+            except Exception as e:
+                sys.stderr.write(
+                    json.dumps(
+                        dict(ok=False, step=passo, error="%s: %s" % (type(e).__name__, getattr(e, "error", e))),
+                        ensure_ascii=False,
+                    )
+                    + "\n"
                 )
-                + "\n"
-            )
         parar.wait(VOLTA_S)
 
 
@@ -308,6 +314,7 @@ def servir(porta, origens, conversa=None, volta=None):
     rodadas = threading.Thread(target=girar, args=(parar,), daemon=True)
     rodadas.start()
     crew.module("crew_volta").ligar(parar)
+    crew.module("crew_destrava").ligar(parar, bool(servidor.conversa))
     threading.Thread(target=sair_na_troca, args=(servidor, partida), daemon=True).start()
     servidor.serve_forever()
     servidor.atender_a_fila()

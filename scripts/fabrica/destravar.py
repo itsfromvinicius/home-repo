@@ -312,7 +312,8 @@ def tratar(contexto, numero, marca):
             execucao = cliente.pedir("GET", f"actions/runs/{ultima.execucao.partition(':')[0]}")
             retomar(contexto, parada, ultima, execucao)
         return
-    if estado.ESPERA_CONSERTO in parada.etiquetas or retomada(cliente, numero, comentario):
+    do_conserto = estado.ESPERA_CONSERTO in parada.etiquetas
+    if do_conserto or retomada(cliente, numero, comentario) or recibo.MARCA_DA_ESPERA.search(comentario["body"]):
         return
     if contexto.agora - datetime.fromisoformat(comentario["created_at"]) > PRAZO_DO_DIAGNOSTICO:
         esperava = ultima.achado.causa == d.SEM_COMMIT or investigacao.pede(ultima.achado)

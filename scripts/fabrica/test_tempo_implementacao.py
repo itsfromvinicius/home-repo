@@ -140,7 +140,8 @@ class Tempo(unittest.TestCase):
             "Only if you met and proved **every** issue criterion",
             "full 40-character output of `git rev-parse HEAD`",
             "when in doubt, write `Entrega: parcial`",
-            "what remains to be done or proved",
+            "what remains to be built",
+            "proof that can only exist after the merge is not parcial",
             "The word `parcial` anywhere in the body",
         ):
             self.assertIn(regra, prompt)

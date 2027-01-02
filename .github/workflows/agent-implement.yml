@@ -278,6 +278,7 @@ jobs:
               echo "The agent says main already has the fix. The finish job checks it."
               exit 0
             fi
+            PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.motivo imprimir "$RUNNER_TEMP/relato.txt" || true
             echo "::error::The agent finished without committing anything. Nothing to open a PR for."
             exit 1
           fi
