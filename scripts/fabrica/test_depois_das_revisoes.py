@@ -252,6 +252,7 @@ class Conferencia(Caso):
         texto = prova_pedida.pedido_ao_implementador(self.api, "12", HEAD)
         self.assertIn("## Proof request", texto)
         self.assertIn(f"git diff {VELHO}...HEAD", texto)
+        self.assertIn("git commit --allow-empty", texto)
         self.assertNotIn("Review record", texto)
         self.api.revisoes = [dict(registro(VELHO, achado=ACHADO), commit_id=VELHO)]
         self.assertIn("Review record", prova_pedida.pedido_ao_implementador(self.api, "12", HEAD))

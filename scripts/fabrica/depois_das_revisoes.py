@@ -131,7 +131,8 @@ def pedido_ao_implementador(feito):
     texto = (
         f"The two reviews are spent. A person pushed code after the reviewed commit {feito.revisado}: "
         f"{o_que_entrou(feito)}. Read `git diff {feito.revisado}...HEAD`. The test must fail by assertion on the "
-        "reviewed commit and pass now."
+        "reviewed commit and pass now. If that push already brings such a test, cite it and still deliver one "
+        "commit, with `git commit --allow-empty`: without a commit the factory measures nothing and the run fails."
     )
     if veredito_que_reprova(com_veredito([feito.registro]), feito.revisado):
         texto += f"\n\n### Review record of {feito.revisado}\n\n{feito.registro}"
