@@ -79,11 +79,7 @@ class WorkflowFreios(unittest.TestCase):
         for arquivo, job in (("freios.yml", "testes"), ("suite-a-pedido.yml", "suite")):
             with self.subTest(arquivo=arquivo):
                 trecho = ler(arquivo).split(f"\n  {job}:\n")[1].split("\n\n")[0]
-                comando = (
-                    "python -m unittest scripts.freios.partes"
-                    if job == "suite"
-                    else 'python -m scripts.freios.nucleos "$(nproc)"'
-                )
+                comando = 'python -m scripts.freios.nucleos "$(nproc)"'
                 antes = trecho.split(comando)[0]
                 self.assertIn(comando, trecho)
                 self.assertIn("actions/cache@", antes)
