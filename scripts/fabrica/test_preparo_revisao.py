@@ -41,6 +41,7 @@ class Preparo(unittest.TestCase):
                 "python3 -I scripts/fabrica/selar.py HEAD",
                 "python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt"
                 " -r scripts/video/requirements-montar.txt",
+                "python -I -m playwright install --with-deps webkit chromium",
                 "npm ci --ignore-scripts --prefix scripts/freios",
                 "npm ci --ignore-scripts --prefix .sandcastle",
                 "npm install -g @anthropic-ai/claude-code@2.1.358",
