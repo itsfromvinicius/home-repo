@@ -88,6 +88,10 @@ class Funciona(unittest.TestCase):
         sem = funciona.secao({"works": USO | {"incomplete": "x"}})
         self.assertIn("**Funciona: não respondido.**", sem)
 
+    def test_secao_nao_fecha_issue(self):
+        texto = funciona.secao({"works": USO | {"result": "fixes #12"}})
+        self.assertIn("Referência: #12", texto)
+
     def test_secao_fica_no_alto_depois_do_cartao_e_e_trocada(self):
         cartao = "## Para decidir\n- **Muda:** x\n\n## Summary\ns"
         primeiro = funciona.no_alto(cartao, "## Funciona\n\num")

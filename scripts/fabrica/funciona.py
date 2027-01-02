@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from scripts.fabrica.entrega import git
+from scripts.fabrica.entrega import git, sem_palavras_de_fechar
 from scripts.freios.registro_da_pr import CAMINHOS_SENSIVEIS
 from scripts.freios.registro_da_pr import TITULO as CARTAO
 from scripts.freios.registro_texto import igual, linhas_do_corpo
@@ -108,7 +108,7 @@ def motivo_da_parada(resposta):
 
 
 def publica(texto):
-    linha = " ".join((texto or "").replace("<!--", "").split())
+    linha = sem_palavras_de_fechar(" ".join((texto or "").replace("<!--", "").split()))
     linha = PRINT.sub(lambda achado: f"print {Path(achado[0]).name}, no comentário da revisão", linha)
     return "[omitido]" if achar_na_linha(linha) else linha
 
