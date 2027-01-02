@@ -1,3 +1,4 @@
+import copy
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -103,6 +104,20 @@ class Observacao(unittest.TestCase):
             self.pr["updated_at"] = "2027-01-02T00:02:00Z"
             vps.rodada(self.api, vistos)
             self.assertEqual(4, avaliar.call_count)
+
+    def duas_prs(self):
+        outra = copy.deepcopy(self.pr)
+        outra["number"] = 13
+        self.api.recursos["pulls"].append(outra)
+
+    def test_recusa_do_gh_numa_pr_nao_impede_a_seguinte(self):
+        self.duas_prs()
+        with patch.object(vps, "observar", side_effect=[SystemExit("o gh recusou pr edit"), True]) as observar:
+            try:
+                vps.rodada(self.api, {})
+            except SystemExit:
+                self.fail("a recusa da #12 derrubou a rodada")
+        self.assertEqual([12, 13], [chamada.args[1] for chamada in observar.call_args_list])
 
     def test_sem_sim_para_mudar_a_trava(self):
         self.api.recursos["pulls/12/files"] = [{"filename": "scripts/fabrica/passo.py"}]

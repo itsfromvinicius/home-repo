@@ -134,7 +134,7 @@ def rodada(cliente, vistos, escrita=None):
             feita = agir(cliente, escrita, numero, head) if ativa else observar(cliente, numero, head)
             if feita:
                 vistos[str(numero)] = [chave, agora]
-        except (ErroDoGitHub, OSError) as erro:
+        except (ErroDoGitHub, OSError, SystemExit) as erro:
             print(f"#{numero}: adiada ({erro})")
             repetida = vistos.get(str(numero), [None])[0] == chave
             vistos[str(numero)] = [chave, agora if repetida else 0]
