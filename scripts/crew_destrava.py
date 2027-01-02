@@ -96,10 +96,13 @@ def varrer(cliente, conferida=True):
         numero = item["number"]
         try:
             caso = examinar(cliente, item, conferida)
-        except (erro_do_github, OSError, KeyError) as e:
+        except (erro_do_github, OSError) as e:
             sys.stderr.write("destrava: #%s: %s\n" % (numero, e))
             sem_leitura.add(numero)
             continue
+        except Exception as e:
+            sem_leitura.add(numero)
+            caso = f"a leitura da parada quebrou ({type(e).__name__})"
         if not isinstance(caso, str):
             vivas.add(caso["chave"])
         elif caso != paradas_do_dono.SIM_REGISTRADO or not ja_respondida(numero):
@@ -210,7 +213,7 @@ def concluir(cliente, d, escolha):
 
 
 def aplicar_uma(cliente, d):
-    erro_do_github, sim = fabrica()[2], crew.module("crew_sim")
+    sim = crew.module("crew_sim")
     if d.get("observacao") and d.get("texto_no_chief") != d["answered_at"]:
         avisar(f"o dono escreveu em {d['id']} ({onde(cliente, d['destrava']['numero'])}): {d['observacao']}")
         anotar(d, texto_no_chief=d["answered_at"])
@@ -222,8 +225,8 @@ def aplicar_uma(cliente, d):
         concluir(cliente, d, d["opcao"])
     except sim.Recusa as e:
         recusada(cliente, d, e, True)
-    except (erro_do_github, OSError) as e:
-        recusada(cliente, d, e, False)
+    except Exception as e:
+        recusada(cliente, d, f"{type(e).__name__}: {e}", False)
 
 
 def esperou(d):

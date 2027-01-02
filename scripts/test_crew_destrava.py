@@ -260,6 +260,21 @@ class Travas(Caso):
         self.assertIn("«Calar»", api.pr["body"])
         self.assertEqual(3, len(api.escritas))
 
+    def test_erro_inesperado_avisa_o_chief_e_nao_para_a_rodada(self):
+        api = self.perguntada()
+        ident = self.responde("Calar")
+        for quebra, passo in (("pedir_atualizacao", self.t.aplicar), ("examinar", self.t.varrer)):
+            with self.subTest(quebra), mock.patch.object(self.t, quebra, side_effect=ValueError("x")):
+                try:
+                    passo(api)
+                except ValueError:
+                    self.fail("o erro de uma parada derrubou a rodada")
+        self.assertTrue(self.avisos("não deu"))
+        self.assertTrue(self.de(ident)["recusada_at"])
+        self.assertTrue(self.avisos("quebrou (ValueError)"))
+        self.t.aplicar(api)
+        self.assertIn("«Calar»", api.pr["body"])
+
     def test_parada_nova_sem_pergunta_avisa_mesmo_depois_de_uma_respondida(self):
         api = self.perguntada()
         self.responde("Calar")
