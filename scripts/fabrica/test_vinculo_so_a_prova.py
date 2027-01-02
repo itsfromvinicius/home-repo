@@ -153,6 +153,19 @@ class Motivo(unittest.TestCase):
                 self.assertIn(motivo.split(":")[0], motivos(novo)[0])
                 self.assertEqual((link, novo), completado(novo))
 
+    def test_campo_posto_pela_fabrica_continua_no_corpo_publicado(self):
+        sem_categoria = DA_1714.replace("**Categoria:** freio\n", "")
+        for linha, esperado in ((SO_A_PROVA, "Closes"), ("Entrega: parcial", "Refs")):
+            with self.subTest(link=esperado):
+                link, novo = completado(sem_categoria.replace(SO_A_PROVA, linha))
+                self.assertEqual(esperado, link)
+                self.assertEqual(1, novo.count("**Categoria:** recurso\n"))
+
+    def test_commit_invalido_nao_fecha_e_diz_o_motivo(self):
+        link, novo = completado(DA_1714, "abc123")
+        self.assertEqual("Refs", link)
+        self.assertEqual(["**Por que Refs:** o commit da entrega não foi identificado."], motivos(novo))
+
     def test_o_motivo_sai_quando_o_conserto_passa_a_fechar(self):
         publicada = completado(DA_1629)[1]
         self.assertEqual(1, len(motivos(publicada)))
