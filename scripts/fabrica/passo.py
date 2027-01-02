@@ -1,5 +1,6 @@
 import collections
 import functools
+import hashlib
 import os
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from scripts.fabrica import (
     laco,
     paradas,
     porteiro,
+    reserva_passo,
     sino,
     travas,
     vermelho,
@@ -21,6 +23,7 @@ from scripts.fabrica import (
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.escolha_do_passo import AVISAR, COMENTAR, PARAR, decidir, escolher, motivo_do_desarme
 from scripts.fabrica.puro import merge_puro
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 
 JA_PRONTA = "Pull request is in clean status"
@@ -247,6 +250,7 @@ def avaliar(cliente, pr, acao):
     dados = ler_pr(cliente, numero)
     if dados["head"] != head:
         return print(f"#{numero}: head mudou")
+    dados["adia_prova"] = sim_no_pedido.adia_prova(cliente, numero, dados)
     aplicar(cliente, pr, dados, acao)
 
 
@@ -266,9 +270,17 @@ def aplicar(cliente, pr, dados, acao):
     concluir(cliente, pr, dados, acao)
 
 
-def concluir(cliente, pr, dados, acao):
+def proposta(cliente, pr, dados, acao):
     decidido = vermelho.pedido(cliente, pr, dados, decidir(pr, dados, acao))
     pedido, segunda = travas.travar(cliente, pr, dados, decidido)
+    nome = pedido if isinstance(pedido, str) else type(pedido).__name__
+    resumo = hashlib.sha256(repr((pedido, segunda)).encode()).hexdigest()[:16]
+    print(f"passo #{pr['number']} {dados['head']} {nome}:{resumo}")
+    return pedido, segunda
+
+
+def concluir(cliente, pr, dados, acao):
+    pedido, segunda = proposta(cliente, pr, dados, acao)
     if motivo := motivo_do_desarme(pedido):
         desarmar(cliente, pr, motivo)
     if pedido == "agent:review" and not segunda and espera_merge_puro(pr, dados, acao):
@@ -313,8 +325,12 @@ def confirma_mescla(cliente, pr, dados):
         or (pr.get("body") or "") != dados["corpo"]
     ):
         return False
+    return verdes(cliente, head) and mesmo_parecer(cliente, numero, dados)
+
+
+def verdes(cliente, head):
     situacoes = laco.situacoes(laco.checks(cliente, head))
-    return all(valor == laco.VERDE for valor in situacoes.values()) and mesmo_parecer(cliente, numero, dados)
+    return all(valor == laco.VERDE for valor in situacoes.values())
 
 
 def mesmo_parecer(cliente, numero, dados):
@@ -416,6 +432,8 @@ def clean_anterior(cliente, env):
 def main(env):
     cliente = Cliente(env)
     if traduzido := sino.traduzir(cliente, env):
+        if traduzido.get("ACAO") == "agenda":
+            return reserva_passo.agenda(traduzido, lambda: seguir(cliente, traduzido))
         return seguir(cliente, traduzido)
     print("aviso sem PR que confira")
 

@@ -29,7 +29,7 @@ def anterior(registros, head):
 
 def falta_no_commit(dados, head, prova):
     nomes = dados.get("arquivos") or []
-    if not grave(nomes) or any(map(fluxos.e_fluxo, nomes)):
+    if not grave(nomes) or fluxos.fora_do_alcance(nomes):
         return False
     herdado = dados.get("herdado") if head == dados["head"] else None
     return bool(falta_da_prova_no_head(Pr(dados.get("corpo") or "", head, prova=prova, herdado=herdado)))

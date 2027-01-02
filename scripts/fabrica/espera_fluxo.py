@@ -5,12 +5,13 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, porteiro, recibo
+from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, pergunta_do_dono, porteiro, recibo
 from scripts.fabrica import repo_de_trabalho as rt
 
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE = "agent-implement.yml"
 DE_PR = {"agent-implement-pr.yml": "agent:implement", "agent-review.yml": "agent:review"}
+TEXTO_DE = {DA_ISSUE: "pr-body.md", "agent-implement-pr.yml": "pr-reply.md", "agent-review.yml": "review-verdict.md"}
 COM_ESCRITA = {"OWNER", "MEMBER", "COLLABORATOR"}
 CREDENCIAL = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 MAIOR_DIFF = 50000
@@ -75,13 +76,21 @@ def bloco_do_diff(diff):
     return f"{cerca}diff\n{diff[:MAIOR_DIFF].rstrip()}\n{cerca}{corte}"
 
 
-def pergunta(repo, pendencia, mudanca):
+def cartao_da_entrega(pasta, fluxo):
+    texto = pasta / TEXTO_DE[fluxo]
+    if texto.is_symlink() or not texto.is_file():
+        return ""
+    return pergunta_do_dono.escrever_cartao(texto.read_text(encoding="utf-8", errors="replace"))
+
+
+def pergunta(repo, pendencia, mudanca, cartao):
     nomes, diff = mudanca
     lista = ", ".join(f"`{porteiro.caminho_seguro(nome)}`" for nome in nomes)
     return (
         f"<!-- fabrica:fluxo-espera-sim {pendencia.sha} {pendencia.base} {pendencia.execucao} -->\n"
         "O robô quer mudar um fluxo protegido, e a Fábrica não publica isso sozinha. "
         "O trabalho está guardado e nada foi publicado.\n\n"
+        f"{cartao}"
         f"- Quer mudar: {lista}\n"
         f"- Commit entregue: `{pendencia.sha}`\n"
         f"- Execução: {url_da_execucao(repo, pendencia.execucao)}\n"
@@ -98,10 +107,11 @@ def perguntar(cliente, escrita, parada, execucao):
     with tempfile.TemporaryDirectory() as temporaria:
         baixar(repo, execucao["id"], temporaria)
         novo = abrir(Path(temporaria), base)
+        cartao = cartao_da_entrega(Path(temporaria), fluxo_da(execucao))
     pendencia = Pendencia(numero, novo, base, str(execucao["id"]), {})
     feitas = recibo.esperam_sim_do_fluxo(cliente.todas(f"issues/{numero}/comments"))
     if not any(achada[1] == novo for achada in feitas):
-        corpo = pergunta(repo, pendencia, mudanca_nos_fluxos(base, novo))
+        corpo = pergunta(repo, pendencia, mudanca_nos_fluxos(base, novo), cartao)
         cliente.pedir("POST", f"issues/{numero}/comments", {"body": corpo})
     atuais = {item["name"] for item in cliente.pedir("GET", f"issues/{numero}")["labels"]}
     estado.via_api(escrita.pedir, numero, atuais, estado.PESSOA)

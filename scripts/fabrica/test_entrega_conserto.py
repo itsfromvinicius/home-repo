@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from scripts.fabrica import entrega, rigor, test_entrega
+from scripts.fabrica import entrega, fluxos, rigor, test_entrega
 
 ABERTOS = (
     "AGENTS.md",
@@ -51,7 +51,8 @@ class Conserto(unittest.TestCase):
                     self.recusar_conserto_em(arquivo)
 
     def test_conserto_na_pr_entrega_o_que_o_robo_pode_mudar(self):
-        for arquivo in {*ABERTOS, *(nome + "x" if nome.endswith("/") else nome for nome in rigor.TRAVAS)}:
+        travas = (nome + "x" if nome.endswith("/") else nome for nome in rigor.TRAVAS if not fluxos.e_fluxo(nome))
+        for arquivo in {*ABERTOS, *travas}:
             novo = self.commit(arquivo, "x\n")
         with fechados():
             self.passar()

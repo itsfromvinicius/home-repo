@@ -30,6 +30,10 @@ def alcancam(ambiente=None):
     return abertos(ambiente) if "FLUXOS_ABERTOS" in ambiente else bool(ambiente.get("FABRICA_AMBIENTE"))
 
 
+def fora_do_alcance(nomes):
+    return any(map(e_fluxo, nomes)) and not alcancam()
+
+
 def por_que_fechados(ambiente, cliente):
     nome = ambiente.get("FABRICA_AMBIENTE")
     if not nome:

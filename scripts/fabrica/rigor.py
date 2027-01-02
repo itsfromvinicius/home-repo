@@ -25,6 +25,10 @@ TRAVAS = (
     "scripts/fabrica/travas.py",
     "scripts/fabrica/rigor.py",
     "scripts/fabrica/passo.py",
+    "scripts/fabrica/mescla_vps.py",
+    "scripts/fabrica/reserva_passo.py",
+    "scripts/fabrica/relogio/mescla",
+    ".github/workflows/agent-promote-queued.yml",
     "scripts/fabrica/escolha_do_passo.py",
     "scripts/fabrica/entrada.py",
     "scripts/fabrica/laco.py",
@@ -55,6 +59,7 @@ TRAVAS = (
     "scripts/fabrica/prova_de_tela.py",
     "scripts/fabrica/prova_pedida.py",
     "scripts/fabrica/registro_do_revisor.py",
+    "scripts/fabrica/conferencia.py",
     "scripts/fabrica/assinatura.py",
     "scripts/fabrica/passkey_do_dono.json",
     ".claude/",
@@ -74,7 +79,7 @@ def clean(registros, head, autor):
 
 
 def falta_a_prova(cliente, pr, registros, nomes):
-    if not grave(nomes) or any(map(fluxos.e_fluxo, nomes)):
+    if not grave(nomes) or fluxos.fora_do_alcance(nomes):
         return False
     head = pr["head"]["sha"]
     prova = ler_prova(cliente, pr["number"], {"arquivos": nomes, "registros": registros, "head": head})

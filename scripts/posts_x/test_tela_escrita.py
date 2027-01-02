@@ -114,6 +114,7 @@ class Comparar(test_tela_pagina.Tela):
         for tipo in ("reply", "quote"):
             rascunho = self.pagina.locator(f'[data-tipo="{tipo}"]')
             original = rascunho.locator("textarea").input_value()
+            self.pagina.tap(f'[data-ver="{tipo}"]')
             rascunho.locator(".ver-escrita").tap()
             self.guardar(f'[data-versao="{tipo}"][data-peca="gancho"]', "0")
             self.pagina.click("#escrita button")

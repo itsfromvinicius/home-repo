@@ -16,6 +16,7 @@ SEMPRE = (
     "scripts/mutar/",
     "scripts/fabrica/porteiro.py",
     "scripts/fabrica/fluxos.py",
+    "scripts/fabrica/mudanca_de_fluxo.py",
     "scripts/fabrica/nivel.py",
     "scripts/fabrica/test_nivel.py",
     "docs/agents/nivel-da-regra.md",

@@ -1,11 +1,12 @@
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import corpo_da_pr, fluxos, liberacao, porteiro
+from scripts.fabrica import corpo_da_pr, fluxos, liberacao, mudanca_de_fluxo, porteiro
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import QUEM_REGISTRA, ErroDoGitHub
 from scripts.freios.registro_da_pr import faltas_do_cartao
@@ -53,10 +54,30 @@ def exigir_sem_segredo(nome, texto):
 def conferir_commits(base, novo):
     if subprocess.run(["git", "merge-base", "--is-ancestor", base, novo], check=False).returncode:
         raise Recusa("o agente reescreveu o histórico da branch")
-    faixa = f"{base}..{novo}"
-    exigir_sem_segredo("mensagens de commit", git("log", "--format=%an%n%ae%n%B", faixa))
-    mudancas = git("log", "-p", "-m", "--text", "--no-ext-diff", "--no-textconv", "--format=", faixa)
-    exigir_sem_segredo("commits do agente", "\n".join(linha for linha in mudancas.split("\n") if linha.startswith("+")))
+    try:
+        principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    except subprocess.CalledProcessError:
+        principal = base
+    faixa = (f"{base}..{novo}", f"^{principal}")
+    exigir_sem_segredo("mensagens de commit", git("log", "--format=%an%n%ae%n%B", *faixa))
+    exigir_sem_segredo("commits do agente", "\n".join(linhas_novas(faixa, principal)))
+
+
+def somadas(*diff):
+    saida = git(*diff[:1], "-p", "--text", "--no-ext-diff", "--no-textconv", *diff[1:])
+    return [linha for linha in saida.split("\n") if linha.startswith("+")]
+
+
+def linhas_novas(faixa, principal):
+    linhas = []
+    for linha in git("rev-list", "--parents", *faixa).splitlines():
+        commit, *pais = linha.split()
+        if len(pais) == 2 and da_main(pais[1], principal):
+            da_juncao = set(somadas("diff", pais[1], commit))
+            linhas += [texto for texto in somadas("diff", pais[0], commit) if texto in da_juncao]
+        else:
+            linhas += somadas("log", "-1", "-m", "--format=", commit)
+    return linhas
 
 
 def tem_conteudo(caminho):
@@ -136,7 +157,8 @@ def fluxos_do_commit(commit):
 
 def recusadas_na_entrega(base, novo):
     nomes = mexidos_no_conserto(base, novo)
-    return [porteiro.caminho_seguro(nome) for nome in fluxos.recusados(nomes, lambda: fluxos_do_commit(novo))]
+    barrados = mudanca_de_fluxo.recusados(nomes, lambda: fluxos_do_commit(novo), lambda: fluxos_do_commit(base))
+    return [porteiro.caminho_seguro(nome) for nome in barrados]
 
 
 def conferir_dados(valor):
@@ -192,6 +214,8 @@ def guardar(pasta, base, *textos):
         git("bundle", "create", str(pasta / "commits.bundle"), "HEAD", f"^{base}")
     if any(Path(texto).name == "review-findings.json" for texto in textos):
         textos = (*textos, PROVA_DO_REVISOR)
+    if "RUNNER_TEMP" in os.environ:
+        textos = (*textos, Path(os.environ["RUNNER_TEMP"], "conflito.md"))
     for texto in map(Path, textos):
         if texto.is_file() and not texto.is_symlink():
             shutil.copyfile(texto, pasta / texto.name)

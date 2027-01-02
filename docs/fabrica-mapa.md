@@ -23,8 +23,6 @@ flowchart TB
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
-  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
-  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
 ### 1B. Da PR aberta até ficar sem achado
@@ -51,12 +49,13 @@ flowchart TB
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
-  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
 O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
 
-Não há terceira review. A porta continua pedindo o sim do dono (`needs-a-human`) quando a PR muda trava ou instrução dos agentes.
+A review usa a mudança e diz no alto da PR se ela `Funciona` (`funciona.py`). Resposta incompleta volta uma vez; `não`, ou incompleta de novo, para a PR.
+
+Não há terceira review. A porta pede o sim do dono (`needs-a-human`) só nos casos de [quem dá o sim](agents/revisao-de-protegido.md#quem-dá-o-sim).
 
 ### 1C. Da porta até a main
 
@@ -67,7 +66,11 @@ flowchart TB
   B -- "não" --> D{"Checks"}
   D -- "vermelho por causa da PR" --> F["implement-pr (Sonnet 5.6)"]:::run
   D -- "verdes" --> E{"Que arquivo muda?"}
-  E -- "comum" --> M["Mesclada"]:::ok
+  E -- "comum, ou coberto pelo sim do pedido" --> M["Mesclada"]:::ok
+  M -- "prova só depois da mescla" --> P{"Primeiro caso real (agent-conferir)"}:::wait
+  P -- "passou" --> OK["fabrica:conferida"]:::ok
+  P -- "falhou" --> DF["PR que desfaz e fabrica:conserto"]:::run
+  P -- "3 dias sem resultado" --> K["agent:blocked: chief"]:::stop
   E -- "perigoso, sem prova" --> Q["review escreve o teste e conserta o defeito (Opus 5.6)"]:::run
   Q --> Z
   Q -- "não conseguiu" --> R["implement-pr escreve só teste (Sonnet 5.6)"]:::run
@@ -75,9 +78,8 @@ flowchart TB
   Z -- "sim: a prova do commit guarda comando e resultados" --> M
   Z -- "não: volta com a saída, no teto de 2 consertos" --> R
   Z -- "teto gasto" --> X["agent:blocked com o motivo"]:::stop
-  E -- "perigoso e muda workflow, sem prova" --> Y["agent:blocked: chief registra a prova"]:::stop
-  E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
-  E -- "perigoso, só falta o sim para adiar a prova" --> N
+  E -- "perigoso, workflow fechado aos robôs, sem prova" --> Y["agent:blocked: chief registra a prova"]:::stop
+  E -- "um caso de quem dá o sim, sem o sim" --> N["needs-a-human"]:::dono
   N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
   S --> T["A Fábrica retira a etiqueta"]:::ok
   T --> G{"Checks verdes?"}
@@ -93,7 +95,7 @@ flowchart TB
 
 Falta de prova não abre review. Quem revisa escreve o teste na mesma revisão e conserta o defeito que ele revelar. Se não conseguir, o implement-pr tenta, mexendo só em arquivos de teste (`scripts/**/test_*.py`, ou de tela que a suíte já roda: `.test.cjs`, `.test.mjs`, `.test.ts`); qualquer outro arquivo não é publicado. Nos dois casos um script mede: o teste falha por asserção sem a mudança e passa com ela (`scripts/fabrica/prova_pedida.py`; tela em `prova_de_tela.py`). Mudança só de CSS se prova com teste de navegador. O teste entra na suíte de todas as PRs.
 
-Prova que só cabe depois do merge, em arquivo perigoso, pede o sim. Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente em PR que muda workflow, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
+Prova que só cabe depois do merge, em arquivo perigoso, só pede o sim [fora do pedido autorizado](agents/revisao-de-protegido.md#prova-que-só-existe-depois-da-mescla). Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado, ou prova ausente em workflow fechado aos robôs, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
 
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 
@@ -116,7 +118,7 @@ Com `falta só a prova` e a linha `Primeiro caso real` na PR, ela sai com `Close
 
 ## 2. Quando uma execução falha
 
-A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`.
+A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`, menos a pergunta do implementador, que vai a `needs-a-human`.
 
 Quando o primeiro job (`liberar`) do implement, implement-pr, review ou update-branch falha ou é cancelado, antes ou depois de trocar a etiqueta, o job `finish` (no update-branch, o job `partida`) roda `scripts/fabrica/partida.py`, que põe `agent:in-progress` e passa pela mesma leitura. Não mexe se o pedido foi refeito depois desta execução. A falha só no job `chaves` fica fora.
 
@@ -140,7 +142,9 @@ flowchart TB
   M -- "falta decisão" --> N
   M -- "sem campo ou não se confirma" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
-  R -- "mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
+  R -- "sem commit, com pergunta" --> N
+  N -- "o dono respondeu a pergunta" --> V
+  R -- "mudou fluxo que pede o dono" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim publica o mesmo commit" --> P
   R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   R -- "limite ou impedimento" --> C["agent:blocked: chief"]:::stop
@@ -168,7 +172,7 @@ flowchart TB
   R --> V["review de novo (Opus 5.6) ou implement-pr de novo (Sonnet 5.6)"]:::run
   U --> V
   D -- "decisão do dono" --> N["needs-a-human"]:::dono
-  D -- "a review ou o implement-pr mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
+  D -- "a review ou o implement-pr mudou fluxo que pede o dono" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim atualiza o ramo com o mesmo commit" --> V
   D -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   D -- "limite, impedimento ou o próprio leitor falhou" --> C["agent:blocked: chief"]:::stop
@@ -178,6 +182,8 @@ flowchart TB
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+`mudanca_de_fluxo.py` compara antes e depois e diz quais fluxos pedem o dono ([regra](agents/revisao-de-protegido.md#fluxo-antes-de-publicar)).
 
 A entrega recusada por fluxo não é falha: não gasta diagnóstico, não conta tentativa nem recebe `agent:blocked` (`scripts/fabrica/espera_fluxo.py`). Vale também para os consertos da review; em PR em rascunho, ela segue para `agent:blocked`. O sim vale para o SHA do comentário e só publica; a mescla pede o dela. Artefato vencido, ramo da PR que andou, worker, chefe de frente ou Actions recusam o comando.
 
@@ -217,37 +223,7 @@ Em [fabrica-mapa-etapas.md](fabrica-mapa-etapas.md).
 
 ## 4. Como uma PR sai do conflito
 
-```mermaid
-flowchart TB
-  A["Outra PR entrou na main"]:::ok --> B{"As duas mexeram nas mesmas linhas?"}
-  B -- "não" --> J["Nada a resolver"]:::ok
-  B -- "sim" --> T["agent:update-branch na hora"]:::run
-  T --> S{"São listas em que os dois só acrescentaram?"}
-  S -- "sim" --> J2["Um script junta, sem LLM"]:::run --> V
-  S -- "não" --> C["update-branch junta as duas versões (Opus 5.6)"]:::run
-  C -- "juntou" --> X{"Ajustou arquivo sem conflito?"}
-  X -- "não" --> V{"O commit anterior era CLEAN?"}
-  X -- "sim" --> R
-  V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
-  V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
-  M -- "check vermelho" --> F["agent:implement"]:::run
-  C -- "regras opostas de produto" --> N["needs-a-human, com uma pergunta"]:::dono
-  C -- "não conseguiu" --> D["O diagnóstico lê a execução"]:::run
-  D -- "não resolveu" --> K["agent:blocked, com o motivo escrito"]:::stop
-  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
-  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
-  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
-  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
-  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
-```
-
-O update-branch também ajusta, sem marcador, arquivo da própria PR que a junção quebrou; aí o commit novo passa por review.
-
-PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. Antes de abrir a PR, o `agent:implement` junta a main ao ramo; havendo conflito, o ramo sobe como está e o atualizador cuida dele.
-
-PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Se a PR não mexe em `.github`, a pasta tem de ficar idêntica à da main. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
-
-Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
+Em [fabrica-mapa-conflito.md](fabrica-mapa-conflito.md).
 
 ### 1E. O `needs-a-human` na tela do dono
 
@@ -314,6 +290,7 @@ flowchart TB
 | `agent-spec` | Redige a spec | Opus 5.6 |
 | `agent-tickets` | Divide a spec ou a issue comum em tickets | Opus 5.6 |
 | `agent-loop` | Decide o próximo passo da PR | código |
+| `agent-conferir` | Confere o primeiro caso real de PR já mesclada | código |
 | `agent-sino` | Avisa o `agent-loop` de que a PR mudou, sem chave nem permissão | código |
 | `agent-chaves` | Confere onde as chaves moram antes de abrir a pasta de workflows | código |
 | `agent-promote-behind` | Atualiza PR atrasada e pede o conflito | código |
