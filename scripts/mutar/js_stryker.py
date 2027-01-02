@@ -1,9 +1,11 @@
 import json
 import subprocess
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from scripts.mutar import diff, processos
+from scripts.mutar.pedido import CONTAGEM_S
 
 ESTADOS = {"Killed": "morto", "Timeout": "morto", "Survived": "vivo", "NoCoverage": "vivo"}
 ESTADOS |= {"CompileError": "invalido", "RuntimeError": "invalido", "Ignored": "invalido"}
@@ -51,7 +53,7 @@ def interpretar(arquivo, relatorio):
     return mutantes
 
 
-def mutar(pedido):
+def _rodar(pedido):
     pasta = Path(pedido.copia).parent
     cfg, saida = pasta / "stryker.conf.json", pasta / "stryker.json"
     saida.unlink(missing_ok=True)
@@ -62,14 +64,33 @@ def mutar(pedido):
     def andamento():
         pedido.avisar(f"andamento: {pedido.arquivo}: Stryker há {time.monotonic() - inicio:.0f} s")
 
-    codigo = None
-    if inicio < pedido.fim:
-        codigo = processos.rodar_motores([(comando, pedido.copia)], pedido.fim, andamento, capturar=False)[0].codigo
+    if inicio >= pedido.fim:
+        return None
+    codigo = processos.rodar_motores([(comando, pedido.copia)], pedido.fim, andamento, capturar=False)[0].codigo
     if codigo is None:
+        return None
+    if codigo:
+        raise subprocess.CalledProcessError(codigo, comando)
+    return interpretar(pedido.arquivo, json.loads(saida.read_text(encoding="utf-8")))
+
+
+def _contar(pedido):
+    try:
+        mutantes = _rodar(replace(pedido, comando="true", fim=pedido.fim + CONTAGEM_S))
+    except (OSError, subprocess.CalledProcessError) as erro:
+        mutantes = None
+        pedido.avisar(f"andamento: {pedido.arquivo}: a contagem falhou: {erro}")
+    if mutantes is None:
+        pedido.problemas.append(f"não contei os mutantes de {pedido.arquivo}")
+        return []
+    return [m | {"estado": "invalido" if m["estado"] == "invalido" else "nao_rodado"} for m in mutantes]
+
+
+def mutar(pedido):
+    mutantes = _rodar(pedido)
+    if mutantes is None:
         pedido.problemas.append(
             f"PARCIAL: prazo interno: os mutantes de {pedido.arquivo} não rodaram (Stryker não grava parcial)"
         )
-        return None, []
-    if codigo:
-        raise subprocess.CalledProcessError(codigo, comando)
-    return None, interpretar(pedido.arquivo, json.loads(saida.read_text(encoding="utf-8")))
+        mutantes = _contar(pedido)
+    return None, mutantes

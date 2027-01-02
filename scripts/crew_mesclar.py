@@ -11,7 +11,14 @@ REPO_PADRAO = "home-repo"
 OBRIGATORIOS = {"Freios", "Registro da PR", "Auditoria de dependências"}
 DECISAO_DO_DONO = "needs-a-human"
 BLOQUEIO_TECNICO = "agent:blocked"
-PARADAS = {DECISAO_DO_DONO, BLOQUEIO_TECNICO, "agent:in-progress", "agent:review", "agent:implement"}
+PARADAS = {
+    DECISAO_DO_DONO,
+    BLOQUEIO_TECNICO,
+    "agent:in-progress",
+    "agent:review",
+    "agent:implement",
+    "fabrica:espera-conserto",
+}
 CAMPOS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup,labels"
 FALHA_SEGUNDOS = 300
 LIMITE_SEGUNDOS = 7200

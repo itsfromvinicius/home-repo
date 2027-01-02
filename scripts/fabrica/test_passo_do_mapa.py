@@ -269,6 +269,13 @@ class Mapa(unittest.TestCase):
         passo.andar(ENV)
         self.assertIn("- " + "x" * 240 + " [Resposta]", mapa["body"])
 
+    def test_etapa_que_espera_conserto_nao_e_reservada(self):
+        self.api.mapa()
+        filha = self.api.filha(2)
+        self.assertEqual("reservar", passo.proximo(self.api, filha, 7)[0])
+        filha["labels"].append({"name": "fabrica:espera-conserto"})
+        self.assertIsNone(passo.proximo(self.api, filha, 7))
+
     def test_decisao_sem_secao_nao_confirma_fechamento(self):
         mapa = self.api.mapa()
         mapa["body"] = "Sem seção"
