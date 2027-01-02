@@ -1,4 +1,5 @@
 import html
+import http.client
 import re
 
 Fail = None
@@ -30,7 +31,7 @@ def ler(numero, sha):
         cliente = crew.module("crew_volta").conectar()
         if cliente:
             return paradas_do_dono.ler_prototipo(cliente, sha)
-    except (erro_do_github, OSError):
+    except (erro_do_github, OSError, http.client.HTTPException):
         pass
     aviso = html.escape(paradas_do_dono.SEM_PROTOTIPO.format(numero))
     return AVISO.format(aviso).encode("utf-8")

@@ -1,4 +1,5 @@
 import base64
+import http.client
 import os
 import threading
 import unittest
@@ -138,6 +139,17 @@ class Link(Servida):
         api.caido = True
         with urllib.request.urlopen(self.casa + "/prototipo/7") as resposta:
             self.assertIn("Não deu para ler o protótipo no ramo etapa/7", resposta.read().decode())
+
+    def test_leitura_cortada_no_meio_mostra_o_aviso(self):
+        self.servir(ComPrototipo())
+        cortada = mock.Mock(pedir=mock.Mock(side_effect=http.client.IncompleteRead(b"")))
+        with mock.patch.object(self.crew.module("crew_volta"), "conectar", return_value=cortada):
+            try:
+                with urllib.request.urlopen(self.casa + "/prototipo/7") as resposta:
+                    dito = resposta.read().decode()
+            except OSError as erro:
+                dito = repr(erro)
+        self.assertIn("Não deu para ler o protótipo no ramo etapa/7", dito)
 
     def test_so_serve_a_issue_com_pergunta_aberta(self):
         api = ComPrototipo()
