@@ -18,6 +18,7 @@ FLUXO = fluxo_das_etapas.FLUXO
 FLUXOS_ANTIGOS = tuple(fluxo_das_etapas.ANTIGOS)
 PEDIDOS = ETAPAS | {etapa + "-queued" for etapa in ETAPAS}
 ESTADOS = PEDIDOS | {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:implement", "agent:review"}
+ABERTOS = ESTADOS | {ESPERA_CONSERTO}
 
 
 def etapa_do_tipo(marcas):
@@ -41,7 +42,7 @@ def conferir_tipo(marcas, saida, etapa):
 
 
 def trocar(atuais, novo, escrever, *, conflito=False):
-    anteriores = (ESTADOS | DE_CONFLITO) & atuais
+    anteriores = (ABERTOS | DE_CONFLITO) & atuais
     if novo not in ESTADOS | {ATUALIZAR}:
         raise ValueError(novo)
     if PESSOA in anteriores:

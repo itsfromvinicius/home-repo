@@ -1,6 +1,7 @@
 import json
 import sys
 import tempfile
+import time
 import types
 import unittest
 from contextlib import contextmanager
@@ -181,6 +182,34 @@ class Stryker(unittest.TestCase):
         self.assertIsNone(total)
         self.assertEqual((mutantes[0]["mutacao"], mutantes[0]["estado"]), ("if (a <= b) f()", "vivo"))
         self.assertEqual((mutantes[0]["linha"], mutantes[0]["ate"]), (2, 2))
+
+    def contar(self, codigo_da_contagem, resta=9):
+        comandos = []
+
+        def rodar(tarefas, *_, **__):
+            config = json.loads(Path(tarefas[0][0][2]).read_text(encoding="utf-8"))
+            comandos.append(config["commandRunner"]["command"])
+            if comandos[-1] != "true":
+                return [processos.Feito(None, 5, "")]
+            Path(config["jsonReporter"]["fileName"]).write_text(json.dumps(self.relatorio), encoding="utf-8")
+            return [processos.Feito(codigo_da_contagem, 1, "")]
+
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(processos, "rodar_motores", rodar):
+            fim = time.monotonic() + resta
+            pedido = Pedido(pasta, Path(pasta, "c"), "a.mjs", {2}, "node --test", 30, fim=fim, avisar=lambda _: None)
+            _, mutantes = js_stryker.mutar(pedido)
+        return comandos, [m["estado"] for m in mutantes], pedido.problemas
+
+    def test_prazo_cortado_conta_os_mutantes_sem_rodar_os_testes(self):
+        for resta, esperados in ((9, ["node --test", "true"]), (-1, ["true"])):
+            comandos, estados, problemas = self.contar(0, resta)
+            self.assertEqual((comandos, estados, len(problemas)), (esperados, ["nao_rodado"], 1))
+            self.assertIn("PARCIAL", problemas[0])
+
+    def test_contagem_que_falha_aparece_nos_problemas(self):
+        for codigo in (1, None):
+            _, estados, problemas = self.contar(codigo)
+            self.assertEqual((estados, problemas[1:]), ([], ["não contei os mutantes de a.mjs"]))
 
 
 if __name__ == "__main__":

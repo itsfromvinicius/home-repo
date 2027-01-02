@@ -194,7 +194,7 @@ class Ordem(Repo):
 
     @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
     def test_teste_quebrado_fora_da_linha_mudada_reprova(self):
-        self.commitar(test_n="import m\nimport modulo_que_nao_existe\n")
+        self.commitar(test_m="import m\nimport modulo_que_nao_existe\n")
         self.mudar("x * 2", "2 * x")
         with mock.patch.dict(os.environ):
             dados = aqui.rodar(self.raiz, "HEAD", lambda _: (0, []), aqui.Limites(60, 1, lambda _: None))
@@ -208,7 +208,7 @@ class Ordem(Repo):
         self.assertFalse((self.mapas / ordem.nome_do_mapa("m.py")).exists())
 
     def test_parar_apos_falha(self):
-        self.commitar(test_n="import m\nimport modulo_que_nao_existe\n")
+        self.commitar(test_m="import m\nimport modulo_que_nao_existe\n")
         self.mudar("x * 2", "2 * x")
         with (
             mock.patch.dict(os.environ),
