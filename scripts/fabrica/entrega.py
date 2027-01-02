@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import corpo_da_pr, fluxos, liberacao, porteiro
+from scripts.fabrica import corpo_da_pr, fluxos, liberacao, mudanca_de_fluxo, porteiro
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import QUEM_REGISTRA, ErroDoGitHub
 from scripts.freios.registro_da_pr import faltas_do_cartao
@@ -157,7 +157,8 @@ def fluxos_do_commit(commit):
 
 def recusadas_na_entrega(base, novo):
     nomes = mexidos_no_conserto(base, novo)
-    return [porteiro.caminho_seguro(nome) for nome in fluxos.recusados(nomes, lambda: fluxos_do_commit(novo))]
+    barrados = mudanca_de_fluxo.recusados(nomes, lambda: fluxos_do_commit(novo), lambda: fluxos_do_commit(base))
+    return [porteiro.caminho_seguro(nome) for nome in barrados]
 
 
 def conferir_dados(valor):

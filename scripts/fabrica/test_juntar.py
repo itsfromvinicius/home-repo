@@ -200,13 +200,36 @@ class LinhaDeComando(RamoDoAgente):
             with self.subTest(acao=acao), self.assertRaisesRegex(ValueError, f"^{acao}$"):
                 self.rodar(acao)
 
-    def test_o_programa_le_a_acao_dos_argumentos(self):
-        raiz = str(Path(__file__).parents[2])
-        comando = [sys.executable, "-P", "-m", "scripts.fabrica.juntar", "outra"]
-        feito = subprocess.run(
-            comando, env={**os.environ, "PYTHONPATH": raiz}, capture_output=True, text=True, check=False
+    def programa(self, acao, entrada=""):
+        ambiente = {"PYTHONPATH": str(Path(__file__).parents[2]), "GITHUB_SHA": self.raiz, "BASE_REF": "main"}
+        return subprocess.run(
+            [sys.executable, "-P", "-m", "scripts.fabrica.juntar", acao],
+            input=entrada,
+            env={**os.environ, **ambiente},
+            capture_output=True,
+            text=True,
+            check=False,
         )
-        self.assertIn("ValueError: outra", feito.stderr)
+
+    def test_o_programa_le_a_acao_dos_argumentos(self):
+        self.assertIn("ValueError: outra", self.programa("outra").stderr)
+
+    def test_o_programa_abre_e_fecha_a_juncao_como_o_implementador_chama(self):
+        self.agente()
+        self.andar()
+        aberto = self.programa("abrir")
+        self.assertEqual(aberto.returncode, 0, aberto.stderr)
+        self.assertEqual(json.loads(aberto.stdout)["arquivos"], ["compartilhado.txt"])
+        self.resolver()
+        fechado = self.programa("fechar", aberto.stdout)
+        self.assertEqual((fechado.returncode, fechado.stdout), (0, "null\n"), fechado.stderr)
+
+    def test_marcador_que_ja_estava_na_main_e_saiu_nao_desfaz_a_juncao(self):
+        self.agente()
+        self.andar(texto="<<<<<<< velho")
+        plano = self.abrir()
+        self.resolver()
+        self.assertIsNone(juntar.fechar(plano))
 
 
 class PedidoDeAtualizacao(unittest.TestCase):

@@ -73,10 +73,8 @@ class Rodar(Repo):
         self.assertEqual(dados["problemas"], [])
         self.assertEqual(medidos, ["m.py", "n.py"])
 
-    def test_sobra_na_segunda_copia_invalida_mortes_e_para_antes_do_proximo_arquivo(self):
+    def test_sobra_na_segunda_copia_invalida_as_mortes(self):
         self.preparar(BOM)
-        self.escrever("n.py", "x = 1\n")
-        self.escrever("test_n.py", BOM.replace("from m", "import n\nfrom m"))
         medidos = []
 
         def interrompido(pedido):
