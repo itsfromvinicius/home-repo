@@ -375,8 +375,8 @@ def avisar_falha_da_revisao(cliente, numero, ramo, novo):
 
 
 def raiz_das_rodadas(cliente, filtro):
-    repo = rt.da_fabrica(cliente.repo) if "workflow_dispatch" in filtro else cliente.repo
-    return f"repos/{repo}/actions/runs"
+    fabrica = rt.da_fabrica(None) if "workflow_dispatch" in filtro else None
+    return f"repos/{fabrica}/actions/runs" if fabrica else f"{cliente.raiz}/actions/runs"
 
 
 def cancelar(cliente, numero, head):

@@ -8,9 +8,10 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from scripts.fabrica import entrada, repo_de_trabalho
+from scripts.fabrica import atualiza_pr, entrada, repo_de_trabalho
 from scripts.fabrica.simulador import GitHubSimulado, Simulador
 from scripts.freios.github_api import Cliente
 
@@ -69,6 +70,14 @@ class Entrar(unittest.TestCase):
         repo_de_trabalho.entrar(repo_de_trabalho.entrar(ambiente))
         self.assertEqual((ambiente["GITHUB_REPOSITORY"], ambiente["GH_REPO"]), (TRABALHO, TRABALHO))
         self.assertEqual(repo_de_trabalho.da_fabrica(TRABALHO, ambiente), FABRICA)
+
+    def test_cancela_na_fabrica_so_as_rodadas_disparadas_por_ela(self):
+        cliente = SimpleNamespace(raiz=f"repos/{TRABALHO}")
+        for ambiente, dono in (({"FABRICA_REPO": FABRICA}, FABRICA), ({}, TRABALHO)):
+            with mock.patch.dict(os.environ, ambiente):
+                disparada = atualiza_pr.raiz_das_rodadas(cliente, "branch=main&event=workflow_dispatch")
+                da_pr = atualiza_pr.raiz_das_rodadas(cliente, "head_sha=a")
+            self.assertEqual((disparada, da_pr), (f"repos/{dono}/actions/runs", f"repos/{TRABALHO}/actions/runs"))
 
     def test_execucoes_e_implementando_ficam_na_fabrica(self):
         lidos = []

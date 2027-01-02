@@ -17,8 +17,8 @@ def da_fabrica(repo, ambiente=None):
 
 
 def cliente_da_fabrica(cliente):
-    repo = da_fabrica(cliente.repositorio)
-    return cliente if repo == cliente.repositorio else cliente.em(repo)
+    repo = os.environ.get(DA_FABRICA)
+    return cliente.em(repo) if repo and repo != cliente.repositorio else cliente
 
 
 def alvo_da_fabrica():
