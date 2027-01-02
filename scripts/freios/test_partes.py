@@ -96,7 +96,7 @@ class OAvisoDeMedidaVelha(unittest.TestCase):
         self.assertNotIn("::warning", self.rodar({"test_a": 60.0}, medidos=["test_a"]))
         self.assertNotIn("::warning", self.rodar({"test_a": 6.0, "test_b": 4.0}))
 
-    def test_os_pesos_do_repo_medem_os_modulos_mais_pesados_da_main(self):
+    def test_os_pesos_do_repo_cobrem_modulos_pesados_que_estavam_sem_medida(self):
         pesados = {
             "scripts.fabrica.test_ordens": 37.18,
             "scripts.mutar.test_vizinhos": 33.32,
