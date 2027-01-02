@@ -59,7 +59,7 @@ class NavegadorCase(DecisoesCase):
             livre.bind(("127.0.0.1", 0))
             porta = livre.getsockname()[1]
         self.casa = "http://127.0.0.1:%d" % porta
-        servidor = self.crew.module("crew_decisoes_servidor").montar(porta, [self.casa])
+        servidor = self.servidor = self.crew.module("crew_decisoes_servidor").montar(porta, [self.casa])
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)
