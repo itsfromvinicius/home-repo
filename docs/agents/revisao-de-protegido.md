@@ -89,7 +89,8 @@ Regra do dono, de 02/01/2027 (#1434). Pessoa é qualquer commit cujo autor ou co
 Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. Depois do push do `agent-update-branch`, `juncao.py` registra o CLEAN do commit novo, com o revisor `junção da Fábrica (execução N)`, só quando:
 
 - o commit anterior estava CLEAN (e, em arquivo de `DA_FABRICA`, de revisor independente);
-- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head.
+- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head;
+- nenhum arquivo sem conflito difere da junção que o git faz sozinho. Ajuste ali ninguém leu: a PR segue para revisão.
 
 Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
 

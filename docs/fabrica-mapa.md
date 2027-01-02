@@ -107,14 +107,14 @@ flowchart TB
   F -- "sim" --> S["Segue o caminho de sempre"]:::ok
   F -- "não" --> P{"PR da própria Fábrica desta issue na main?"}
   P -- "não" --> W["Continua esperando"]:::wait
-  P -- "sim" --> C{"A mais recente declara Entrega: falta só a prova, sem reabertura depois?"}
-  C -- "sim" --> L["Quem depende é liberado; a issue continua aberta, com a prova que falta"]:::ok
+  P -- "sim" --> C{"Issue ainda aberta: a PR mais recente declara Entrega: falta só a prova, sem reabertura depois?"}
+  C -- "sim" --> L["Quem depende é liberado"]:::ok
   C -- "não, ou na dúvida" --> M["Continua esperando, com o motivo escrito na issue que espera"]:::wait
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
 ```
 
-Quem lê o campo é `scripts/fabrica/liberacao.py`. `Entrega: parcial`, campo ausente ou dois valores não liberam. As dependências da spec continuam conferidas contra o plano, e quem dá o sim na mescla não muda.
+Com `falta só a prova` e a linha `Primeiro caso real` na PR, ela sai com `Closes` e a issue fecha ao entrar na main; a prova que falta fica escrita na PR. `Entrega: parcial` é só para o que falta construir: a PR sai com `Refs`. Se a revisão ou o conserto mudarem a declaração, o fim da execução reescreve o vínculo (`entrega.revincular`). Sem o vínculo, quem lê o campo é `scripts/fabrica/liberacao.py`. `Entrega: parcial`, campo ausente ou dois valores não liberam. As dependências da spec continuam conferidas contra o plano, e quem dá o sim na mescla não muda.
 
 ## 2. Quando uma execução falha
 
@@ -240,7 +240,9 @@ flowchart TB
   T --> S{"São listas em que os dois só acrescentaram?"}
   S -- "sim" --> J2["Um script junta, sem LLM"]:::run --> V
   S -- "não" --> C["update-branch junta as duas versões (Opus 5.6)"]:::run
-  C -- "juntou" --> V{"O commit anterior era CLEAN?"}
+  C -- "juntou" --> X{"Ajustou arquivo sem conflito?"}
+  X -- "não" --> V{"O commit anterior era CLEAN?"}
+  X -- "sim" --> R
   V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
   V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
   M -- "check vermelho" --> F["agent:implement"]:::run
@@ -253,6 +255,8 @@ flowchart TB
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+O update-branch também ajusta, sem marcador, arquivo da própria PR que a junção quebrou; aí o commit novo passa por review.
 
 PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. Antes de abrir a PR, o `agent:implement` junta a main ao ramo; havendo conflito, o ramo sobe como está e o atualizador cuida dele.
 
