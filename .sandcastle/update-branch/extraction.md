@@ -9,6 +9,7 @@ Emit a single block as the last thing in your response:
 <output>
 {
   "question": "Only for a product choice between opposite rules; otherwise omit",
+  "changes": [{ "file": "path changed, created or deleted outside the conflicting files", "reason": "one line in plain Portuguese" }],
   "comment": "Markdown body posted as a PR comment. Free-form prose. Describe which conflicts existed, how you resolved each, and flag any uncertainty or remaining problems (e.g. typecheck failures, ambiguous intent). Reference commit SHAs or file paths where useful."
 }
 </output>

@@ -1,0 +1,85 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts.fabrica import atualiza_git as arvore
+from scripts.fabrica import atualiza_prova as prova
+
+TESTE = "import unittest\n\nimport a\n\n\nclass T(unittest.TestCase):\n    def test_soma(self):\n        self.assertEqual(a.{}(), {})\n"
+
+
+class Prova(unittest.TestCase):
+    def setUp(self):
+        pasta = self.enterContext(tempfile.TemporaryDirectory())
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(pasta)
+        arvore.git("init", "-q", "-b", "main")
+        arvore.git("config", "user.name", "Teste")
+        arvore.git("config", "user.email", "teste@example.org")
+        self.commit({"a.py": "def um():\n    return 1\n", "outro.py": "x = 0\n"})
+        arvore.git("checkout", "-qb", "pr")
+        self.head = self.commit({"a.py": "def um():\n    return 2\n", "test_a.py": TESTE.format("um", 2)})
+        arvore.git("checkout", "-q", "main")
+        self.base = self.commit({"outro.py": "x = 1\n"})
+
+    def commit(self, arquivos):
+        for nome, texto in arquivos.items():
+            if texto is None:
+                arvore.git("rm", "-qf", nome)
+                continue
+            Path(nome).parent.mkdir(parents=True, exist_ok=True)
+            Path(nome).write_text(texto, encoding="utf-8")
+            arvore.git("add", nome)
+        arvore.git("commit", "-qm", "muda")
+        return arvore.git("rev-parse", "HEAD")
+
+    def juntar(self, arquivos=None):
+        arvore.git("checkout", "-q", "--detach", self.head)
+        arvore.git("merge", "-q", "--no-ff", "--no-commit", self.base)
+        return self.commit(arquivos or {})
+
+    def provar(self, novo):
+        with prova.Copias() as copias:
+            quebrados = prova.quebrados_pela_juncao(copias, self.head, self.base, novo)
+            return quebrados, prova.provar(copias, self.head, self.base, novo)
+
+    def test_mudanca_que_so_trocou_de_lugar_nao_e_codigo_novo(self):
+        novo = self.juntar({"a.py": None, "b.py": "def um():\n    return 2\n"})
+        self.assertEqual(prova.codigo_novo(self.head, self.base, novo), [])
+
+    def test_codigo_novo_sem_teste_que_o_prove_nao_passa(self):
+        novo = self.juntar({"c.py": "def dois():\n    return 2\n"})
+        self.assertEqual(prova.codigo_novo(self.head, self.base, novo), ["c.py"])
+        self.assertEqual(self.provar(novo), ([], prova.SEM_PROVA))
+
+    def test_codigo_novo_com_teste_que_falha_sem_ele_passa(self):
+        teste = TESTE.format("um", 2).replace("import a\n", "import a\nimport c\n")
+        teste += "        self.assertEqual(c.dois(), 2)\n"
+        novo = self.juntar({"c.py": "def dois():\n    return 2\n", "test_a.py": teste})
+        self.assertEqual(self.provar(novo), ([], prova.PROVADA))
+
+    def test_juncao_sem_codigo_novo_dispensa_a_prova(self):
+        self.assertEqual(self.provar(self.juntar()), ([], prova.DISPENSADA))
+
+    def test_teste_que_a_juncao_quebrou_segura_a_publicacao(self):
+        novo = self.juntar({"a.py": "def um():\n    return 3\n"})
+        self.assertEqual(self.provar(novo)[0], ["test_a.py"])
+
+    def test_documento_solto_nao_e_codigo_e_instrucao_e(self):
+        self.assertFalse(prova.e_codigo("docs/x.md"))
+        for nome in ("AGENTS.md", ".sandcastle/p/prompt.md", "a.py", ".githooks/pre-commit"):
+            self.assertTrue(prova.e_codigo(nome), nome)
+
+    def test_saida_do_job_diz_o_veredito(self):
+        self.juntar()
+        arvore.git("bundle", "create", "pacote", "HEAD", f"^{self.head}", f"^{self.base}")
+        ambiente = {"HEAD_SHA": self.head, "BASE_SHA": self.base, "PACOTE": "pacote", "GITHUB_OUTPUT": "saida"}
+        with patch.dict(os.environ, ambiente):
+            prova.main()
+        self.assertEqual(Path("saida").read_text(encoding="utf-8"), "prova=dispensada\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

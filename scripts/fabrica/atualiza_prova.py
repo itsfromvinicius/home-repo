@@ -1,0 +1,162 @@
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+from scripts.fabrica import atualiza_git as arvore
+
+PRAZO = 300
+IMPORTACAO = re.compile(r"^(?:from \S+ import |import )")
+INSTRUCOES = (".agents/", ".sandcastle/", ".pi/", ".claude/")
+PROVADA, DISPENSADA, SEM_PROVA = "provada", "dispensada", "sem"
+
+
+def e_codigo(nome):
+    if not nome.endswith((".md", ".txt")):
+        return True
+    return nome.startswith(INSTRUCOES) or nome.rsplit("/", 1)[-1] in ("AGENTS.md", "CLAUDE.md")
+
+
+def linhas_mudadas(antes, depois):
+    diff = arvore.git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0", antes, depois)
+    nome, no_trecho = "", False
+    for linha in diff.split("\n"):
+        if linha.startswith("diff --git "):
+            nome, no_trecho = linha.rsplit(" b/", 1)[-1], False
+        elif linha.startswith("@@"):
+            no_trecho = True
+        elif no_trecho and linha[:1] in ("+", "-"):
+            texto = linha[1:].strip()
+            if texto and not IMPORTACAO.match(texto) and e_codigo(nome):
+                yield nome, (linha[0], texto)
+
+
+def codigo_novo(head, base, novo):
+    ancestral = arvore.git("merge-base", head, base)
+    antes, depois = Counter(linhas_mudadas(ancestral, head)), Counter(linhas_mudadas(base, novo))
+    fora_do_lugar = depois - antes
+    sumidas = Counter(linha for _, linha in (antes - depois).elements())
+    novas = sem_deslocadas(linha for _, linha in fora_do_lugar.elements()) - sumidas
+    return sorted({nome for nome, linha in fora_do_lugar if linha in novas})
+
+
+def sem_deslocadas(linhas):
+    contagem = Counter(linhas)
+    inversas = {("+" if sinal == "-" else "-", texto): vezes for (sinal, texto), vezes in contagem.items()}
+    return contagem - Counter(inversas)
+
+
+def e_teste(nome):
+    ultimo = nome.rsplit("/", 1)[-1]
+    return ultimo.startswith("test_") and ultimo.endswith(".py")
+
+
+def teste_de(nome):
+    if e_teste(nome):
+        return nome
+    caminho = Path(nome)
+    return (caminho.parent / f"test_{caminho.stem}.py").as_posix() if caminho.suffix == ".py" else None
+
+
+def testes_dos(pasta, nomes):
+    achados = {teste for nome in nomes if (teste := teste_de(nome))}
+    return sorted(teste for teste in achados if (pasta / teste).is_file())
+
+
+def passa(pasta, teste):
+    partes = teste.removesuffix(".py").split("/")
+    onde, modulo = pasta, ".".join(partes)
+    if not all(parte.isidentifier() for parte in partes):
+        onde, modulo = pasta / Path(teste).parent, partes[-1]
+    limpo = {n: v for n, v in os.environ.items() if not n.startswith(("GITHUB_", "GH_", "RUNNER_", "ACTIONS_"))}
+    limpo.pop("PYTHONPATH", None)
+    comando = [sys.executable, "-B", "-m", "unittest", modulo]
+    try:
+        feito = subprocess.run(comando, cwd=onde, env=limpo, capture_output=True, timeout=PRAZO, check=False)
+    except subprocess.TimeoutExpired:
+        return False
+    return feito.returncode == 0
+
+
+class Copias:
+    def __init__(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.abertas = []
+
+    def __enter__(self):
+        return self
+
+    def __call__(self, revisao):
+        pasta = Path(self.temp.name) / str(len(self.abertas))
+        arvore.git("worktree", "add", "-q", "--detach", str(pasta), revisao)
+        self.abertas.append(pasta)
+        return pasta
+
+    def __exit__(self, *erro):
+        for pasta in self.abertas:
+            arvore.rodar("worktree", "remove", "--force", str(pasta))
+        self.temp.cleanup()
+
+
+def quebrados_pela_juncao(copias, head, base, novo):
+    resultado = copias(novo)
+    _, automatica, conflitos = arvore.juncao_automatica(head, base)
+    tocados = {*conflitos, *arvore.lista_z("diff", "--name-only", "--no-renames", automatica, novo)}
+    falhos = [teste for teste in testes_dos(resultado, tocados) if not passa(resultado, teste)]
+    if not falhos:
+        return []
+    pais = [copias(head), copias(base)]
+    return [t for t in falhos if all(passa(pai, t) for pai in pais if (pai / t).is_file())]
+
+
+def sem_o_codigo(copias, revisoes, nome):
+    novo, automatica = revisoes
+    pasta = copias(novo)
+    if arvore.rodar("cat-file", "-e", f"{automatica}:{nome}").returncode:
+        (pasta / nome).unlink(missing_ok=True)
+    else:
+        arvore.git("-C", str(pasta), "checkout", "-q", automatica, "--", nome)
+    return pasta
+
+
+def provar(copias, head, base, novo):
+    nomes = codigo_novo(head, base, novo)
+    if not nomes:
+        return DISPENSADA
+    alvos = [nome for nome in nomes if not e_teste(nome)]
+    _, automatica, conflitos = arvore.juncao_automatica(head, base)
+    completa = copias(novo)
+    da_pr = arvore.lista_z("diff", "--name-only", "--no-renames", base, novo)
+    testes = testes_dos(completa, filter(e_teste, da_pr))
+    if not testes or set(alvos) & set(conflitos) or not all(passa(completa, t) for t in testes):
+        return SEM_PROVA
+    for nome in alvos:
+        antes = sem_o_codigo(copias, (novo, automatica), nome)
+        if all(passa(antes, teste) for teste in testes if (antes / teste).is_file()):
+            return SEM_PROVA
+    return PROVADA
+
+
+def saida(**campos):
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as arquivo:
+        for chave, valor in campos.items():
+            print(f"{chave}={valor}", file=arquivo)
+
+
+def main():
+    head, base = os.environ["HEAD_SHA"], os.environ["BASE_SHA"]
+    arvore.git("fetch", "--no-tags", os.environ["PACOTE"], "HEAD")
+    novo = arvore.git("rev-parse", "FETCH_HEAD")
+    with Copias() as copias:
+        if falhos := quebrados_pela_juncao(copias, head, base, novo):
+            motivo = f"arquivo {arvore.citar(falhos)} barrado pela regra: os testes dos arquivos mexidos passam antes de publicar"
+            saida(motivo=motivo)
+            raise SystemExit(motivo)
+        saida(prova=provar(copias, head, base, novo))
+
+
+if __name__ == "__main__":
+    main()
