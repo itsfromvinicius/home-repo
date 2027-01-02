@@ -28,7 +28,10 @@ SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
 
 
 def gh(caminho, *args):
-    feito = subprocess.run(["gh", "api", caminho, *args], capture_output=True, text=True, encoding="utf-8", check=True)
+    feito = subprocess.run(["gh", "api", caminho, *args], capture_output=True, text=True, encoding="utf-8", check=False)
+    if feito.returncode:
+        sys.stderr.write(feito.stderr)
+        feito.check_returncode()
     return json.loads(feito.stdout)
 
 

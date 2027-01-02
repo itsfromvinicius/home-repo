@@ -92,7 +92,10 @@ def api(caminho, **dados):
     args = ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{caminho}"]
     if dados:
         args.extend(["--input", "-"])
-    feito = subprocess.run(args, input=json.dumps(dados), capture_output=True, text=True, check=True)
+    feito = subprocess.run(args, input=json.dumps(dados), capture_output=True, text=True, check=False)
+    if feito.returncode:
+        sys.stderr.write(feito.stderr)
+        feito.check_returncode()
     return json.loads(feito.stdout)
 
 
