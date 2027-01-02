@@ -78,6 +78,15 @@ export const reviewSchema = z
     ownerDecision: ownerDecision
       .optional()
       .describe("Required with requiresHuman sim, absent otherwise. A technical doubt is yours to decide."),
+    door: z
+      .enum(["two-way", "one-way"])
+      .describe("Can this be undone after the merge? Judge from the diff, not the PR body. one-way if unsure."),
+    blastRadius: z
+      .enum(["pequeno", "grande"])
+      .describe(
+        "grande when the change can spend money, publish in the owner's name, delete or migrate data with no copy that comes back, or expose or widen access to a secret; also when unsure. Otherwise pequeno.",
+      ),
+    doorProof: oneLine.describe("In Portuguese: what you ran or read that shows door and blastRadius are right."),
     risk: z
       .enum(["BAIXA", "MÉDIA", "ALTA"])
       .describe("The attention level you saw. ALTA when the change can lose data, spend money, leak or publish."),

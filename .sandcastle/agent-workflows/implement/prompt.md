@@ -136,8 +136,8 @@ One example of each:
     Entrega: parcial
     Falta construir a tela que assina; o conferidor está pronto e testado.
 
-Write only one of these. The word `parcial` anywhere in the body makes
-this a reference only, even alongside an integral declaration.
+Write only one of these. Only the `Entrega` field decides: the word `parcial`
+in other text changes nothing, and a second `Entrega` field keeps the issue open.
 
 In the card use one of:
 `**Atenção:** BAIXA`, `**Atenção:** MÉDIA` or `**Atenção:** ALTA` (ALTA when
@@ -150,6 +150,14 @@ Use "Falta provar: nada" only when nothing remains to prove, and "Tela: não mud
 Count changes to user experience. Never assume "não" if unsure. For automatic
 merge, include completed evidence for the exact commit in "## Prova real"
 as specified by the PR template. Never claim a proof you did not run.
+
+The Door and Blast Radius lines are read by code. Start `**Blast Radius:**` with
+`pequeno` or `grande`. It is `grande` when the change can spend money, publish in the
+owner's name, delete or migrate data with no copy that comes back, or expose or widen
+access to a secret. A missing word counts as `grande`. Only `one-way` with `grande`
+reaches the owner. Before you declare `one-way`, try once to make it reversible or
+smaller (copy before deleting, two steps, a switch left off, a dry run, less reach)
+and say below `## Summary` what you tried.
 
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason

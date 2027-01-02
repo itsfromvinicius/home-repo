@@ -20,6 +20,17 @@ permissions, irreversible changes, merge rules or anything else in the owner's l
 area, one question in plain Portuguese and your recommendation. Without one of those
 areas it is not the owner's decision. Use "dúvida" only when you cannot tell whether
 the diff touches one of those areas. Settle a technical doubt by testing, never by answering "dúvida".
+Check the author's `Door` and `Blast Radius` against the diff and answer `door`,
+`blastRadius` and `doorProof` yourself. On an authorized request, only a `one-way`
+change with a `grande` blast radius reaches the owner: spending money, publishing in
+the owner's name, deleting or migrating data with no copy that comes back, or
+exposing or widening access to a secret. A reversible change enters alone, whatever
+its risk or file. Any disagreement with the author, or a missing line, counts as the
+more severe answer. A `one-way` change must say in the PR what was tried to make it
+reversible or smaller; that is one attempt, never an extra review. `requiresHuman`
+still records the owner's areas above, but on an authorized request it does not hold
+the merge: `door` and `blastRadius` do.
+
 Read /tmp/review-previous.md first. When it names a commit, this is a follow-up:
 review only the correction. Check each finding of 5 or more it lists and read what
 changed since that commit, leaving out what only came from the base. Judge risk, proofs and

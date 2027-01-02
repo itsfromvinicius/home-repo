@@ -1,7 +1,7 @@
 import collections
 
 from scripts.freios.github_api import ErroDoGitHub
-from scripts.freios.registro_da_pr import Pr, com_veredito, do_head_de, veto
+from scripts.freios.registro_da_pr import Pr, com_veredito, do_head_de, veredito_que_reprova, veto
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
 
 VOLTAS = 3
@@ -70,13 +70,17 @@ def acabou(rodadas):
 
 def pergunta(dados):
     campos = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
-    sem_volta = valores_distintos(campos, "Door") == ["one-way"]
+    julgado = dados.get("sim_do_pedido")
+    sem_volta = julgado is None and valores_distintos(campos, "Door") == ["one-way"]
     registros, head = dados["registros"], dados["head"]
     if sem_volta:
         registros = [r for r in registros if do_head_de(com_veredito([r]), head)][-1:]
     pareceres = do_head_de(com_veredito(registros), head)
-    if not veto(Pr(dados["corpo"], head, registros=registros), pareceres):
+    if not veto(Pr(dados["corpo"], head, registros=registros, sim_do_pedido=julgado), pareceres):
         return None
+    if julgado is not None:
+        limpo = julgado and pareceres and not veredito_que_reprova(pareceres, head)
+        return f"Decida se a mudança sem volta e de grande alcance deve prosseguir: {julgado}." if limpo else None
     if sem_volta:
         return "Decida se a mudança irreversível deve prosseguir."
     for parecer in pareceres:

@@ -122,14 +122,13 @@ class GitHubSimulado:
         texto = "<!-- tarefas-prontas:%s -->\nTarefas: %s." % (selo, ", ".join("#%d" % n for n in numeros))
         self.comentarios[spec].append(dict(body=texto, user=ROBO, created_at="2026-01-02T00:00:00Z"))
 
-    def entregar(self, numero, muda=None, **pr):
+    def entregar(self, numero, muda=None, abre="\n## Summary\n\nTestar: /volta\n", **pr):
         self.issues[numero].update(state="closed", state_reason="completed", closed_at="2026-03-01T10:00:00Z")
         pedido = numero + 1000
         cartao = "## Para decidir\n\n- **Muda:** %s\n- **Muda o resto:** não\n\n" % muda if muda else ""
         lado = dict(ref="main", repo=dict(full_name=REPO))
-        dados = dict(
-            number=pedido, body="%sCloses #%d\n" % (cartao, numero), merged_at="2026-03-01", base=lado, head=lado
-        )
+        corpo = "%sCloses #%d\n%s" % (cartao, numero, abre)
+        dados = dict(number=pedido, body=corpo, merged_at="2026-03-01", base=lado, head=lado)
         self.prs[pedido] = dict(dados, **pr)
         self.fechadas_por[numero] = pedido
 
@@ -139,6 +138,7 @@ class GitHubSimulado:
         casa = dict(full_name=REPO)
         corpo = "## Para decidir\n\n- **Muda:** %s\n\nRefs #%d\n\n" % (muda, numero)
         corpo += "Built unattended by [this run](https://github.com/%s/actions/runs/99)." % REPO
+        corpo += "\n\n## Summary\n\nTestar: /volta\n"
         self.prs[pedido].update(dict(body=corpo, head=dict(ref="agent/issue-%d-99" % numero, repo=casa)), **pr)
         self.citadas[numero] = [pedido]
 
@@ -198,6 +198,15 @@ class Painel(VoltaCase):
         na_tela = re.sub(r"<[^>]*>", " ", corpo)
         self.assertNotIn("1011", na_tela)
         self.assertNotIn("#11", corpo)
+
+    def test_entrega_sem_volta_diz_como_desfazer_e_as_outras_nao(self):
+        self.pedido()
+        self.gh.entregar(11, body="Closes #11\n\nDoor: one-way\nDesfazer: ligar <de novo>.\n")
+        self.gh.entregar(12)
+        corpo = self.painel()
+        aviso = '<p class="aviso-entrada">Entrou sem volta. Como desfazer: ligar &lt;de novo&gt;.</p>'
+        self.assertIn(aviso, corpo)
+        self.assertEqual(1, corpo.count("aviso-entrada"))
 
     def test_issue_fechada_a_mao_nao_conta_nem_deixa_dizer_tudo(self):
         self.pedido()

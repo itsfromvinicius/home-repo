@@ -156,7 +156,7 @@ def reposta(cliente, pr):
 
 def ainda_pendente(cliente, pr, identidade, retirada):
     numero = pr["number"]
-    dados = ler_pr(cliente, numero)
+    dados = sim_no_pedido.ler_julgada(cliente, numero)
     if dados["head"] != pr["head"]["sha"] or laco.pergunta(dados):
         return False
     if entrada.clean(dados["registros"], dados["head"], dados["autor"]):
@@ -251,6 +251,7 @@ def avaliar(cliente, pr, acao):
     if dados["head"] != head:
         return print(f"#{numero}: head mudou")
     dados["adia_prova"] = sim_no_pedido.adia_prova(cliente, numero, dados)
+    dados["sim_do_pedido"] = sim_no_pedido.julgar(cliente, numero, dados, pr)
     aplicar(cliente, pr, dados, acao)
 
 

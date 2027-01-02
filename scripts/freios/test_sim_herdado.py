@@ -69,6 +69,34 @@ class Repositorio(unittest.TestCase):
         self.assertIsNone(falta_da_revisao(dados["registros"], head, "dono"))
         self.assertEqual(self.assinado, dados["herdado"])
 
+    def juntar_com_conflito(self):
+        self.git("switch", "-q", "main")
+        self.commit("import da main", "proposta.txt")
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.git("switch", "-q", "ramo")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.juntar()
+
+    def da_fabrica(self, head):
+        juncao = registro(head, sim="")
+        return dict(juncao, body=juncao["body"].replace("Revisor: b", "Revisor: junção da Fábrica (execução 9)"))
+
+    def test_clean_da_juncao_nao_leva_o_sim_a_codigo_novo_fora_do_conflito(self):
+        self.juntar_com_conflito()
+        Path(self.pasta, "outra.txt").write_text("código que ninguém pediu", encoding="utf-8")
+        self.git("add", "outra.txt")
+        head = self.commit("os dois lados", "proposta.txt")
+        self.assertFalse(self.vale(self.herdar(head, registro(self.assinado), self.da_fabrica(head))))
+
+    def test_conflito_so_mantem_o_sim_com_o_clean_da_juncao_da_fabrica(self):
+        self.juntar_com_conflito()
+        head = self.commit("os dois lados", "proposta.txt")
+        sim, juncao = registro(self.assinado), self.da_fabrica(head)
+        self.assertTrue(self.vale(self.herdar(head, sim, juncao)))
+        self.assertFalse(self.vale(self.herdar(head, sim, registro(head, sim=""))))
+        de_fora = dict(juncao, author_association="COLLABORATOR")
+        self.assertFalse(self.vale(self.herdar(head, sim, de_fora)))
+
     def test_busca_a_ponta_e_a_main_que_faltam_no_checkout(self):
         vazio = self.enterContext(tempfile.TemporaryDirectory())
         head = self.juntar()

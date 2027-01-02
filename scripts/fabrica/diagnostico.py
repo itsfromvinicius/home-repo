@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from scripts.fabrica import entrada, estado, laco, motivo, paradas, rigor, travas
 from scripts.fabrica import repo_de_trabalho as rt
-from scripts.freios import execucao_da_pr, saida_utf8
+from scripts.freios import execucao_da_pr, saida_utf8, sim_no_pedido
 from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
@@ -424,7 +424,8 @@ def achado_de_revisao(cliente, pr, dados):
 
 def falta_o_sim(dados):
     registros, head = dados["registros"], dados["head"]
-    motivo = veto(Pr(dados["corpo"], head, registros=registros), do_head_de(com_veredito(registros), head))
+    proposta = Pr(dados["corpo"], head, registros=registros, sim_do_pedido=dados.get("sim_do_pedido"))
+    motivo = veto(proposta, do_head_de(com_veredito(registros), head))
     return motivo if motivo and "Sim do dono" in motivo else None
 
 
@@ -458,7 +459,7 @@ def espera_pessoa(dados, cliente=None, pr=None):
     registros, head, nomes = dados["registros"], dados["head"], dados.get("arquivos", ())
     if pergunta := laco.pergunta(dados):
         return pergunta
-    if cliente and travas.conserta_antes_do_sim(cliente, pr, dados):
+    if rigor.coberta(dados) or (cliente and travas.conserta_antes_do_sim(cliente, pr, dados)):
         return None
     return pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
 
@@ -475,6 +476,7 @@ def parada_conhecida(cliente, pr, dados):
 
 def diagnosticar_parada(cliente, numero):
     pr, dados = cliente.pedir("GET", f"pulls/{numero}"), ler_pr(cliente, numero)
+    dados["sim_do_pedido"] = sim_no_pedido.julgar(cliente, numero, dados)
     achado = parada_conhecida(cliente, pr, dados)
     if achado.causa != SEM_SIM and (pedido := espera_pessoa(dados, cliente, pr)):
         return Diagnostico(DECISAO, "pergunta-na-pr", pedido)

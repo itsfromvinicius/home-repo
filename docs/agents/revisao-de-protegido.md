@@ -4,20 +4,33 @@
 
 ## Quem dá o sim
 
-Regra do dono, de 01/01 (#1648): o sim dado no pedido vale até a main. O código é `scripts/freios/sim_no_pedido.py`, sempre o da principal.
+Regra do dono, de 02/01 (#1704), sobre a de 01/01 (#1648): no pedido autorizado, só chega a ele a porta sem volta (`one-way`) com blast radius grande. O código é `scripts/freios/sim_no_pedido.py`, sempre o da principal.
 
 Pedido é a PR de uma branch deste repo, aberta por quem tem escrita, ligada (pela branch `agent/issue-N-N` ou por `Refs`/`Closes`) a uma issue que recebeu `agent:implement` ou `fabrica:conserto` de quem tem escrita, ou que é tarefa de spec confirmada.
 
 A origem muda quando se olha, não o que o sim cobre. Tarefa de spec ou mapa confirmado já foi pensada. Em issue avulsa e conserto, o implementador confere antes de construir se o pedido tem resultado claro, critério de pronto e nenhuma decisão em aberto; se faltar, pergunta na issue, uma vez, e não na mescla.
 
-**Entra sozinha**, com tudo no head atual: revisão independente CLEAN sem `Exige pessoa: dúvida`, checks verdes, `Door: two-way` e a volta escrita (`Desfazer` ou `Como desfazer`). Arquivo da Fábrica, trava, configuração e instrução dos agentes entram assim; o que é grave continua pedindo a revisão independente e a prova.
+| Pedido autorizado, revisão CLEAN e checks verdes | O que acontece |
+|---|---|
+| Porta com volta, qualquer perigo, inclusive arquivo que decide a mescla | Entra sozinha |
+| Porta sem volta, blast radius pequeno | Entra sozinha; o painel da volta mostra como desfazer |
+| Porta sem volta, blast radius grande | A Fábrica tenta reduzir; se não der, pergunta ao dono uma vez, na tela de Decisões |
 
-**Continua pedindo o `Sim do dono`:**
+**Blast radius grande:** gastar dinheiro, publicar em nome do dono, apagar ou migrar dado sem cópia que volte, expor ou ampliar acesso a segredo.
 
-- dinheiro ou gasto novo, publicação em nome dele, segredo, senha ou permissão nova, algo irreversível, `Door: one-way`, perda de dados e dúvida de produto: o revisor escreve `Exige pessoa: sim` ou `dúvida`;
-- `secrets.` ou permissão de escrita acrescentados em `.github/` (o código confere o diff);
-- mudança em quem pode aprovar ou mesclar, ou nesta regra: a lista curta `DECIDEM_A_MESCLA`, separada de `TRAVAS`, com o motivo de cada arquivo;
-- PR de fora, de fork ou sem issue autorizada, em tudo o que já pedia o sim: `TRAVAS` de `rigor.py`, `.pi/`, `.mcp.json`, `.sandcastle/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` e `.agents/skills/`.
+**Quem declara:** o autor, no cartão (`Door`; `Blast Radius` começa por `pequeno` ou `grande`), e o revisor independente, no registro (`Door`, `Blast Radius` e a prova). Discordância ou falta de declaração conta como a opção mais grave. Porta com volta pede também `Desfazer` escrito.
+
+**Marca do script,** que o modelo não derruba: sem volta e grande quando o diff acrescenta `secrets` ou permissão de escrita em `.github/`, acrescenta comando que apaga dado (ou o GitHub não mostra o diff de um arquivo que cresceu), ou mexe em arquivo que decide a mescla e apaga ou renomeia um teste de `PROVAM_AS_TRAVAS`.
+
+**Medição** das 54 PRs da #1683 (`agent/issue-*`, da #1467 à #1647), em 02/01, com os corpos e os diffs reais: 2 chamariam o dono (#1542 e #1599, escrita nova em `.github/`); nenhum autor declarou `one-way`. A lista de arquivos chamava em 20. O revisor ainda não respondia a porta nessas PRs.
+
+**Achado antes do sim:** FINDINGS vai ao conserto; a pergunta ao dono sai uma vez, no commit com CLEAN.
+
+**Reduzir antes de perguntar:** quem implementa porta sem volta tenta uma vez (cópia antes de apagar, duas etapas, interruptor desligado, ensaio sem efeito, alcance menor) e a PR diz o que tentou. Não abre revisão extra.
+
+**Arquivo que decide a mescla** (`DECIDEM_A_MESCLA`) entra sem pergunta, com os testes das travas verdes no check obrigatório `Freios`. O nome sozinho não chama o dono.
+
+**PR de fora,** de fork ou sem issue autorizada continua como antes: `Door: one-way`, `Exige pessoa: sim` e, em `TRAVAS` de `rigor.py`, `.pi/`, `.mcp.json`, `.sandcastle/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` e `.agents/skills/`, o `Sim do dono`.
 
 ### Prova que só existe depois da mescla
 
@@ -50,7 +63,9 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 | Exige pessoa: sim ou dúvida, sem `Sim do dono`, nos demais casos | `agent:blocked` com o motivo; quem age é o chief. CLEAN a que só falta o sim ganha `needs-a-human` |
 | CLEAN | mescla se todas as travas abaixo passarem |
 
-`Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
+As travas desta tabela e as abaixo que pedem o sim valem fora do pedido autorizado; nele manda "Quem dá o sim".
+
+`Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Fora do pedido autorizado, vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
 
 Registro ilegível leva o parecer inteiro ao chief; achado em fluxo também, enquanto os fluxos estiverem fechados aos robôs.
 
@@ -80,11 +95,11 @@ Quando o conserto pede o sim, antes do push `conserto.avisar` comenta na PR que 
 | conflito, marca `commit` (trava) | trocada por `agent:in-progress` até resolver |
 | conflito, marca `sim` (produto ou `Exige pessoa`) | mantida: `espera_sim.solta_no_conflito` |
 | posta por pessoa | mantida (`espera_sim.py`) |
-| junção da `main` sem conflito depois do sim | o sim continua valendo (`scripts/freios/sim_herdado.py`) |
+| junção da `main` depois do sim, sem conflito ou com CLEAN da junção da Fábrica | o sim continua valendo (`scripts/freios/sim_herdado.py`) |
 
 O dono disse sim? O chief roda `python3 scripts/crew.py sim <PR> "<fala do dono>"`. O comando copia risco, produto e achados do parecer CLEAN da ponta e grava `Sim do dono` nela. Recusa PR fechada, parecer ausente ou achado aberto. A Fábrica faz o resto, sem `crew.py mesclar`. O comando não retira `agent:blocked`.
 
-Na junção sem conflito, cada commit juntado precisa já estar na `main` e o resultado ser o que o git produz sozinho. Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
+Na junção, cada commit juntado precisa já estar na `main`, e o resultado ser o que o git produz sozinho ou ter o CLEAN da junção da Fábrica sem mudança fora dos arquivos em conflito. Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
 
 ### Liberação do conserto
 
@@ -107,7 +122,7 @@ Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. De
 - o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head;
 - a junção não traz código novo, ou o job `prova` viu teste que falha sem ele e passa com ele, e a mudança da PR continua inteira. Senão, a PR segue para revisão; se já teve duas, vai ao dono ([atualização](atualizacao-de-ramo.md)).
 
-Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
+Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Fora do pedido autorizado, arquivo de trava pede o `Sim do dono` no head novo.
 
 - **Quando o revisor volta:** uma vez só, por conserto sério do revisor ou por código novo sem prova depois da primeira revisão (`scripts/fabrica/segunda.py`). Juntar a main, texto, etiqueta ou teste não é motivo: a PR para no chief e diz o que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
 - **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda; se ela ainda tinha achado, o registro sai e a parada vem depois do último conserto.
@@ -126,7 +141,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
   - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, segue "Prova que só existe depois da mescla".
   - PR que altera `.github/workflows/` ou `.github/actions/` só usa a marca se a execução citada foi `workflow_dispatch` na `main`, porque o YAML é o da principal. Vale para a revisão, o conserto conferido e a junção. Execução `pull_request` roda o YAML proposto: segue com prova no corpo. O sim segue "Quem dá o sim".
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
-- **Fluxo proposto.** Fluxo que está em `DECIDEM_A_MESCLA`, ou que ganha segredo ou escrita, espera o sim do dono. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
+- **Fluxo proposto.** Fluxo que ganha segredo ou escrita espera o sim do dono. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
 
 `agent:blocked` fica para falha de execução (`escolha_do_passo.sem_teto`), dúvida sobre pessoa, prova depois do merge sem o pedido que a dispense, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 

@@ -32,6 +32,7 @@ def avaliar(cliente, numero, head):
     if not candidata(cliente, pr) or pr["head"]["sha"] != head or not passo.autorizada(cliente, pr):
         return None
     dados = ler_pr(cliente, numero, somente_api=True)
+    dados["sim_do_pedido"] = sim_no_pedido.julgar(cliente, numero, dados, pr)
     if dados["head"] != head or dados["etiquetas"] or laco.pergunta(dados):
         return None
     dados["adia_prova"] = sim_no_pedido.adia_prova(cliente, numero, dados)
