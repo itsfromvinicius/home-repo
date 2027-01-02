@@ -22,7 +22,7 @@ class QuandoRoda(unittest.TestCase):
             "scripts/freios/navegador.py",
             ".github/workflows/freios.yml",
             "scripts/video/requirements.txt",
-            ".github/workflows/agente.yml",
+            ".github/actions/preparar/action.yml",
             "scripts/__init__.py",
             "scripts/pasta_nova/x.py",
             "arquivo_novo.py",

@@ -1,0 +1,42 @@
+name: Agent — Check The First Real Case
+
+on:
+  schedule:
+    - cron: '9,39 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
+
+jobs:
+  conferir:
+    concurrency:
+      group: agent-conferencia
+      cancel-in-progress: false
+    if: vars.FABRICA_AGENTES == 'ligada' && github.ref == 'refs/heads/main'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the first real case of merged pull requests
+        env:
+          GITHUB_TOKEN: ${{ secrets.FACTORY_PAT }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 -m scripts.fabrica.conferencia

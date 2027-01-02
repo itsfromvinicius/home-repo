@@ -56,7 +56,9 @@ the owner decides. The chief is not an answer to a doubt. The owner decides:
 - secrets;
 - permissions;
 - an action that cannot be undone;
-- the merge rules: what may enter main, who approves it, which checks it needs;
+- the merge rules: who may approve or merge, and the rule for when the owner must
+  approve (`docs/agents/revisao-de-protegido.md`). A check, lock or agent
+  instruction the ticket asked for is not one: the request already carries the yes;
 - what `CODING_STANDARDS.md` lists under "O que é do dono", naming the `ownerDecision` area:
   - answer the merge rules area for a new exception in `scripts/freios/excecoes.json`,
     or a changed number in `scripts/freios/limites.json`;
@@ -128,8 +130,8 @@ merge base with `{{BASE_REF}}` and pass on your last commit. Commit a new test a
 list that commit in `fixed`, with the Danger of the defect it revealed, or 1 when it
 revealed none. If you cannot write it, say why and leave no finding for the missing
 proof alone: the implementer gets the scenario and may change only test files. List in `proofAfterMerge` only
-what cannot exist before the merge, each with the command that will check it; it
-takes the owner's approval. On a dangerous change, write one line in the verdict,
+what cannot exist before the merge; `docs/agents/revisao-de-protegido.md` says when it
+needs the owner. Give each item with the command that will check it. On a dangerous change, write one line in the verdict,
 in Portuguese: `Se estiver errada: <what breaks>; cenário: <what would show it>.`
 
 {{SCRIPTS_NOTE}}
