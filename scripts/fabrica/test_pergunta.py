@@ -1,9 +1,14 @@
 import json
+import os
+import runpy
+import sys
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import fila, laudo, pergunta
+from scripts.freios import github_api
 from scripts.freios.github_api import ErroDoGitHub
 
 RELATO = "Parei antes de construir.\n\nPergunta ao dono: O aviso vai por e-mail?\nRecomendação: Não, só na issue."
@@ -107,6 +112,70 @@ class Levar(unittest.TestCase):
                 env = {"GITHUB_OUTPUT": "saida", "BOT_TOKEN": "b", "GH_TOKEN": "p"}
                 self.assertEqual(codigo, pergunta.main(env))
                 self.assertEqual(levou, mock.call("levada=sim\n") in aberto().write.call_args_list)
+
+
+class Bordas(unittest.TestCase):
+    def test_perguntas_e_recomendacoes_tem_de_casar(self):
+        for dito in (
+            "Pergunta ao dono: A?\nPergunta ao dono: B?\nRecomendação: um",
+            "Pergunta ao dono: A?\nRecomendação: um\nRecomendação: dois",
+        ):
+            with self.subTest(dito):
+                self.assertEqual([], pergunta.declaracao(dito))
+
+    def test_so_o_valor_exato_conta(self):
+        self.assertIn("agent:implement", pergunta.texto([("A?", "um")], "url", "zzz"))
+        for status in ("success", "cancelled"):
+            self.assertFalse(pergunta.levar(GitHub(), GitHub(), ambiente(status=status)))
+        outro = comentario(da_fabrica()["body"], {"login": "zoe"})
+        self.assertIsNone(pergunta.ultima([outro]))
+        app = comentario("ok", {"login": "dono", "type": "App"})
+        self.assertTrue(pergunta.de_pessoa(app, lambda pessoa: True))
+
+    def test_so_a_etiqueta_posta_junto_da_pergunta_conta(self):
+        feita = da_fabrica()
+        outros = [
+            {"event": acao, "label": {"name": nome}, "created_at": DEPOIS}
+            for acao, nome in (("unlabeled", "needs-a-human"), ("closed", "needs-a-human"))
+        ] + [{"event": "labeled", "label": {"name": nome}, "created_at": DEPOIS} for nome in ("a", "zzz")]
+        self.assertTrue(pergunta.posta_com_a_pergunta([posta(), *outros], feita))
+        for hora, vale in (
+            ("2027-01-02T10:02:00+00:00", True),
+            ("2027-01-02T09:58:00+00:00", True),
+            ("2027-01-02T10:02:01+00:00", False),
+            ("2027-01-02T09:57:59+00:00", False),
+        ):
+            with self.subTest(hora):
+                self.assertEqual(vale, pergunta.posta_com_a_pergunta([posta(hora)], feita))
+
+    def test_issue_sem_resposta_nao_segura_as_seguintes(self):
+        cliente = GitHub()
+        with (
+            mock.patch.object(pergunta, "paradas_com_o_dono", return_value=[{"number": 1}, {"number": 2}]),
+            mock.patch.object(pergunta, "respondida", side_effect=[False, True]),
+            mock.patch.object(fila, "criar_etiqueta"),
+            mock.patch("builtins.print"),
+        ):
+            pergunta.soltar(cliente, cliente, None)
+        self.assertEqual("issues/2/labels", cliente.escritas[0][1])
+
+    def test_linha_de_comando(self):
+        def rodar(*argumentos, **env):
+            with (
+                mock.patch.object(sys, "argv", ["pergunta", *argumentos]),
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(github_api, "Cliente"),
+                warnings.catch_warnings(),
+                self.assertRaises(SystemExit) as saida,
+            ):
+                warnings.simplefilter("ignore", RuntimeWarning)
+                runpy.run_module("scripts.fabrica.pergunta", run_name="__main__")
+            return saida.exception.code
+
+        for argumentos in ((), ("outro",), ("levar", "mais")):
+            with self.subTest(argumentos):
+                self.assertIn("uso:", rodar(*argumentos))
+        self.assertEqual(1, rodar("levar", BOT_TOKEN="b", GH_TOKEN="p", JOB_STATUS="success"))
 
 
 class Soltar(unittest.TestCase):

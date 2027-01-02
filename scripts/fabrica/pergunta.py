@@ -87,8 +87,7 @@ def respondida(cliente, issue, autorizada):
     feita = ultima(comentarios)
     if not feita or not posta_com_a_pergunta(cliente.todas(f"issues/{issue['number']}/events"), feita):
         return False
-    depois = comentarios[comentarios.index(feita) + 1 :]
-    return any(de_pessoa(item, autorizada) for item in depois)
+    return any(de_pessoa(item, autorizada) for item in comentarios[comentarios.index(feita) :])
 
 
 def paradas_com_o_dono(cliente):
