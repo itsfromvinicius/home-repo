@@ -161,8 +161,8 @@ def correcao_do_registro(registros, head):
     return None
 
 
-def veto_do_pedido(pr):
-    if pr.sim_do_pedido and not any(sim_registrado(r, pr.head) for r in pr.registros):
+def veto_do_pedido(pr, pessoa):
+    if pessoa and pr.sim_do_pedido and not any(sim_registrado(r, pr.head) for r in pr.registros):
         return f"one-way: falta o Sim do dono neste head ({pr.sim_do_pedido})"
     return correcao_do_registro(pr.registros, pr.head)
 
@@ -171,7 +171,7 @@ def veto(pr, pareceres, pessoa=True):
     if paradas := pr.etiquetas & {"agent:blocked", "needs-a-human"}:
         return f"PR bloqueada por {sorted(paradas)[0]}"
     if pr.sim_do_pedido is not None:
-        return veto_do_pedido(pr)
+        return veto_do_pedido(pr, pessoa)
     corpo = [linha.texto for linha in linhas_que_valem(pr.corpo)]
     porta = valores_distintos(corpo, "Door")
     if porta == ["one-way"]:

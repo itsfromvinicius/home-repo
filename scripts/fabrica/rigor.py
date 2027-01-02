@@ -146,13 +146,23 @@ def sim_so_na_mescla(dados):
     todos, head = com_veredito(dados["registros"]), dados["head"]
     if veredito_que_reprova(todos, head) != "FINDINGS" or laco.pergunta(dados):
         return False
+    if do_pedido(dados):
+        return True
     return not any(igual(dito, "dúvida") for dito in ditos_de_pessoa(do_head_de(todos, head)))
+
+
+def do_pedido(dados):
+    return dados.get("sim_do_pedido") is not None
+
+
+def coberta(dados):
+    return dados.get("sim_do_pedido") == ""
 
 
 def trava(dados, pedido, julgado):
     registros, head, nomes = dados["registros"], dados["head"], dados["arquivos"]
-    coberto = dados.get("sim_do_pedido") == ""
-    if coberto or not julgado or (pedido == "agent:implement" and da_fabrica(nomes)):
+    conserta = pedido == "agent:implement" and (do_pedido(dados) or da_fabrica(nomes))
+    if coberta(dados) or not julgado or conserta:
         return None, False
     pessoa = pede_pessoa(registros, head, nomes)
     return pessoa, bool(pessoa and pedido == "mesclar" and pediu_antes(registros, head, nomes))
@@ -202,11 +212,15 @@ def motivo_nos_achados(registro):
     return None
 
 
-def para_antes_do_conserto(arquivos, ler_registros, pr):
+def espera_o_dono(dados, julgar):
+    return bool(laco.pergunta(dados) and laco.pergunta(dict(dados, sim_do_pedido=julgar(dados))))
+
+
+def para_antes_do_conserto(arquivos, ler_registros, pr, julgar=lambda dados: None):
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
     if not da_fabrica(nomes):
         return None
     registros, head = ler_registros(), pr["head"]["sha"]
-    if laco.pergunta({"corpo": pr.get("body") or "", "registros": registros, "head": head}):
+    if espera_o_dono({"corpo": pr.get("body") or "", "registros": registros, "head": head}, julgar):
         return "a PR espera uma resposta do dono"
     return achado_do_chief(registros, head) if veredito_que_reprova(com_veredito(registros), head) else None

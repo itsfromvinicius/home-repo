@@ -11,6 +11,7 @@ from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteir
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 
 FLUXOS = (
@@ -224,7 +225,10 @@ def conferir_lista(repo, caminho, pr, pedido):
     def registros():
         return corpos_em_ordem([item for f in fontes for item in paginas(f"repos/{repo}/{f}?per_page=100")])
 
-    return rigor.para_antes_do_conserto(arquivos, registros, atual)
+    def julgar(dados):
+        return sim_no_pedido.julgado(Cliente({**os.environ, "GITHUB_REPOSITORY": repo}), pr["number"], dados)
+
+    return rigor.para_antes_do_conserto(arquivos, registros, atual, julgar)
 
 
 def revisao_manual(repo, pr, pedido):

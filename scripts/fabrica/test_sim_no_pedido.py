@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import entrada, passo
-from scripts.fabrica.test_passo import PROVA_DEPOIS, RAMO, SEM_PROVA
+from scripts.fabrica.test_passo import ACHADO, PROVA_DEPOIS, RAMO, SEM_PROVA
 from scripts.fabrica.test_rigor import ARMA, Protegida, oficial
 from scripts.freios.sim_no_pedido import DECIDEM_A_MESCLA
 
@@ -89,6 +89,44 @@ class NoLaco(unittest.TestCase):
         api.pr["body"] = api.pr["body"].replace("two-way", "one-way")
         api.parecer("one-way", "pequeno")
         self.assertTrue(self.mescla(api))
+
+    def reprovada(self, porta, alcance, pessoa="não"):
+        api = Pedida(DECIDE)
+        api.pr["body"] = api.pr["body"].replace("two-way", porta).replace("pequeno,", f"{alcance},")
+        ditas = f"Door: {porta}\nBlast Radius: {alcance}\nExige pessoa:"
+        corpo = oficial(achado=ACHADO, pessoa=pessoa)["body"].replace("Exige pessoa:", ditas)
+        api.revisoes = [dict(oficial(), body=corpo)]
+        return api
+
+    def test_achado_se_conserta_antes_de_perguntar_ao_dono(self):
+        for pessoa in ("não", "sim", "dúvida"):
+            with self.subTest(pessoa):
+                self.gh.reset_mock()
+                api = self.reprovada("one-way", "grande", pessoa)
+                self.assertFalse(self.mescla(api))
+                self.assertEqual([], api.comentarios)
+                self.assertIn("agent:implement", [chamada.args[-1] for chamada in self.gh.call_args_list])
+
+    def na_porta_do_conserto(self, api):
+        lido = {
+            "repos/o/r/pulls/12/files?per_page=100": api.arquivos,
+            "repos/o/r/issues/12/comments?per_page=100": [],
+            "repos/o/r/pulls/12/reviews?per_page=100": api.revisoes,
+        }
+        with (
+            mock.patch.object(entrada, "gh", return_value=api.pr),
+            mock.patch.object(entrada, "paginas", side_effect=lido.__getitem__),
+            mock.patch.object(entrada, "Cliente", return_value=api),
+        ):
+            return entrada.conferir_lista("o/r", "repos/o/r/pulls/12", api.pr, "agent:implement")
+
+    def test_a_porta_do_conserto_usa_a_mesma_regra_do_laco(self):
+        for alcance in ("pequeno", "grande"):
+            with self.subTest(alcance):
+                api = self.reprovada("one-way", alcance)
+                self.assertIsNone(self.na_porta_do_conserto(api))
+                api.pr["user"] = {"login": "x", "id": 9}
+                self.assertEqual("a PR espera uma resposta do dono", self.na_porta_do_conserto(api))
 
     def test_link_simbolico_continua_com_o_chief(self):
         api = Pedida(TRAVA_QUE_SAI)
