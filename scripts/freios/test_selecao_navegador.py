@@ -1,3 +1,4 @@
+import io
 import os
 import subprocess
 import tempfile
@@ -71,6 +72,17 @@ class AMarcaDoQueCadaJobCobre(unittest.TestCase):
         self.assertEqual(depois["robo"], antes["robo"])
         self.commitar("scripts/robo_facebook/b.py", "1")
         self.assertNotEqual(navegador.marcas(self.pasta)["robo"], depois["robo"])
+
+    def test_o_comando_da_selecao_entrega_as_marcas_ao_fluxo(self):
+        dadas = {"navegador": "abc", "robo": "def"}
+        with (
+            mock.patch.object(navegador, "marcas", return_value=dadas),
+            mock.patch.dict(os.environ, BASE=""),
+            mock.patch("sys.stdout", new_callable=io.StringIO) as saida,
+            mock.patch("sys.stderr", new_callable=io.StringIO),
+        ):
+            self.assertEqual(navegador.main([]), 0)
+        self.assertEqual(saida.getvalue(), "navegador=sim\nrobo=sim\nnavegador_marca=abc\nrobo_marca=def\n")
 
     def test_sem_git_a_selecao_falha_em_vez_de_dar_marca_vazia(self):
         with (
