@@ -83,6 +83,7 @@ class LinhaDaDecisao(unittest.TestCase):
     def test_volta_que_falta_nao_chama_o_dono(self):
         aviso = self.conferir(sim_no_pedido.SEM_VOLTA)
         self.assertEqual((paradas.BLOQUEIO, "chief"), (aviso.etiqueta, aviso.quem))
+        self.assertIn("- O que libera: a linha Desfazer no corpo", comentado(aviso))
         self.assertEqual("mesclar", self.conferir(None))
 
     def test_pergunta_da_atualizacao_e_do_fluxo_protegido(self):
