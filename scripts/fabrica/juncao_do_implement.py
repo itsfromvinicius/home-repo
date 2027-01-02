@@ -14,7 +14,7 @@ AVISO = Path("/tmp/delivery/conflito.md")
 def abrir(base, principal):
     sobras.limpar(base)
     head = arvore.git("rev-parse", "HEAD")
-    if head == base or arvore.git("status", "--porcelain"):
+    if arvore.git("status", "--porcelain"):
         return None
     ponta = f"refs/remotes/origin/{principal}"
     arvore.git("fetch", "--no-tags", "origin", f"+refs/heads/{principal}:{ponta}")
@@ -31,7 +31,7 @@ def abrir(base, principal):
 
 def falta(plano):
     sobras.limpar(plano["head"])
-    if arvore.rodar("rev-parse", "--verify", "MERGE_HEAD").returncode == 0:
+    if not arvore.rodar("rev-parse", "--verify", "MERGE_HEAD").returncode:
         return "a junção ficou sem commit"
     if arvore.git("status", "--porcelain"):
         return "ficaram mudanças fora do commit"

@@ -1,6 +1,9 @@
 import contextlib
 import io
+import json
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,7 +18,7 @@ FLUXO = Path(__file__).parents[2] / ".github/workflows/agent-implement.yml"
 FALSA_CHAVE = "ghp_" + "a1B2c3D4e5" * 4
 
 
-class JuncaoDoImplement(AtualizaLocal):
+class RamoDoAgente(AtualizaLocal):
     def setUp(self):
         super().setUp()
         arvore.git("remote", "add", "origin", self.url)
@@ -43,6 +46,8 @@ class JuncaoDoImplement(AtualizaLocal):
             arvore.publicar_ramo((self.url, "agent/issue-1-2"), head, "main", "sintetica")
         return arvore.remoto(self.url, "agent/issue-1-2")
 
+
+class JuncaoDoImplement(RamoDoAgente):
     def test_mesma_linha_resolvida_sobe_sem_conflito_e_com_as_duas_mudancas(self):
         self.agente()
         base = self.andar()
@@ -143,6 +148,41 @@ class JuncaoDoImplement(AtualizaLocal):
         self.resolver(f"do agente\n{FALSA_CHAVE}")
         with self.assertRaises(Segredo):
             conferir_commits(self.raiz, "HEAD")
+
+
+class LinhaDeComando(RamoDoAgente):
+    def rodar(self, *args, entrada=""):
+        ambiente = {"GITHUB_SHA": self.raiz, "BASE_REF": "main"}
+        with (
+            patch.dict(os.environ, ambiente),
+            patch.object(sys, "stdin", io.StringIO(entrada)),
+            contextlib.redirect_stdout(io.StringIO()) as saida,
+        ):
+            juncao.main(*args)
+        return saida.getvalue()
+
+    def test_abrir_e_fechar_conversam_por_json(self):
+        self.agente()
+        self.andar()
+        plano = self.rodar("abrir")
+        self.assertEqual(json.loads(plano)["arquivos"], ["compartilhado.txt"])
+        self.resolver()
+        self.assertIsNone(json.loads(self.rodar("fechar", entrada=plano)))
+
+    def test_pedir_leva_o_endereco_da_pr(self):
+        with patch.object(juncao, "pedir") as pedir:
+            self.rodar("pedir", "url")
+        pedir.assert_called_once_with("url")
+
+    def test_acao_desconhecida_e_recusada(self):
+        for acao in ("a", "z"):
+            with self.subTest(acao=acao), self.assertRaises(ValueError):
+                self.rodar(acao)
+
+    def test_o_programa_le_a_acao_dos_argumentos(self):
+        raiz = str(Path(__file__).parents[2])
+        comando = [sys.executable, "-P", "-m", "scripts.fabrica.juncao_do_implement", "pedir", "url"]
+        self.assertEqual(subprocess.run(comando, env={**os.environ, "PYTHONPATH": raiz}, check=False).returncode, 0)
 
 
 class PedidoDeAtualizacao(unittest.TestCase):
