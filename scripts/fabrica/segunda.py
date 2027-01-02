@@ -5,6 +5,7 @@ from scripts.fabrica import recibo
 from scripts.freios.github_api import QUEM_REGISTRA
 
 PARECER = re.compile(r"<!-- factory:reviewed ([0-9a-f]{40}) -->")
+EXECUCAO = re.compile(r"/actions/runs/(\d+)")
 MARCA = "<!-- fabrica:segunda {} -->"
 PEDIDA = re.compile(r"<!-- fabrica:segunda ([0-9a-f]{40}) -->")
 PEDE_SEGUNDA = "- Pede segunda revisão: "
@@ -32,11 +33,13 @@ def da_casa(comentarios):
 
 
 def lidos_pela_revisao(comentarios):
-    vistos = []
+    vistos, revisoes = [], set()
     for item in comentarios:
         texto = item.get("body") or ""
-        guardada = recibo.esperam_sim_do_fluxo([item])
-        vistos += PARECER.findall(texto) + [achada[1] for achada in guardada]
+        if lidos := PARECER.findall(texto):
+            revisoes.update(EXECUCAO.findall(texto))
+        guardadas = recibo.esperam_sim_do_fluxo([item])
+        vistos += lidos + [achada[1] for achada in guardadas if achada[3] in revisoes]
     return vistos
 
 

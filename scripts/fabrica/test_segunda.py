@@ -116,6 +116,15 @@ class Segunda(unittest.TestCase):
                 self.assertIsNone(teto(api, LIDO))
                 self.assertIn(SEM_TERCEIRA, teto(api, LIDO, NOVO))
 
+    def test_so_a_guardada_que_veio_de_revisao_vale_como_lida(self):
+        codigo = {LIDO: [], NOVO: [arquivo("scripts/x.py", "+c")]}
+        conserto = GitHub(NOVO, [parecer(LIDO), guardada(NOVO)], codigo)
+        self.assertIsNone(teto(conserto, LIDO))
+        da_revisao = parecer(LIDO)
+        da_revisao["body"] += "\n[logs](https://github.com/dono/repo/actions/runs/56)"
+        revisao = GitHub(NOVO, [da_revisao, guardada(NOVO)], codigo)
+        self.assertIn("sem motivo", str(teto(revisao, LIDO)))
+
     def test_pedido_de_segunda_de_quem_nao_escreve_no_repo_nao_vale(self):
         alheio = {"body": f"<!-- fabrica:segunda {NOVO} -->", "author_association": "NONE"}
         self.assertIn("sem motivo", self.depois_da_primeira([], [], alheio))
