@@ -3,6 +3,7 @@ import stages from "../../../scripts/fabrica/etapas.json" with { type: "json" };
 import { explorePlanSchema } from "./plan-schema";
 import { researchPlanSchema } from "./research-schema";
 import { learning } from "./learning-schema";
+import { ownerQuestion } from "../shared/owner-question";
 
 const text = z.string().regex(/\S/);
 const number = z.number().int().positive();
@@ -66,7 +67,16 @@ const schemas = {
   pesquisa: researchPlanSchema,
   triagem: triage,
   prototipo: z.strictObject({
-    issues: z.array(z.strictObject({ number, resumo: z.string().trim().min(1).max(800), html: text })).length(1),
+    issues: z
+      .array(
+        z.strictObject({
+          number,
+          resumo: z.string().trim().min(1).max(800),
+          html: text,
+          escolha: ownerQuestion.optional(),
+        }),
+      )
+      .length(1),
   }),
 };
 

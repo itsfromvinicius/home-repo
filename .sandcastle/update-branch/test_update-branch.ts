@@ -106,10 +106,17 @@ test("the agent only edits and the clean job commits the merge", async (t) => {
 test("a product question pushes nothing and reaches the publisher", async (t) => {
   const { output } = setup(t, "work.txt");
   await updateBranch(async () =>
-    withQuestion({ comment: "Nothing resolved.", question: "Keep A or B? I recommend A." }),
+    withQuestion({
+      comment: "Nothing resolved.",
+      question: { pergunta: "Keep A or B?", opcoes: ["A", "B"], recomendada: "A", motivo: "safer", se_errar: "revert" },
+    }),
   );
   assert.equal(output("should_push.txt"), "false");
   assert.match(output("comment.md"), /^\*\*Pergunta de produto da atualização\*\*\n\nKeep A or B\?/);
+  assert.match(output("comment.md"), /\n\n- A \(recomendada\)\n- B\n\nMotivo: safer\. Se errar: revert\n\n<!--/);
+  assert.match(output("comment.md"), /-->\n\nNothing resolved\.$/);
+  assert.equal(withQuestion({ comment: "Both kept." }), "Both kept.");
+  assert.match(output("comment.md"), /<!-- fabrica:decisao\n\{"pergunta":"Keep A or B\?"/);
 });
 
 test("a list both sides only grew is joined without the agent", async (t) => {

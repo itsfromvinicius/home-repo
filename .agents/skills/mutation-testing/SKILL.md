@@ -17,6 +17,8 @@ Inside the factory's implement jobs the machine is already an Actions runner: us
 
 Mutants run in parallel, one process per runner core, each on its own copy of the repo; the Actions log shows the progress. A bigger Python change is split across up to 4 machines (`--maquinas <n>` sets how many), and a missing machine report never passes. Each Python mutant runs only the tests that reach its line; where coverage cannot tell, it runs the whole test files and an `AVISO` names the lines. After 24 min the run stops and prints a `PARCIAL` report that says what did not run and never passes: split the change, or make the linked tests faster. `--prazo <seconds>` and `--processos <n>` lower those two limits.
 
+The file's own tests (`test_<name>` next to it, plus linked tests changed in the diff) are mandatory and run first: if they fail without a mutant, the file is not measured. Any other linked test that fails or is slow without a mutant, or does not fit in its share of the deadline, is left out and the report names it (`de fora`). Read a survivor with that list in mind.
+
 Survivors get a second pass: only they run again, against the tests of the modules that import the file directly. The first pass is unchanged, and the second shares the same deadline: what it cannot finish comes out `PARCIAL`, naming the tests left out.
 
 **Make linked tests independent.** Selection can skip or reorder tests. If a test depends on their order or on state another test leaves behind, it can fail even without the mutation. That failure counts as a false kill. Give each test its own setup and cleanup, then check that it passes on its own and in the suite.

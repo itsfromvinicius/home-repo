@@ -291,8 +291,9 @@ class Repeticao(Repo):
         dados = self.rodar()
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["vivo"])
         self.assertEqual(len(self.pedidos), 1)
-        self.assertIn("os testes de m.py falham sem mutante", dados["problemas"][0])
-        self.assertNotIn("PARCIAL", " ".join(dados["problemas"]))
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(dados["arquivos"][0]["fora"], {"test_porta.py": "falhou sem mutante"})
+        self.assertEqual(dados["arquivos"][0]["repeticao"]["testes"], [])
 
     def test_prazo_na_repeticao_sai_parcial_e_diz_os_testes_de_fora(self):
         self.preparar()

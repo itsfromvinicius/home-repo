@@ -5,6 +5,7 @@ from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import estado, rigor
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.atualiza_prova import PROVADA, codigo_novo
 from scripts.freios.github_api import Cliente, ler_pr, ler_prova
 from scripts.freios.registro_da_pr import (
@@ -115,4 +116,4 @@ def registrar(ambiente):
 
 
 if __name__ == "__main__":
-    registrar(dict(os.environ))
+    registrar(dict(rt.entrar(os.environ)))

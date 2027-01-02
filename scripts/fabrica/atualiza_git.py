@@ -11,6 +11,7 @@ from pathlib import Path
 
 from scripts.fabrica import atualiza_escrita as escrita
 from scripts.fabrica import juntar_listas
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.atualiza_escrita import Recusa
 from scripts.fabrica.porteiro import caminho_seguro
 
@@ -327,4 +328,5 @@ def empurrar(destino, head, novo, token):
 
 
 if __name__ == "__main__":
+    rt.entrar(os.environ)
     main(sys.argv[1])
