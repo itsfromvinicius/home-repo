@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -30,8 +31,8 @@ class Processos(unittest.TestCase):
     def modulo(self, nome, acao):
         (self.raiz / f"test_{nome}.py").write_text(CASO.replace("ACAO", acao), encoding="utf-8")
 
-    def rodar(self, total, comparar=False):
-        comando = [sys.executable, "-m", "scripts.freios.nucleos", str(total)]
+    def rodar(self, total, *opcoes, comparar=False):
+        comando = [sys.executable, "-m", "scripts.freios.nucleos", str(total), *opcoes]
         comando += ["--comparar"] if comparar else ["--registro", str(self.registro)]
         return subprocess.run(
             comando,
@@ -103,6 +104,25 @@ class Processos(unittest.TestCase):
         self.assertNotEqual(feito.returncode, 0)
         self.assertIn("test_ruim", feito.stderr)
         self.assertIn("ImportError: incompleto", feito.stderr)
+
+    def test_teste_travado_para_no_prazo_e_mostra_onde_parou(self):
+        self.modulo("preso", "sys.stdout.flush(); time.sleep(25)")
+        self.modulo("solto", "pass")
+        inicio = time.monotonic()
+        feito = self.rodar(2, "--prazo", "4")
+        self.assertLess(time.monotonic() - inicio, 20)
+        self.assertEqual(feito.returncode, 1, feito.stderr)
+        self.assertIn("saída de test_preso", feito.stderr)
+        self.assertIn("código -9, parado no prazo", feito.stderr)
+        self.assertEqual(feito.stderr.count("não terminou os testes"), 1)
+
+    def test_processo_solto_por_um_teste_nao_segura_a_parte(self):
+        self.modulo("orfao", "__import__('subprocess').Popen(['sleep', '20'])")
+        self.modulo("solto", "pass")
+        inicio = time.monotonic()
+        feito = self.rodar(2)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertLess(time.monotonic() - inicio, 15)
 
     def test_troca_por_repetido_nao_passa_com_mesma_contagem(self):
         for faltou, extra in [("a", "b"), ("b", "a")]:
