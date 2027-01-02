@@ -29,6 +29,7 @@ class Repo(Api):
     def __init__(self, *args):
         super().__init__(*args)
         self.issues, self.runs, self.diarias = [], [], []
+        self.jobs, self.avisos = [], {}
 
     def nova(self, corpo, etiquetas, estado_="open", titulo="t"):
         numero = 100 + len(self.issues)
@@ -54,6 +55,10 @@ class Repo(Api):
             return {"workflow_runs": self.runs}
         if (metodo, rota) == ("GET", principal_quebrada.DIARIA):
             return {"workflow_runs": self.diarias}
+        if rota.endswith("/jobs?per_page=100"):
+            return {"jobs": self.jobs}
+        if rota.startswith("check-runs/"):
+            return self.avisos[int(rota.split("/")[1])]
         if rota.startswith("issues?state=all&"):
             return self.com_etiqueta(rota)
         partes = rota.split("/")
