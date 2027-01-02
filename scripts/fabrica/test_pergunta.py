@@ -135,6 +135,7 @@ class Bordas(unittest.TestCase):
             self.assertFalse(pergunta.levar(GitHub(), GitHub(), ambiente(status=status)))
         outro = comentario(da_fabrica()["body"], {"login": "zoe"})
         self.assertIsNone(pergunta.ultima([outro]))
+        self.assertEqual(da_fabrica(), pergunta.ultima([da_fabrica(), comentario("outro aviso", BOT)]))
         app = comentario("ok", {"login": "dono", "type": "App"})
         self.assertTrue(pergunta.de_pessoa(app, lambda pessoa: True))
 
