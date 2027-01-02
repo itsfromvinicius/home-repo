@@ -156,7 +156,7 @@ class VoltaCase(DecisoesCase):
             self.porta = livre.getsockname()[1]
         self.casa = "http://127.0.0.1:%d" % self.porta
         servidor = self.crew.module("crew_decisoes_servidor").montar(self.porta, [self.casa])
-        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        threading.Thread(target=servidor.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)
 

@@ -25,7 +25,7 @@ class RespostasCase(VoltaCase):
 
     def ligar_servidor(self, conversa):
         servidor = self.crew.module("crew_decisoes_servidor").montar(0, [self.casa], conversa)
-        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        threading.Thread(target=servidor.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)
         self.porta_viva = servidor.server_port
