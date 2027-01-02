@@ -2,6 +2,7 @@ import os
 import sys
 
 from scripts.fabrica import estado, porteiro, rodadas
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.pedido_da_pr import ETIQUETA
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
@@ -29,7 +30,7 @@ def falta_disparar(cliente, pr, marca):
     if not desde:
         return False
     tentativas = 0
-    for uma in rodadas.todas(cliente, FLUXO[marca], pr):
+    for uma in rodadas.todas(rt.cliente_da_fabrica(cliente), FLUXO[marca], pr):
         if uma["status"] != "completed":
             return False
         tentativas += uma["event"] == "pull_request" and uma["created_at"] >= desde and uma["conclusion"] != "skipped"
@@ -47,7 +48,8 @@ def disparar(cliente, pr, marca):
         "autor": pr["user"]["login"],
         "rascunho": str(bool(pr["draft"])).lower(),
     }
-    cliente.pedir("POST", f"actions/workflows/{FLUXO[marca]}/dispatches", {"ref": "main", "inputs": entradas})
+    rota = f"actions/workflows/{FLUXO[marca]}/dispatches"
+    rt.cliente_da_fabrica(cliente).pedir("POST", rota, {"ref": "main", "inputs": entradas})
     print(f"#{pr['number']}: {marca} disparado em {pr['head']['sha']}")
 
 
@@ -75,4 +77,4 @@ def main(ambiente):
 
 
 if __name__ == "__main__":
-    sys.exit(main(dict(os.environ)))
+    sys.exit(main(dict(rt.entrar(os.environ))))

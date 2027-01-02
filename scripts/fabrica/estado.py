@@ -1,9 +1,11 @@
 import logging
+import os
 import subprocess
 import sys
 
 from scripts.fabrica import fluxo_das_etapas
 from scripts.fabrica import historico_paradas as historico
+from scripts.fabrica import repo_de_trabalho as rt
 
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
@@ -18,6 +20,7 @@ FLUXO = fluxo_das_etapas.FLUXO
 FLUXOS_ANTIGOS = tuple(fluxo_das_etapas.ANTIGOS)
 PEDIDOS = ETAPAS | {etapa + "-queued" for etapa in ETAPAS}
 ESTADOS = PEDIDOS | {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:implement", "agent:review"}
+ABERTOS = ESTADOS | {ESPERA_CONSERTO}
 
 
 def etapa_do_tipo(marcas):
@@ -41,7 +44,7 @@ def conferir_tipo(marcas, saida, etapa):
 
 
 def trocar(atuais, novo, escrever, *, conflito=False):
-    anteriores = (ESTADOS | DE_CONFLITO) & atuais
+    anteriores = (ABERTOS | DE_CONFLITO) & atuais
     if novo not in ESTADOS | {ATUALIZAR}:
         raise ValueError(novo)
     if PESSOA in anteriores:
@@ -175,4 +178,5 @@ def main(tipo, numero, novo, *retirar):
 
 
 if __name__ == "__main__":
+    rt.entrar(os.environ)
     main(*sys.argv[1:])
