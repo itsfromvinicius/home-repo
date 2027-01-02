@@ -83,6 +83,11 @@ class Prova(unittest.TestCase):
         self.assertEqual(prova.codigo_novo(self.head, self.base, recuada), ["outro.py"])
         self.assertEqual(prova.codigo_novo(recuada, self.base, recuada), [])
 
+    def test_linha_que_troca_de_ordem_no_mesmo_recuo_so_trocou_de_lugar(self):
+        arvore.git("checkout", "-q", "main")
+        self.base = self.commit({"outro.py": "x = 1\ny = 2\n"})
+        self.assertEqual(prova.codigo_novo(self.head, self.base, self.juntar({"outro.py": "y = 2\nx = 1\n"})), [])
+
     def test_recuo_que_muda_junto_com_o_arquivo_so_trocou_de_lugar(self):
         novo = self.juntar({"a.py": None, "b.py": "    def um():\n        return 2\n"})
         self.assertEqual(prova.codigo_novo(self.head, self.base, novo), [])
