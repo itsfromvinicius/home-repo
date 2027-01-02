@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica.entrega import git, sem_palavras_de_fechar
-from scripts.fabrica.ultima_revisao import TESTES_DE_TELA, de_teste
+from scripts.fabrica.segunda import TESTES_DE_TELA, de_teste
 from scripts.freios.registro_da_pr import CAMINHOS_SENSIVEIS
 from scripts.freios.registro_da_pr import TITULO as CARTAO
 from scripts.freios.registro_texto import igual, linhas_do_corpo

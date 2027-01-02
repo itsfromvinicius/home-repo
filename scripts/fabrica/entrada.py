@@ -7,9 +7,21 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, selecao
-from scripts.fabrica import dependencia_de_pr
-from scripts.fabrica import medidas_do_ticket
+from scripts.fabrica import (
+    achado,
+    dependencia_de_pr,
+    divisao,
+    estado,
+    laco,
+    medidas_do_ticket,
+    pedido_da_pr,
+    porteiro,
+    recibo,
+    rigor,
+    rodadas,
+    segunda,
+    selecao,
+)
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
@@ -161,31 +173,30 @@ def execucoes(cliente, fluxo, pr, fora=()):
     ler = functools.cache(functools.partial(cliente.pedir, "GET"))
     cobradas = []
     for uma in rodadas.todas(cliente, fluxo, pr):
-        if str(uma.get("id")) not in fora and contou(uma, fluxo, ler, uso="pr"):
+        if not laco.fora_do_teto(uma, fluxo, ler, fora) and contou(uma, fluxo, ler, uso="pr"):
             cobradas.append(laco.Rodada(uma.get("head_sha"), laco.publicou(uma, fluxo, ler)))
         if laco.acabou(cobradas):
             break
     return cobradas
 
 
-REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
+REPETIDA = segunda.REPETIDA
 
 
 def teto_da_pr(cliente, pr, pedido, atual):
-    motivo = teto_sem(cliente, pr, pedido, (atual, {atual}))
+    motivo = teto_sem(cliente, pr, pedido, (atual, ()))
     if motivo and (perdoadas := recibo.perdoadas(cliente, pr["number"])):
-        return teto_sem(cliente, pr, pedido, (atual, {atual, *perdoadas}))
+        return teto_sem(cliente, pr, pedido, (atual, perdoadas))
     return motivo
 
 
 def teto_sem(cliente, pr, pedido, descontos):
-    atual, fora = descontos
+    atual, perdoadas = descontos
+    fora = {atual, *perdoadas}
     revisoes = execucoes(cliente, "agent-review.yml", pr, fora)
     consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     if pedido == "agent:review":
-        if atual is None and laco.no_commit(revisoes, pr):
-            return REPETIDA
-        consertos = revisoes
+        return segunda.recusa(cliente, pr, revisoes, manual=atual is None)
     return "teto de rodadas da PR atingido; confira o último parecer" if laco.acabou(consertos) else None
 
 

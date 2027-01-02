@@ -206,7 +206,7 @@ class HistoricoRepor(unittest.TestCase):
         self.api.recursos["actions/runs/1/jobs?per_page=100"] = dict(total_count=0, jobs=[])
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, "agent:review", None))
         anterior = dict(self.run, id=2, head_sha=VELHO)
-        self.api.recursos[ROTA] = pagina(dict(self.run, id=3), run, anterior)
+        self.api.recursos[ROTA] = pagina(dict(self.run, id=3, conclusion=None), run, anterior)
         with patch.object(entrada, "gh", return_value=dict(total_count=0, jobs=[])):
             self.assertTrue(entrada.gastou("repo", dict(run, path="agent-review.yml")))
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, "agent:review", "3"))

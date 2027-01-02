@@ -153,6 +153,12 @@ class TesteDeNode(Repositorio):
 
 
 class Leitura(unittest.TestCase):
+    def test_de_tela_reconhece_so_o_teste_de_tela(self):
+        for nome in ("scripts/a.test.cjs", "scripts/a.test.mjs", ".sandcastle/a.test.ts"):
+            self.assertTrue(ultima_revisao.de_tela(nome), nome)
+        for nome in ("scripts/a.js", "scripts/test_a.py", "docs/a.md"):
+            self.assertFalse(ultima_revisao.de_tela(nome), nome)
+
     def test_so_o_caminho_de_teste_de_tela_e_citavel(self):
         nomes = [TESTE, ".sandcastle/agent-workflows/review/x-y.test.ts", "scripts/a/b.test.mjs"]
         linhas = "".join(f"- Prova: Teste: {nome}\n" for nome in nomes)

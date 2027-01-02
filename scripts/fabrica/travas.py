@@ -1,7 +1,7 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, prova_pedida, rigor
+from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, prova_pedida, rigor, segunda
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios import sim_no_pedido
 from scripts.freios.registro_da_pr import (
@@ -76,7 +76,7 @@ def sem_robo(cliente, pr, dados):
         return None
     if motivo := rigor.achado_do_chief(dados["registros"], dados["head"]):
         acao = "Corrija no mesmo ramo e peça agent:review."
-        if entrada.teto_da_pr(cliente, pr, "agent:review", ""):
+        if entrada.teto_da_pr(cliente, pr, "agent:review", "") not in (None, segunda.SEM_MOTIVO):
             acao = "Corrija no mesmo ramo e leve ao dono: o teto de rodadas não aceita outra revisão."
         texto = f"revisão com achados que o robô não conserta ({motivo})"
         return paradas.Aviso(texto, "chief", acao, gravado=True)

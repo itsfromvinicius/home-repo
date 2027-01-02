@@ -13,6 +13,7 @@ REGISTRO = "Registro da PR"
 DO_CODIGO = ("Freios", "Auditoria de dependências")
 PUBLICADAS = 2
 SEM_PARECER = 3
+SEM_TERCEIRA = "não há terceira revisão; prove o conserto com um teste ou leve uma pergunta ao dono"
 PUBLICA = {"agent-review.yml": "Post the verdict on the pull request", "agent-implement-pr.yml": "Push the fixes"}
 Rodada = collections.namedtuple("Rodada", "head publicada")
 OCUPADA = {"agent:queued", "agent:review", "agent:implement", "agent:in-progress", "agent:blocked", "needs-a-human"}
@@ -49,6 +50,14 @@ def publicou(execucao, fluxo, ler):
         return any(passo["name"] == PUBLICA[fluxo] and passo["conclusion"] == "success" for passo in passos)
     except (ErroDoGitHub, KeyError, TypeError):
         return True
+
+
+def deu_parecer(execucao, fluxo, ler):
+    return fluxo == "agent-review.yml" and bool(execucao.get("conclusion")) and publicou(execucao, fluxo, ler)
+
+
+def fora_do_teto(execucao, fluxo, ler, fora):
+    return str(execucao.get("id")) in fora and not deu_parecer(execucao, fluxo, ler)
 
 
 def no_commit(rodadas, pr):
