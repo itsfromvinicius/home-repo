@@ -5,6 +5,7 @@ from scripts.freios.graves import sim_registrado
 
 CITADO = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
 PRINCIPAL = "main"
+DA_JUNCAO = "junção da Fábrica"
 SEGUNDOS = 60
 JUNCOES = 20
 
@@ -20,20 +21,31 @@ def buscar(pasta, numero):
     subprocess.run(comando, capture_output=True, check=False, timeout=SEGUNDOS)
 
 
-def antes_da_juncao(pasta, head):
+def juncoes_limpas(registros):
+    lidos = ((registro, getattr(registro, "revisao_do_dono", None)) for registro in registros)
+    return {
+        sha
+        for registro, sha in lidos
+        if sha and f"\nVeredito: CLEAN\nHead: {sha}\n" in registro and f"\nRevisor: {DA_JUNCAO} " in registro
+    }
+
+
+def antes_da_juncao(pasta, head, limpas=()):
     pais = git(pasta, "show", "-s", "--format=%P", head).split()
     if len(pais) != 2:
         return None
     anterior, trazido = pais
     git(pasta, "merge-base", "--is-ancestor", trazido, f"refs/remotes/origin/{PRINCIPAL}")
+    if head in limpas:
+        return anterior
     sem_conflito = git(pasta, "merge-tree", "--write-tree", anterior, trazido)
     return anterior if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
 
 
-def commits_ate_o_sim(pasta, head, assinados):
+def commits_ate_o_sim(pasta, head, assinados, limpas=()):
     passados = []
     for _ in range(JUNCOES):
-        head = antes_da_juncao(pasta, head)
+        head = antes_da_juncao(pasta, head, limpas)
         if head is None:
             return []
         passados.append(head)
@@ -66,7 +78,7 @@ def herdar(pasta, numero, dados):
         return dados
     try:
         buscar(pasta, numero)
-        passados = commits_ate_o_sim(pasta, head, assinados)
+        passados = commits_ate_o_sim(pasta, head, assinados, juncoes_limpas(registros))
     except (OSError, subprocess.SubprocessError):
         return dados
     if not passados:

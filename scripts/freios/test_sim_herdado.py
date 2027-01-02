@@ -69,6 +69,22 @@ class Repositorio(unittest.TestCase):
         self.assertIsNone(falta_da_revisao(dados["registros"], head, "dono"))
         self.assertEqual(self.assinado, dados["herdado"])
 
+    def test_conflito_so_mantem_o_sim_com_o_clean_da_juncao_da_fabrica(self):
+        self.git("switch", "-q", "main")
+        self.commit("import da main", "proposta.txt")
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.git("switch", "-q", "ramo")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.juntar()
+        head = self.commit("os dois lados", "proposta.txt")
+        sim = registro(self.assinado)
+        juncao = registro(head, sim="")
+        juncao["body"] = juncao["body"].replace("Revisor: b", "Revisor: junção da Fábrica (execução 9)")
+        self.assertTrue(self.vale(self.herdar(head, sim, juncao)))
+        self.assertFalse(self.vale(self.herdar(head, sim, registro(head, sim=""))))
+        de_fora = dict(juncao, author_association="COLLABORATOR")
+        self.assertFalse(self.vale(self.herdar(head, sim, de_fora)))
+
     def test_busca_a_ponta_e_a_main_que_faltam_no_checkout(self):
         vazio = self.enterContext(tempfile.TemporaryDirectory())
         head = self.juntar()
