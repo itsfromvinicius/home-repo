@@ -79,10 +79,18 @@
     return feito;
   }
 
+  const liberadas = new Set();
   let verGuardadas = false;
 
-  function fila({ faltam, esperam, guardadas, teto }) {
-    return verGuardadas ? { faltam: [...faltam, ...guardadas], esperam: 0, teto } : { faltam, esperam, teto };
+  function fila({ faltam, guardadas, teto }, depois) {
+    if (verGuardadas)
+      for (const { id } of guardadas) {
+        liberadas.add(id);
+        depois.delete(id);
+      }
+    verGuardadas = false;
+    const vistas = guardadas.filter((d) => liberadas.has(d.id));
+    return { faltam: [...faltam, ...vistas], esperam: guardadas.length - vistas.length, teto };
   }
 
   function avisoDoTeto({ esperam, teto, reler }) {

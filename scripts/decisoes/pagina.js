@@ -552,7 +552,7 @@ async function atualizar(primeiro) {
   estado.semLista = false;
   recolherRecusadas();
   Object.assign(estado, {
-    ...fim.fila(lido),
+    ...fim.fila(lido, estado.depois),
     respondidas: lido.respondidas,
     volta: lido.volta || "",
     conversa: lido.conversa,

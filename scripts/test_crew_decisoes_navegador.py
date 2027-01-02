@@ -249,6 +249,24 @@ class TetoNoCelular(NavegadorCase):
             tela.get_by_text("Nada depende de você agora.").wait_for(timeout=ESPERA_MS)
             self.assertEqual(self.crew.decisions()[outra]["status"], "answered")
 
+    def test_ver_agora_abre_a_adiada_e_segura_a_que_chega_depois(self):
+        self.servidor.conversa = mock.Mock(**{"atender.return_value": False})
+        with mock.patch.dict(os.environ, CREW_DECISOES_TETO="1"):
+            self.perguntar("Primeira?")
+            tela = self.navegador.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+            tela.goto(self.casa)
+            tela.get_by_role("heading", name="Primeira?").wait_for(timeout=ESPERA_MS)
+            tela.wait_for_timeout(500)
+            tela.get_by_role("button", name="Depois").tap()
+            tela.get_by_role("button", name="Ver as que deixei para depois (1)").wait_for(timeout=ESPERA_MS)
+            self.responder(self.perguntar("Outra?"), opcao="Sim")
+            tela.get_by_role("button", name="Ver agora").tap(timeout=ESPERA_MS)
+            tela.get_by_role("heading", name="Primeira?").wait_for(timeout=ESPERA_MS)
+            self.perguntar("Chegou depois?")
+            tela.wait_for_timeout(500)
+            tela.locator('[data-opcao="Sim"]').tap()
+            tela.get_by_text("Mais 1 fica para amanhã.").wait_for(timeout=ESPERA_MS)
+
 
 if __name__ == "__main__":
     unittest.main()
