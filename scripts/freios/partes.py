@@ -113,13 +113,23 @@ def da_parte(testes, medidas, qual, quantas):
     return [teste for teste in testes if donos[modulo(teste)] == qual - 1]
 
 
+SOZINHOS = {
+    "scripts.video.revisar.test_isolamento": "limpa o ambiente e compara HOME com a pasta real do usuário",
+    "scripts.test_crew_volta": "confere processos de fundo enquanto a thread termina um git remote",
+    "scripts.video.conferir.test_memoria": "a assinatura do cache variou durante a execução concorrente",
+}
+
+
 def por_nucleo(suite, indice, total, navegador=None):
     grupos = list(suite)
     if navegador:
         conferencia = grupos.pop()
         custos = navegador.pesos(achatar(grupos))
     else:
-        custos = pesos(achatar(suite), {"modulos": suite.medidos})
+        if indice == -1:
+            return Parte([grupo for grupo in grupos if grupo.nome in SOZINHOS], suite.medidos), None
+        grupos = [grupo for grupo in grupos if grupo.nome not in SOZINHOS]
+        custos = pesos(achatar(grupos), {"modulos": suite.medidos})
     donos = dividir(custos, total)
     meus = [grupo for grupo in grupos if donos[grupo.nome.removeprefix("navegador ")] == indice]
     if not navegador:

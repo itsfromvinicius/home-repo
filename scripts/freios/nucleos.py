@@ -11,17 +11,35 @@ from pathlib import Path
 from scripts.freios import navegador, partes
 
 
-class Registro(unittest.TextTestResult):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.ids = []
+class Registro(unittest.TestSuite):
+    def __init__(self, suite, esperados, conferencia, destino):
+        super().__init__([suite])
+        self.esperados = esperados
+        self.conferencia = conferencia
+        self.destino = destino
 
-    def startTest(self, test):
-        self.ids.append(test.id())
-        super().startTest(test)
+    def run(self, result, debug=False):
+        ids = []
+        iniciar = result.startTest
+
+        def registrar(teste):
+            ids.append(teste.id())
+            iniciar(teste)
+
+        result.startTest = registrar
+        try:
+            super().run(result, debug)
+        finally:
+            result.startTest = iniciar
+        if self.conferencia:
+            self.conferencia.debug()
+        registro = {"ids": ids, "pulos": [t.id() for t, _ in result.skipped], "esperados": self.esperados}
+        self.destino.write_text(json.dumps(registro), encoding="utf-8")
+        return result
 
 
-def executar(indice, total, no_x, destino):
+def load_tests(_carregador, _testes, _padrao):
+    indice, total, no_x, destino = json.loads(os.environ.pop("FREIOS_NUCLEO"))
     origem = navegador if no_x else partes
     suite = origem.load_tests(None, None, None)
     esperados = sorted(t.id() for t in partes.achatar(suite)) if not indice else []
@@ -29,24 +47,18 @@ def executar(indice, total, no_x, destino):
         selecionados, conferencia = suite, None
     else:
         selecionados, conferencia = partes.por_nucleo(suite, indice, total, navegador if no_x else None)
-    resultado = unittest.TextTestRunner(verbosity=2, resultclass=Registro).run(selecionados)
-    if conferencia:
-        conferencia.debug()
-    if not resultado.wasSuccessful() or (no_x and resultado.skipped):
-        return 1
-    registro = {"ids": resultado.ids, "pulos": [t.id() for t, _ in resultado.skipped], "esperados": esperados}
-    destino.write_text(json.dumps(registro), encoding="utf-8")
-    return 0
+    return Registro(selecionados, esperados, conferencia, Path(destino))
 
 
 def processo(raiz, indice, total, no_x):
     pasta = raiz / str(indice)
     pasta.mkdir()
     destino = pasta / "registro.json"
-    ambiente = dict(os.environ, HOME=str(pasta), TMPDIR=str(pasta))
-    comando = [sys.executable, "-u", "-m", "scripts.freios.nucleos", str(total), "--filho", str(indice), str(destino)]
-    if no_x:
-        comando.append("--navegador")
+    ambiente = os.environ.copy()
+    if total > 1 and indice >= 0:
+        ambiente.update(HOME=str(pasta), TMPDIR=str(pasta))
+    ambiente["FREIOS_NUCLEO"] = json.dumps([indice, total, no_x, str(destino)])
+    comando = [sys.executable, "-u", "-m", "unittest", "-v", "scripts.freios.nucleos"]
     feito = subprocess.run(comando, env=ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     sys.stderr.write(feito.stdout.decode(errors="replace"))
     if feito.returncode or not destino.exists():
@@ -70,9 +82,13 @@ def conferir(registros):
 def rodar(total, no_x, destino):
     with tempfile.TemporaryDirectory() as pasta, ThreadPoolExecutor(max_workers=total) as fila:
         registros = list(fila.map(lambda i: processo(Path(pasta), i, total, no_x), range(total)))
+        if not no_x and total > 1:
+            registros.append(processo(Path(pasta), -1, total, no_x))
     if None in registros:
         return 1
     saida = conferir(registros)
+    if no_x and saida["pulos"]:
+        return 1
     if destino:
         destino.write_text(json.dumps(saida, indent=2), encoding="utf-8")
     return 0
@@ -81,13 +97,9 @@ def rodar(total, no_x, destino):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("total", type=int)
-    parser.add_argument("--filho", nargs=2)
     parser.add_argument("--navegador", action="store_true")
     parser.add_argument("--registro", type=Path)
     args = parser.parse_args()
-    if args.filho:
-        indice, destino = args.filho
-        return executar(int(indice), args.total, args.navegador, Path(destino))
     return rodar(args.total, args.navegador, args.registro)
 
 
