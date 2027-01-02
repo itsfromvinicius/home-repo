@@ -157,6 +157,7 @@ class NoCelular(Servida):
         tela.goto(self.casa)
         pergunta = tela.get_by_role("heading", name="Qual versão?")
         pergunta.wait_for()
+        tela.wait_for_timeout(500)
         self.foto(tela, "pergunta")
         with tela.expect_popup() as aberta:
             tela.get_by_role("button", name="Abrir versões").tap()
