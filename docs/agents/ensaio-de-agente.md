@@ -10,7 +10,7 @@ Aceita vários arquivos ou a pasta de uma skill. O texto de antes vem de `--base
 
 ## O que o agente recebe
 
-O texto, a entrada do caso e o formato pedido. Roda sem ferramenta, sem `CLAUDE.md`, sem configuração pessoal, numa pasta vazia e só com as variáveis de `agente.py`: token do GitHub e chave SSH não vão. Por isso o ensaio mede a escolha do agente, não o uso de ferramentas.
+O texto, a entrada do caso e o formato pedido. Roda sem ferramenta, sem `CLAUDE.md`, sem configuração pessoal, numa pasta vazia e só com as variáveis de `agente.py`: token do GitHub e chave SSH não vão. Por isso o ensaio mede a escolha do agente, não o uso de ferramentas. Roda no esforço padrão do modelo, mesmo quando o fluxo de verdade usa outro: um defeito que só aparece no outro esforço pode passar.
 
 ## Como lê o resultado
 

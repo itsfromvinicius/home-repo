@@ -3,6 +3,8 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 
+from scripts import texto_ao_modelo
+
 CREDENCIAIS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 PASSAM = (
     *CREDENCIAIS,
@@ -34,8 +36,8 @@ class Resposta:
     chamou: bool = True
 
 
-def comando_de(modelo, esforco):
-    comando = [
+def comando_de(modelo):
+    return [
         "claude",
         "-p",
         "--model",
@@ -48,13 +50,12 @@ def comando_de(modelo, esforco):
         "--output-format",
         "json",
     ]
-    return comando + (["--effort", esforco] if esforco else [])
 
 
 def ler(saida, codigo):
     try:
         lido = json.loads(saida)
-        texto = lido.get("result") or ""
+        texto = texto_ao_modelo.voltar(lido.get("result") or "")
     except (ValueError, AttributeError):
         return Resposta(erro=f"o claude saiu com {codigo} sem um resultado legível")
     uso = lido.get("usage") or {}
@@ -71,8 +72,8 @@ def chamar(pedido, um, ambiente, rodar=subprocess.run):
         env.update(HOME=casa, USERPROFILE=casa, CLAUDE_CONFIG_DIR=casa, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB="1")
         try:
             feito = rodar(
-                comando_de(um["modelo"], um.get("esforco")),
-                input=pedido,
+                comando_de(um["modelo"]),
+                input=texto_ao_modelo.limpar(pedido),
                 cwd=casa,
                 env=env,
                 capture_output=True,

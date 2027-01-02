@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from scripts import texto_ao_modelo
 from scripts.ensaio_de_agente import __main__, agente, caso, ensaio
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -310,15 +311,15 @@ class Agente(unittest.TestCase):
         "X_SENHA": "s",
     }
 
-    def chamar(self, saida, codigo=0, ambiente=None):
+    def chamar(self, saida, codigo=0, ambiente=None, pedido="oi"):
         vistos = {}
 
         def rodar(comando, **opcoes):
             vistos.update(opcoes, comando=comando)
             return subprocess.CompletedProcess(comando, codigo, saida, "")
 
-        um = {"modelo": "claude-sonnet-5-6", "esforco": "low"}
-        feito = agente.chamar("oi", um, ambiente or self.AMBIENTE, rodar)
+        um = {"modelo": "claude-sonnet-5-6"}
+        feito = agente.chamar(pedido, um, ambiente or self.AMBIENTE, rodar)
         return feito, vistos
 
     def test_agente_nao_recebe_credencial_de_publicar_nem_ferramenta(self):
@@ -332,10 +333,17 @@ class Agente(unittest.TestCase):
         comando = vistos["comando"]
         self.assertEqual(comando[comando.index("--tools") + 1], "")
         self.assertIn("--safe-mode", comando)
-        self.assertEqual(comando[comando.index("--effort") + 1], "low")
+        self.assertEqual(comando[comando.index("--model") + 1], "claude-sonnet-5-6")
         self.assertEqual(vistos["input"], "oi")
         opcoes = tuple(vistos[nome] for nome in ("capture_output", "text", "check", "timeout", "encoding"))
         self.assertEqual(opcoes, (True, True, False, 300, "utf-8"))
+
+    def test_arroba_nao_anexa_arquivo_e_volta_na_resposta(self):
+        limpo = texto_ao_modelo.limpar("fala com @ana")
+        feito, vistos = self.chamar(json.dumps({"result": limpo}), pedido="leia @~/segredo")
+        self.assertNotIn("@", vistos["input"])
+        self.assertEqual(texto_ao_modelo.voltar(vistos["input"]), "leia @~/segredo")
+        self.assertEqual(feito.texto, "fala com @ana")
 
     def test_erro_longo_e_cortado_e_sem_texto_e_dito(self):
         longo, _ = self.chamar(json.dumps({"is_error": True, "result": "x" * 400}))
