@@ -11,10 +11,31 @@ A_PEDIDO = "suite-a-pedido.yml"
 ESPERA_DO_GH = 4
 ATRIBUICAO = re.compile(r"([A-Za-z_]\w*)=(.*)", re.S)
 HEREDOC = re.compile(r"(?m)^(.*?)<<-?[ \t]*(['\"]?)(\w+)\2(.*)\n((?:.*\n)*?)[ \t]*\3[ \t]*$")
-PALAVRAS = {"if", "then", "do", "else", "elif", "while", "until", "!", "{", "time", "nohup", "command", "exec", "setsid", "sudo"}
+PALAVRAS = {
+    "if",
+    "then",
+    "do",
+    "else",
+    "elif",
+    "while",
+    "until",
+    "!",
+    "{",
+    "time",
+    "nohup",
+    "command",
+    "exec",
+    "setsid",
+    "sudo",
+}
 COM_VALOR = {
-    "nice": {"-n"}, "ionice": {"-c", "-n"}, "env": {"-u"}, "stdbuf": {"-i", "-o", "-e"}, "flock": {"-w", "-E"},
-    "timeout": {"-s", "-k", "--signal", "--kill-after"}, "xvfb-run": {"-s", "-n"},
+    "nice": {"-n"},
+    "ionice": {"-c", "-n"},
+    "env": {"-u"},
+    "stdbuf": {"-i", "-o", "-e"},
+    "flock": {"-w", "-E"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "xvfb-run": {"-s", "-n"},
     "systemd-run": {"-p", "-E", "-u", "--unit", "--property", "--setenv"},
 }
 
@@ -24,6 +45,7 @@ def sem_heredoc(texto):
         antes, depois, corpo = achado[1], achado[4], achado[5]
         para_o_shell = re.search(r"(?:^|[\s;&|(])(?:bash|sh)(?:\s|$)", antes)
         return antes + depois + ("\n" + corpo if para_o_shell else "")
+
     return HEREDOC.sub(trocar, texto)
 
 
@@ -75,7 +97,7 @@ def sem_opcoes(argv, com_valor):
     while argv and argv[0].startswith("-"):
         if argv[0] == "--":
             return argv[1:]
-        argv = argv[2 if argv[0] in com_valor else 1:]
+        argv = argv[2 if argv[0] in com_valor else 1 :]
     return argv
 
 
@@ -117,7 +139,7 @@ def no_argv(argv, pasta, env):
 
 def do_python(argv, pasta, env):
     while argv and argv[0].startswith("-") and argv[0] not in ("-m", "-c"):
-        argv = argv[2 if argv[0] in ("-X", "-W") else 1:]
+        argv = argv[2 if argv[0] in ("-X", "-W") else 1 :]
     if argv[:1] == ["-m"]:
         yield from do_modulo(argv[1:], pasta, env)
     elif argv and argv[0] != "-c":
@@ -128,6 +150,8 @@ def do_modulo(argv, pasta, env):
     modulo, resto = argv[0] if argv else "", argv[1:]
     if modulo == "unittest":
         yield from do_unittest(resto, pasta, env)
+    elif modulo == "scripts.freios.nucleos" and not {"-h", "--help"} & set(resto):
+        yield pasta, None, env
     elif modulo in ("scripts.freios.freios", "scripts.freios.principal", "freios"):
         yield from dos_freios(resto, pasta, env)
 
@@ -156,7 +180,15 @@ def opcoes(argv, com_valor):
 
 def do_unittest(argv, pasta, env):
     descobre = argv[:1] == ["discover"]
-    curtas = {"-s": "s", "--start-directory": "s", "-p": "p", "--pattern": "p", "-t": "t", "--top-level-directory": "t", "-k": "k"}
+    curtas = {
+        "-s": "s",
+        "--start-directory": "s",
+        "-p": "p",
+        "--pattern": "p",
+        "-t": "t",
+        "--top-level-directory": "t",
+        "-k": "k",
+    }
     valores, soltos = opcoes(argv[1:] if descobre else argv, curtas)
     if {"-h", "--help", "k"} & set(valores):
         return
@@ -208,14 +240,20 @@ def onde_rodar(raiz):
     branch = saida_de(["git", "symbolic-ref", "--short", "HEAD"], raiz)
     if not branch:
         return None
-    resposta = saida_de(["gh", "pr", "list", "--head", branch, "--state", "open", "--limit", "1", "--json", "number,headRefOid"], raiz, ESPERA_DO_GH)
+    resposta = saida_de(
+        ["gh", "pr", "list", "--head", branch, "--state", "open", "--limit", "1", "--json", "number,headRefOid"],
+        raiz,
+        ESPERA_DO_GH,
+    )
     if resposta is None:
         return None
     prs = json.loads(resposta)
     if prs:
         numero = prs[0]["number"]
-        return (f"{falta_no_ci(raiz, prs[0]['headRefOid'])}Ela roda no CI da PR #{numero}: faça commit e `git push`, e acompanhe com "
-                f"`gh pr checks {numero} --watch`. Se o CI já roda neste commit, acompanhe esse, sem pedir outra rodada.")
+        return (
+            f"{falta_no_ci(raiz, prs[0]['headRefOid'])}Ela roda no CI da PR #{numero}: faça commit e `git push`, e acompanhe com "
+            f"`gh pr checks {numero} --watch`. Se o CI já roda neste commit, acompanhe esse, sem pedir outra rodada."
+        )
     return a_pedido(raiz, branch)
 
 
@@ -226,9 +264,11 @@ def a_pedido(raiz, branch):
     falta = falta_no_ci(raiz, enviada)
     if not tem(raiz, f"{enviada}:{fluxo}"):
         falta += f"A branch enviada ainda não tem {A_PEDIDO}: junte a main (`git merge origin/main`) e dê `git push` antes.\n"
-    return (f"{falta}Ela roda no GitHub Actions a pedido. Veja antes se já há uma rodada, porque pedir de novo cancela a anterior: "
-            f"`gh run list --workflow {A_PEDIDO} --branch {branch}`. Se não há: `gh workflow run {A_PEDIDO} --ref {branch}`, "
-            "e acompanhe com `gh run watch <id da lista>`.")
+    return (
+        f"{falta}Ela roda no GitHub Actions a pedido. Veja antes se já há uma rodada, porque pedir de novo cancela a anterior: "
+        f"`gh run list --workflow {A_PEDIDO} --branch {branch}`. Se não há: `gh workflow run {A_PEDIDO} --ref {branch}`, "
+        "e acompanhe com `gh run watch <id da lista>`."
+    )
 
 
 def registrar_saida(estado, **campos):
@@ -247,13 +287,23 @@ def julgar(achadas, comando, onde, estado):
             continue
         motivo = env.get(SAIDA, "").strip()
         if motivo:
-            registrar_saida(estado, worker=env.get("CREW_AGENT_NAME") or "chief", onde=onde, pasta=raiz, motivo=motivo, comando=comando[:500])
+            registrar_saida(
+                estado,
+                worker=env.get("CREW_AGENT_NAME") or "chief",
+                onde=onde,
+                pasta=raiz,
+                motivo=motivo,
+                comando=comando[:500],
+            )
             continue
         caminho = onde_rodar(raiz)
         if caminho:
-            return ("A suíte inteira do home-repo não roda na VPS.\n" + caminho +
-                    "\nTeste focado, por módulo ou classe, segue liberado aqui."
-                    f"\nSe o CI não serve para este caso, diga o motivo na frente do comando: `{SAIDA}=\"motivo\" <comando>` (fica registrado).")
+            return (
+                "A suíte inteira do home-repo não roda na VPS.\n"
+                + caminho
+                + "\nTeste focado, por módulo ou classe, segue liberado aqui."
+                f'\nSe o CI não serve para este caso, diga o motivo na frente do comando: `{SAIDA}="motivo" <comando>` (fica registrado).'
+            )
     return None
 
 
@@ -274,7 +324,9 @@ def recusa_do_texto(texto, pasta, estado):
 def pasta_do_estado():
     ficha = os.environ.get("CREW_STATE_FILE")
     raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.environ.get("CREW_STATE_DIR") or (os.path.dirname(os.path.dirname(ficha)) if ficha else os.path.join(raiz, "state", "crew"))
+    return os.environ.get("CREW_STATE_DIR") or (
+        os.path.dirname(os.path.dirname(ficha)) if ficha else os.path.join(raiz, "state", "crew")
+    )
 
 
 if __name__ == "__main__":
