@@ -102,7 +102,8 @@ class NoCelular(TresEntregas):
             self.addCleanup(playwright.stop)
             navegador = playwright.webkit.launch()
         self.addCleanup(navegador.close)
-        self.tela = navegador.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+        celular = dict(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+        self.tela = navegador.new_page(extra_http_headers=dict(Dono="sim"), **celular)
         self.tela.route(CASA_DAS_FOTOS + "*", lambda rota: rota.fulfill(body=PIXEL, content_type="image/png"))
         self.tela.goto(casa + "/volta")
 
@@ -143,6 +144,7 @@ class NoCelular(TresEntregas):
         self.confere(0, 2, fim)
         expect(self.tela.locator("#pronto .vazia")).to_be_visible()
         self.foto("3-tudo-respondido")
+        self.assertLess(self.tela.locator("#respondidas > summary").bounding_box()["height"], 60, "título partido")
         self.tela.get_by_text("Já respondidas (2)").tap()
         self.cartao(1012).get_by_role("button", name="Ficou bom").tap()
         expect(self.cartao(1012).get_by_role("status")).to_have_text("Avaliação guardada: Ficou bom.")
