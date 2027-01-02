@@ -3,7 +3,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from scripts.fabrica import entrada, mescla_vps as vps, passo
+from scripts.fabrica import comparar_vps, entrada, mescla_vps as vps, passo
 from scripts.fabrica.test_passo import HEAD, VELHO, GitHub, simulado
 from scripts.freios.github_api import ErroDoGitHub
 
@@ -19,6 +19,16 @@ def pronta():
         valor = "observar" if nome == vps.MODO else "ligada"
         api.recursos[f"actions/variables/{nome}"] = {"value": valor}
     return api
+
+
+class Comparacao(unittest.TestCase):
+    def test_nao_conta_repeticao_nem_omite_decisao_diferente_na_mesma_ponta(self):
+        linha = f"passo #12 {HEAD} mesclar"
+        atual = comparar_vps.propostas(["log: " + linha, f"passo #13 {HEAD} mesclar"])
+        igual = comparar_vps.propostas([linha] * 20)
+        self.assertEqual((1, []), comparar_vps.comparar(atual, igual))
+        outro = comparar_vps.propostas([linha, f"passo #12 {HEAD} agent:review"])
+        self.assertEqual((1, [("12", HEAD)]), comparar_vps.comparar(atual, outro))
 
 
 class Observacao(unittest.TestCase):

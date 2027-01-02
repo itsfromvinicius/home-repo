@@ -1,5 +1,6 @@
 import collections
 import functools
+import hashlib
 import os
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -273,7 +274,8 @@ def proposta(cliente, pr, dados, acao):
     decidido = vermelho.pedido(cliente, pr, dados, decidir(pr, dados, acao))
     pedido, segunda = travas.travar(cliente, pr, dados, decidido)
     nome = pedido if isinstance(pedido, str) else type(pedido).__name__
-    print(f"passo #{pr['number']} {dados['head']} {nome}")
+    resumo = hashlib.sha256(repr((pedido, segunda)).encode()).hexdigest()[:16]
+    print(f"passo #{pr['number']} {dados['head']} {nome}:{resumo}")
     return pedido, segunda
 
 

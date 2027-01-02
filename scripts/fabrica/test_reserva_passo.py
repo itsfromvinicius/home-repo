@@ -112,15 +112,19 @@ class Corridas(unittest.TestCase):
         regra = gatilho.fluxo("loop")["jobs"]["next-step"]["if"]
         self.assertFalse(gatilho.vale(regra, contexto))
         self.assertTrue(gatilho.vale(regra, {**contexto, "vars.FABRICA_VPS": ""}))
-        agenda = gatilho.fluxo("promote-queued")["jobs"]["listar"]["if"]
-        self.assertTrue(
-            gatilho.vale(
-                agenda,
-                {
-                    **contexto,
-                    "github.event_name": "schedule",
-                    "github.ref_name": "main",
-                    "github.event.repository.default_branch": "main",
-                },
-            )
-        )
+        relogio = gatilho.fluxo("promote-queued")
+        jobs = relogio["jobs"]
+        agenda = jobs["listar"]["if"]
+        for indice, item in enumerate(relogio[True]["schedule"]):
+            env = {
+                **contexto,
+                "github.event_name": "schedule",
+                "github.event.schedule": item["cron"],
+                "github.ref_name": "main",
+                "github.event.repository.default_branch": "main",
+                "vars.FABRICA_FILA": "ligada",
+            }
+            self.assertTrue(gatilho.vale(agenda, env))
+            self.assertEqual(indice == 0, gatilho.vale(agenda, {**env, "vars.FABRICA_VPS": ""}))
+            for nome in ("promote", "etapas"):
+                self.assertEqual(indice == 0, gatilho.vale(jobs[nome]["if"], env))
