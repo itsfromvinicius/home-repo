@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from scripts.fabrica import atualiza_falha, espera_fluxo, paradas, travas
+from scripts.fabrica import atualiza_falha, espera_fluxo, paradas, passo, travas
 from scripts.freios import sim_no_pedido
 
 HEAD = "a" * 40
@@ -31,6 +31,42 @@ class LinhaDaDecisao(unittest.TestCase):
     def test_a_pergunta_do_revisor_vira_a_decisao(self):
         self.assertEqual("Gastar com o plano novo?", paradas.pergunta_do_revisor(dados(registros=[PARECER])))
         self.assertIsNone(paradas.pergunta_do_revisor(dados(registros=[PARECER.replace(HEAD, "b" * 40)])))
+
+    def test_so_a_espera_pelo_dono_com_decisao_ganha_a_linha(self):
+        base = paradas.Aviso("m", "dono", "Faça.", paradas.PESSOA)
+        for quem in ("chief", "Fábrica"):
+            with self.subTest(quem):
+                self.assertEqual("", paradas.linha_da_decisao(base._replace(quem=quem)))
+        for etiqueta in (paradas.BLOQUEIO, "z"):
+            with self.subTest(etiqueta):
+                self.assertEqual("", paradas.linha_da_decisao(base._replace(etiqueta=etiqueta)))
+
+    def test_o_parecer_sem_pergunta_deixa_a_mudanca_como_decisao(self):
+        self.assertEqual("Gastar com o plano novo?", travas.decisao_do_parecer(dados(registros=[PARECER])))
+        self.assertIn("a trava", travas.decisao_do_parecer(dados()))
+
+    def test_pergunta_de_produto_leva_a_do_revisor(self):
+        with mock.patch.object(paradas.laco, "pergunta", return_value="Responda."):
+            aviso = paradas.diagnostico(None, {}, dados(registros=[PARECER]))
+            self.assertEqual("Gastar com o plano novo?", aviso.decisao)
+            for registros, esperada in (([PARECER], "Gastar com o plano novo?"), ([], "Responda.")):
+                with (
+                    self.subTest(esperada),
+                    mock.patch.object(passo, "desarmar"),
+                    mock.patch.object(paradas, "parar") as parar,
+                ):
+                    passo.aplicar(None, {"number": 12}, dados(registros=registros, etiquetas=set()), "labeled")
+                    self.assertEqual(esperada, parar.call_args.args[1])
+
+    def test_sim_pedido_no_lugar_do_veto_nao_pede_segunda_revisao(self):
+        veto = paradas.Aviso(travas.FALTA_O_SIM, "chief", "x")
+        with (
+            mock.patch.object(travas.rigor, "trava", return_value=("o registro diz Exige pessoa: sim", False)),
+            mock.patch.object(travas, "so_falta_adiar_a_prova", return_value=False),
+        ):
+            aviso, segunda = travas.travar(None, {}, dados(), veto)
+        self.assertFalse(segunda)
+        self.assertEqual(paradas.PESSOA, aviso.etiqueta)
 
     def conferir(self, motivo):
         with (
