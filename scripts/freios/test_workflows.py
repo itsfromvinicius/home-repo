@@ -58,7 +58,8 @@ class WorkflowFreios(unittest.TestCase):
         self.assertRegex(self.texto, r"(?m)^  push:\n    branches: \[main\]$")
 
     def test_na_main_o_teste_em_execucao_termina_e_na_pr_o_push_novo_cancela(self):
-        grupo = "freios-${{ github.event.pull_request.number || github.ref }}"
+        diaria = "(github.event_name == 'schedule' && 'diaria')"
+        grupo = f"freios-${{{{ github.event.pull_request.number || {diaria} || github.ref }}}}"
         cancela = "${{ github.event_name == 'pull_request' }}"
         self.assertIn(f"\nconcurrency:\n  group: {grupo}\n  cancel-in-progress: {cancela}\n\njobs:\n", self.texto)
 
@@ -109,7 +110,7 @@ class WorkflowFreios(unittest.TestCase):
     def test_todo_job_e_exigido_pelo_check_menos_a_auditoria_que_e_check_proprio(self):
         jobs = set(re.findall(r"(?m)^  (\S[^:]*):", self.texto[self.texto.index("\njobs:\n") :]))
         exigidos = set(self.dependencias_do_agregado())
-        self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
+        self.assertEqual(jobs - exigidos, {"freios", "auditoria", "verde"})
 
     def exigir_imagem(self, job):
         dependencias = (RAIZ / "scripts/video/requirements.txt").read_text(encoding="utf-8")
@@ -162,7 +163,7 @@ class WorkflowFreios(unittest.TestCase):
         self.assertNotIn("matrix", selecao)
         for nome in ("navegador", "robo"):
             with self.subTest(job=nome):
-                self.assertIn(f"      {nome}: ${{{{ steps.cobertura.outputs.{nome} }}}}\n", selecao)
+                self.assertIn(f"|| steps.cobertura.outputs.{nome} }}}}\n", selecao)
                 job = self.job(nome)
                 self.assertIn("    needs: selecao\n", job)
                 self.assertEqual(

@@ -90,7 +90,7 @@ def observar(comando, raiz):
         os.close(fd)
 
 
-def conferir(comando, raiz, cobre=navegador.coberto, aviso="tire de NAO_COBRE"):
+def conferir(comando, raiz, cobre=navegador.coberto, aviso=navegador.COMO_COBRIR):
     codigo, vistos = observar(comando, raiz)
     if not vistos:
         raise ValueError("a conferência não viu nenhum arquivo do repositório")

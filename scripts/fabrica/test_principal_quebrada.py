@@ -34,6 +34,29 @@ class Principal(Caso):
         self.assertIsNone(self.vigiar())
         self.assertEqual(1, len(self.api.issues))
 
+    def test_rodada_diaria_quebrada_abre_conserto_mesmo_com_o_push_verde(self):
+        self.api = Repo()
+        self.api.diarias = [dict(id=95, run_attempt=1, conclusion="failure")]
+        self.assertEqual(100, self.vigiar(conclusao="success"))
+        self.assertIn("actions/runs/95", self.api.issues[0]["body"])
+        self.assertIsNone(self.vigiar(conclusao="success"))
+
+    def test_diaria_de_antes_do_conserto_nao_reabre_o_que_o_push_ja_registrou(self):
+        fechada = "2026-07-10T12:00:00Z"
+        outra = NA_MAIN._replace(chave="teste-na-principal: scripts.test_z.T")
+        for criada, achado, numero in (
+            ("2026-07-10T11:59:59Z", NA_MAIN, None),
+            (fechada, NA_MAIN, 101),
+            ("2026-07-11T09:23:00Z", NA_MAIN, 101),
+            ("2026-07-10T11:59:59Z", outra, 101),
+        ):
+            with self.subTest(criada=criada, chave=achado.chave):
+                self.api = Repo()
+                self.assertEqual(100, self.vigiar())
+                self.api.issues[0].update(state="closed", closed_at=fechada)
+                self.api.diarias = [dict(id=95, run_attempt=1, conclusion="failure", created_at=criada)]
+                self.assertEqual(numero, self.vigiar(achado, conclusao="success"))
+
     def test_parada_aberta_cobre_a_mesma_chave_e_so_ela(self):
         self.api = Repo()
         self.assertEqual(100, self.vigiar())
