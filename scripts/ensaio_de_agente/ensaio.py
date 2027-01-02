@@ -49,6 +49,7 @@ class Rodada:
     agir: Callable
     saida: TextIO
     gasto: Gasto = field(default_factory=Gasto)
+    vereditos: list = field(default_factory=list)
 
 
 def julgar(acertos, total):
@@ -72,25 +73,34 @@ def placar(resultados):
     return f"{sum(not falhas for falhas in resultados)}/{len(resultados)}"
 
 
+def relatar(saida, titulo, de_antes, novos):
+    saida.write(f"{titulo}: antes {de_antes}, depois {placar(novos)}\n")
+    for falha in sorted({falha for falhas in novos for falha in falhas}):
+        saida.write(f"   {falha}\n")
+    saida.flush()
+
+
 def comparar(rodada, um, antes, depois):
     saida = rodada.saida
     novos = repetir(rodada, um, depois, REPETICOES)
     if julgar(sum(not f for f in novos), len(novos)) == INCONCLUSIVO:
         novos += repetir(rodada, um, depois, REPETICOES)
     veredito = julgar(sum(not f for f in novos), len(novos))
+    rodada.vereditos.append(veredito)
+    titulo = f"{NOMES[veredito]} {um['nome']}"
     if antes == depois:
         velhos = novos
     else:
-        velhos = None if antes is None else repetir(rodada, um, antes, len(novos))
-    de_antes = "não existia" if velhos is None else placar(velhos)
-    saida.write(f"{NOMES[veredito]} {um['nome']}: antes {de_antes}, depois {placar(novos)}\n")
-    for falha in sorted({falha for falhas in novos for falha in falhas}):
-        saida.write(f"   {falha}\n")
+        try:
+            velhos = None if antes is None else repetir(rodada, um, antes, len(novos))
+        except Interrompido:
+            relatar(saida, titulo, "não medido", novos)
+            raise
+    relatar(saida, titulo, "não existia" if velhos is None else placar(velhos), novos)
     if veredito == FALHOU and velhos is not None and antes != depois:
         if julgar(sum(not f for f in velhos), len(velhos)) == FALHOU:
             saida.write("   o texto de antes também falhava: o defeito não nasceu nesta mudança\n")
-    saida.flush()
-    return veredito
+            saida.flush()
 
 
 def git(raiz, *args):
@@ -125,7 +135,8 @@ def ensaiar_arquivo(rodada, pedido, arquivo, casos):
     antes = texto_da_base(pedido.raiz, pedido.base, arquivo)
     igual = f" (sem mudança contra {pedido.base}: um lado só)" if antes == depois else ""
     rodada.saida.write(f"{arquivo}{igual}\n")
-    return [comparar(rodada, um, antes, depois) for um in casos]
+    for um in casos:
+        comparar(rodada, um, antes, depois)
 
 
 def ensaiar(pedido, agir, saida):
@@ -133,16 +144,16 @@ def ensaiar(pedido, agir, saida):
         saida.write(f"não achei a base {pedido.base}: busque-a ou passe --base\n")
         return NAO_ENSAIOU
     todos = caso.carregar(pedido.casos)
-    rodada, vereditos = Rodada(agir, saida), []
+    rodada = Rodada(agir, saida)
     try:
         for arquivo in dict.fromkeys(normalizar(pedido.raiz, um) for um in pedido.arquivos):
             casos = caso.ligados(todos, arquivo)
             if casos:
-                vereditos += ensaiar_arquivo(rodada, pedido, arquivo, casos)
+                ensaiar_arquivo(rodada, pedido, arquivo, casos)
             else:
-                vereditos.append(sem_caso(pedido, arquivo, saida))
+                rodada.vereditos.append(sem_caso(pedido, arquivo, saida))
     except (Interrompido, OSError, ValueError) as erro:
         saida.write(f"não deu para ensaiar: {erro}\n")
-        vereditos.append(NAO_ENSAIOU)
+        rodada.vereditos.append(NAO_ENSAIOU)
     saida.write(rodada.gasto.linha() + "\n")
-    return min(vereditos, key=GRAVIDADE.index, default=NAO_ENSAIOU)
+    return min(rodada.vereditos, key=GRAVIDADE.index, default=NAO_ENSAIOU)

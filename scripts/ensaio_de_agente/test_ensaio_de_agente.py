@@ -189,6 +189,30 @@ class Aviso(NumRepo):
         self.assertNotIn(self.AVISO, saida)
 
 
+class ErroNoMeio(NumRepo):
+    def test_falha_ja_vista_nao_se_perde_quando_o_caso_seguinte_da_erro(self):
+        (self.casos / "um.json").write_text(json.dumps([CASO, CASO | {"nome": "outro"}]), encoding="utf-8")
+        falso = Falso(lambda _, n: resposta("blocked") if n <= 5 else agente.Resposta(erro="sem cota"))
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.FALHOU)
+        self.assertIn("sem cota", saida)
+
+    def test_falha_do_texto_novo_aparece_quando_o_lado_de_antes_da_erro(self):
+        self.escrever("pior #{{NUMBER}}")
+        falso = Falso(lambda _, n: resposta("blocked") if n <= 5 else agente.Resposta(erro="sem cota"))
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.FALHOU)
+        self.assertIn("FALHA pedido claro: antes não medido, depois 0/5", saida)
+        self.assertIn("campo tag veio 'blocked'", saida)
+
+    def test_acerto_com_erro_depois_nao_passa(self):
+        self.escrever("outro texto")
+        falso = Falso(lambda _, n: resposta() if n <= 5 else agente.Resposta(erro="sem cota"))
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.NAO_ENSAIOU)
+        self.assertIn("PASSA pedido claro: antes não medido, depois 5/5", saida)
+
+
 class Limites(NumRepo):
     def test_codigos_de_saida_sao_os_documentados(self):
         codigos = (ensaio.PASSOU, ensaio.FALHOU, ensaio.NAO_ENSAIOU, ensaio.INCONCLUSIVO)
