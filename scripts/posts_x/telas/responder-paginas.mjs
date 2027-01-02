@@ -11,8 +11,9 @@ function noMeio(paginas, app) {
   const meio = (caixa.top + caixa.bottom) / 2;
   return paginas.find((p) => p.getBoundingClientRect().top <= meio && p.getBoundingClientRect().bottom > meio);
 }
-function mostrar(app, pagina) {
-  app.scrollTop += pagina.getBoundingClientRect().top - app.getBoundingClientRect().top;
+const recuo = (app, pagina) => pagina.getBoundingClientRect().top - app.getBoundingClientRect().top;
+function mostrar(app, pagina, antes = 0) {
+  app.scrollTop += recuo(app, pagina) - antes;
 }
 export function guardarLugar(app) {
   if (!app.querySelectorAll) return () => {};
@@ -21,13 +22,15 @@ export function guardarLugar(app) {
   const ids = antes.map(idDe);
   const i = antes.indexOf(atual);
   const lido = atual && leituraDe(atual).scrollTop;
+  const recuado = atual && recuo(app, atual);
   return (pedido) => {
     const agora = new Map(visiveis(app).map((p) => [idDe(p), p]));
     const vizinhos = i < 0 ? [] : [...ids.slice(i), ...ids.slice(0, i).reverse()];
     const id = [pedido, ...vizinhos].find((um) => agora.has(um));
     if (!id) return;
-    mostrar(app, agora.get(id));
-    if (id === ids[i]) leituraDe(agora.get(id)).scrollTop = lido;
+    const mesma = id === ids[i];
+    mostrar(app, agora.get(id), mesma ? recuado : 0);
+    if (mesma) leituraDe(agora.get(id)).scrollTop = lido;
   };
 }
 export function acompanharTeclado() {

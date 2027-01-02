@@ -16,3 +16,6 @@ class ResponderSemNavegador(unittest.TestCase):
 
     def test_o_rascunho_a_vista_e_o_aberto_no_x_e_nunca_some(self):
         self.provar("responder-tipo.test.cjs")
+
+    def test_reler_repoe_a_tela_na_altura_em_que_estava(self):
+        self.provar("responder-paginas.test.cjs")
