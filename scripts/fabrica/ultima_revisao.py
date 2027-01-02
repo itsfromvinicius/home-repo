@@ -29,6 +29,10 @@ def de_teste(nome):
     return nome.startswith("scripts/") and Path(nome).name.startswith("test_") and nome.endswith(".py")
 
 
+def de_tela(nome):
+    return nome.endswith(TESTES_DE_TELA)
+
+
 def muda_codigo(commit):
     return any(not (nome.lower().endswith((".md", *TESTES_DE_TELA)) or de_teste(nome)) for nome in mexidos(commit))
 
