@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, selecao
+from scripts.fabrica import dependencia_de_pr
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
@@ -287,6 +288,13 @@ def falta_no_achado(repo, issue):
     return f"a PR #{numero} do achado fechou sem entrar; feche a issue" if estado == achado.ABANDONADO else None
 
 
+def falta_para_implementar(repo, issue):
+    if motivo := falta_no_achado(repo, issue):
+        return motivo
+    falta = dependencia_de_pr.impedimento(issue.get("body"), lambda pr: gh(f"repos/{repo}/pulls/{pr}"))
+    return falta and falta.motivo
+
+
 def liberar(ambiente):
     evento, repo = pedido_da_pr.com_quem_pediu(ambiente), ambiente["GITHUB_REPOSITORY"]
     autor = (evento.get("pull_request") or evento["issue"])["user"]
@@ -309,7 +317,7 @@ def liberar(ambiente):
     if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = porteiro.onde_vedado(evento["issue"].get("body"), ambiente)
     if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
-        motivo = falta_no_achado(repo, evento["issue"])
+        motivo = falta_para_implementar(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(resultado(evento, repo, motivo) + "\n")
 
