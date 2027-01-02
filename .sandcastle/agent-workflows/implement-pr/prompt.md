@@ -52,6 +52,11 @@ finding about code an earlier commit already fixed needs nothing.
   tell what to fix, refuse it.
 - Finish with a clean working tree. The workflow pushes. Most fixes get no
   new review, so prove them here.
+- When your commits change `.github/workflows/` or `.github/actions/`, start
+  /tmp/pr-reply.md with a `## Para decidir` section, in plain Portuguese:
+  `- **Muda:**`, `- **Blast Radius:**` (what can go wrong) and `- **Desfazer:**`.
+  The first sentence of `Muda:` is the title on the owner's screen: what the factory
+  starts doing, at most 12 words, no file name, number or technical term.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
   /tmp/evidence/.
 

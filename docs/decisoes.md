@@ -37,13 +37,15 @@ Com `--conversa`, o servidor lê a cada 5 minutos as issues e PRs abertas com `n
 
 | O que espera | Na tela | Depois da resposta |
 |---|---|---|
-| Sim para mesclar | a pergunta que a revisão deixou em "Para o dono decidir", se houver, com `Muda`, `Blast Radius` e `Desfazer` do cartão e a prova que o sim adia; Pode entrar / Não entra | o mesmo caminho do `crew.py sim`; com Não, fica parada e o chief sabe |
-| Sim para publicar mudança de fluxo | os arquivos que o robô quer mudar; mesmas opções | publica pelo mesmo caminho |
+| Sim para mesclar | a primeira frase de `Muda` como título, com `Muda`, `Blast Radius` e `Desfazer` do cartão, a prova que o sim adia e, se houver, a pergunta que a revisão deixou em "Para o dono decidir"; Pode entrar / Não entra | o mesmo caminho do `crew.py sim`; com Não, fica parada e o chief sabe |
+| Sim para publicar mudança de fluxo | o mesmo cartão, escrito pelo agente que fez a mudança, e o aviso de que aprovar só abre ou atualiza a PR; mesmas opções | publica pelo mesmo caminho |
 | Pergunta de produto da atualização | a pergunta, a recomendada e a alternativa | a opção vai à descrição da PR, e `agent:update-branch` é pedido de novo |
 | Protótipo à espera de escolha | as versões e "Abrir versões" | a escolha fica na issue e a etiqueta sai |
 | Qualquer outro caso | nada | o chief recebe o motivo, uma vez |
 
 Pergunta de agente vem num bloco lido por código (`scripts/fabrica/pergunta_do_dono.py`), com `pergunta`, `opcoes`, `recomendada`, `motivo` e `se_errar`; só vale de conta que escreve no repo ou do robô. Sem bloco válido, ou falando de gasto, publicação, senha ou permissão, vai ao chief. Vale o mesmo para a pergunta da revisão: área proibida, ou pedido do dono sem a pergunta escrita, vai ao chief.
+
+O título tem até 12 palavras, sem nome de arquivo, número nem termo técnico (`titulo_claro`); o número da issue ou PR é só um link. Título que foge disso, ou cartão sem `Muda`, `Blast Radius` ou `Desfazer`, vai ao chief com o motivo.
 
 O sim vale para o commit mostrado: com ponta nova nada é aplicado e a pergunta volta. Ao GitHub vão o nome da opção e a data; o texto escrito vai ao chief e não aprova. Etiqueta retirada ou PR fechada tira a pergunta da tela. O recibo mostra "Fábrica destravada" ou "Não deu: o GitHub recusou", e o que falhou por queda é tentado de novo. Depois que a aplicação começa, a resposta não se troca.
 
