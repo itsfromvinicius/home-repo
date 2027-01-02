@@ -18,26 +18,28 @@ class ConflitoDeImport(unittest.TestCase):
     herdar = base.Repositorio.herdar
     vale = base.Repositorio.vale
 
+    arquivo = "modulo.py"
+
     def setUp(self):
         base.Repositorio.setUp(self)
         self.git("switch", "-q", "main")
-        self.commit(INICIO, "modulo.py")
+        self.commit(INICIO, self.arquivo)
         self.git("switch", "-q", "ramo")
         self.git("merge", "-q", "--no-ff", "--no-edit", "main")
-        self.assinado = self.commit(DA_PR, "modulo.py")
+        self.assinado = self.commit(DA_PR, self.arquivo)
         self.git("switch", "-q", "main")
-        self.commit(DA_MAIN, "modulo.py")
+        self.commit(DA_MAIN, self.arquivo)
         self.git("update-ref", "refs/remotes/origin/main", "main")
         self.git("switch", "-q", "ramo")
 
     def resolver(self, texto, email=EMAIL_DA_FABRICA, extra=None):
         with self.assertRaises(subprocess.CalledProcessError):
             self.git("merge", "-q", "--no-ff", "--no-commit", "main")
-        Path(self.pasta, "modulo.py").write_text(texto, encoding="utf-8")
+        Path(self.pasta, self.arquivo).write_text(texto, encoding="utf-8")
         if extra:
             Path(self.pasta, extra).write_text("ajuste", encoding="utf-8")
             self.git("add", extra)
-        self.git("add", "modulo.py")
+        self.git("add", self.arquivo)
         quem = {"GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_EMAIL": email}
         with mock.patch.dict("os.environ", quem):
             self.git("-c", "user.name=t", "commit", "-q", "-m", "junção")
@@ -59,23 +61,24 @@ class ConflitoDeImport(unittest.TestCase):
                 self.assertFalse(self.vale(self.herdar(self.resolver(texto))))
                 self.git("reset", "-q", "--hard", self.assinado)
 
-    def test_conflito_fora_de_python_derruba_mesmo_com_cara_de_import(self):
-        self.git("mv", "modulo.py", "modulo.txt")
-        self.git("commit", "-q", "-m", "texto")
-        self.assinado = self.git("rev-parse", "HEAD")
-        with self.assertRaises(subprocess.CalledProcessError):
-            self.git("merge", "-q", "--no-ff", "--no-commit", "main")
-        Path(self.pasta, "modulo.txt").write_text(JUNTOS, encoding="utf-8")
-        self.git("add", "modulo.txt")
-        with mock.patch.dict("os.environ", GIT_AUTHOR_EMAIL=EMAIL_DA_FABRICA, GIT_COMMITTER_EMAIL=EMAIL_DA_FABRICA):
-            self.git("commit", "-q", "-m", "junção")
-        self.assertFalse(self.vale(self.herdar(self.git("rev-parse", "HEAD"))))
-
     def test_ajuste_fora_do_conflito_derruba(self):
         self.assertFalse(self.vale(self.herdar(self.resolver(JUNTOS, extra="proposta.txt"))))
 
     def test_resolucao_de_quem_nao_e_a_fabrica_derruba(self):
         self.assertFalse(self.vale(self.herdar(self.resolver(JUNTOS, email="pessoa@example.org"))))
+
+
+class ConflitoForaDePython(unittest.TestCase):
+    arquivo = "modulo.txt"
+    git = base.Repositorio.git
+    commit = base.Repositorio.commit
+    herdar = base.Repositorio.herdar
+    vale = base.Repositorio.vale
+    setUp = ConflitoDeImport.setUp
+    resolver = ConflitoDeImport.resolver
+
+    def test_derruba_o_sim_mesmo_com_cara_de_import(self):
+        self.assertFalse(self.vale(self.herdar(self.resolver(JUNTOS))))
 
 
 if __name__ == "__main__":
