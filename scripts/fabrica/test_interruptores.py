@@ -24,9 +24,8 @@ def condicao(nome, rotulo):
     return f"{LIGADA} && github.event.label.name == '{rotulo}'\n"
 
 
-def chaves_da_fila(nome):
-    arquivo = f"agent-{'etapa' if nome == 'explore' else nome}.yml"
-    dados = yaml.safe_load((RAIZ / ".github/workflows" / arquivo).read_text(encoding="utf-8"))
+def chaves_da_fila(texto):
+    dados = yaml.safe_load(texto)
     job = dados["jobs"]["liberar"]
     geral = {**dados.get("env", {}), **job.get("env", {})}
     return [{**geral, **passo.get("env", {})}.get("FABRICA_FILA") for passo in job["steps"]]
@@ -35,11 +34,11 @@ def chaves_da_fila(nome):
 class Interruptores(unittest.TestCase):
     def test_nada_roda_desligado_nem_antes_do_porteiro(self):
         for nome, rotulo in FLUXOS.items():
-            _, partes = jobs(nome)
+            texto, partes = jobs(nome)
             with self.subTest(nome=nome):
                 self.assertIn(condicao(nome, rotulo), partes["liberar"])
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
-                self.assertIn("${{ vars.FABRICA_FILA }}", chaves_da_fila(nome))
+                self.assertIn("${{ vars.FABRICA_FILA }}", chaves_da_fila(texto))
                 self.assertRegex(
                     "".join(partes.values()),
                     r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n",
