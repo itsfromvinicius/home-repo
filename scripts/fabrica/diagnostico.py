@@ -187,12 +187,15 @@ def com_o_teste(chave, textos):
     return next((f"{chave}: {achado[1]}" for achado in achados if achado), chave)
 
 
-TESTE_NO_TS = r"^\s*(Test Files|Tests)\s+\d+ failed\b|^ℹ fail [1-9]"
+SO_NA_MAIN = (
+    r"^\s*(Test Files|Tests)\s+\d+ failed\b|^ℹ fail [1-9]"
+    r"|^os testes abriram \S+: |^REPROVADO scripts/\S+: |[.]{3} skipped "
+)
 
 
 def reprovado(execucao, textos):
     na_main = execucao.evento in ("push", "schedule") and execucao.ramo == "main"
-    prova = achar(textos, TESTE_OU_MUTACAO) or (achar(textos, TESTE_NO_TS) if na_main else None)
+    prova = achar(textos, TESTE_OU_MUTACAO) or (achar(textos, SO_NA_MAIN) if na_main else None)
     if not prova:
         return None
     if execucao.evento.startswith(("pull_request", DA_PRINCIPAL)):

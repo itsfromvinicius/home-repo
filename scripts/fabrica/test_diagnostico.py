@@ -79,7 +79,19 @@ class CadaCausaDaTabela(unittest.TestCase):
         diaria = diagnosticar("FAILED (errors=1)", evento="schedule", ramo="main")
         self.assertEqual((d.DEFEITO, "teste-na-principal"), diaria)
 
-    def test_so_push_na_principal_faz_do_teste_um_defeito(self):
+    def test_falha_do_navegador_sem_linha_de_teste_tambem_e_defeito_na_principal(self):
+        for linha in (
+            "os testes abriram docs/a.md: ponha em DO_ROBO, em scripts/freios/navegador.py",
+            "REPROVADO scripts/robo_facebook: teste pulado: a.T.test_x: sem ffmpeg",
+            "test_a (scripts.posts_x.test_site.T.test_a) ... skipped 'sem navegador'",
+        ):
+            with self.subTest(linha=linha):
+                for evento in ("push", "schedule"):
+                    achado = diagnosticar(linha, evento=evento, ramo="main")
+                    self.assertEqual((d.DEFEITO, "teste-na-principal"), achado)
+                self.assertEqual(d.DESCONHECIDA, diagnosticar(linha)[0])
+
+    def test_so_a_principal_faz_do_teste_um_defeito(self):
         for evento, ramo in (
             ("issues", "main"),
             ("workflow_dispatch", "main"),
