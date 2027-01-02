@@ -4,7 +4,7 @@ import time
 import unittest
 from pathlib import Path
 
-from scripts.mutar import aqui, juntos
+from scripts.mutar import aqui
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 CASO = "import unittest\nimport {0}\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        {0}.x\n"
@@ -88,7 +88,7 @@ class Juntos(Repo):
         casos = {(4, 1, 2): 2, (4, 5, 8): 4, (8, 5, 8): 5, (8, 1, 8): 2, (3, 1, 9): 3, (2, 1, 9): 2, (8, 7, 8): 8}
         for (livres, peso, resto), cota in casos.items():
             with self.subTest(livres=livres, peso=peso, resto=resto):
-                self.assertEqual(juntos.cota(livres, peso, resto), cota)
+                self.assertEqual(aqui.juntos.cota(livres, peso, resto), cota)
 
     def test_teste_que_nao_roda_duas_vezes_ao_mesmo_tempo_mede_cada_arquivo_sozinho(self):
         self.preparar("m", "n")
@@ -102,6 +102,19 @@ class Juntos(Repo):
         self.assertEqual(dados["problemas"], [])
         medidos = [(m["arquivo"], m["processo"], m["copias"]) for m in dados["mutantes"]]
         self.assertEqual(medidos, [("m.py", os.getpid(), 1), ("n.py", os.getpid(), 1)])
+
+    def test_vizinho_comum_que_nao_roda_junto_continua_na_medicao(self):
+        uso = self.pasta / "em-uso"
+        self.escrever(
+            "test_dos_dois.py",
+            "import os, time, unittest\nimport m, n\n\n\nclass T(unittest.TestCase):\n    def test_b(self):\n"
+            f"        os.mkdir({str(uso)!r})\n        time.sleep(1)\n        os.rmdir({str(uso)!r})\n",
+        )
+        self.preparar("m", "n")
+        dados = self.rodar(self.morto, 4)
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual([i.get("fora") for i in dados["arquivos"]], [None, None])
+        self.assertEqual([m["arquivo"] for m in dados["mutantes"]], ["m.py", "n.py"])
 
     def test_processo_que_morre_reprova_e_nao_perde_o_outro_arquivo(self):
         self.preparar("m", "n")
