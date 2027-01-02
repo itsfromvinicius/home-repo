@@ -116,7 +116,8 @@ class Segunda(unittest.TestCase):
         antes = [arquivo("scripts/x.py", "@@ -1 +1 @@\n-a\n+b")]
         juntada = [arquivo("scripts/x.py", "@@ -9 +9 @@\n vizinha que a main mudou\n-a\n+b")]
         prova = [*juntada, arquivo("docs/a.md", "+x"), arquivo("scripts/test_x.py", "+y")]
-        for depois in (antes, juntada, prova):
+        de_tela = [*juntada, arquivo("scripts/a/b.test.mjs", "+z")]
+        for depois in (antes, juntada, prova, de_tela):
             with self.subTest(depois=depois):
                 self.assertIn("sem motivo", str(self.depois_da_primeira(antes, depois)))
 
