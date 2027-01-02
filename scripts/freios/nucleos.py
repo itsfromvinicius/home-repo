@@ -16,6 +16,7 @@ from typing import NamedTuple
 from scripts.freios import navegador, partes
 
 PRAZO = 600
+SEM_TESTE = 5
 
 
 class Registro(unittest.TestSuite):
@@ -90,10 +91,11 @@ def processo(rodada, indice):
     comando = [sys.executable, "-u", "-m", "unittest", "-v", "scripts.freios.nucleos"]
     codigo, motivo = esperar(comando, ambiente, saida, rodada.fim)
     sys.stderr.write(saida.read_bytes().decode(errors="replace"))
-    if codigo or not destino.exists():
+    registro = json.loads(destino.read_text(encoding="utf-8")) if destino.exists() else None
+    if registro is None or codigo not in (0, SEM_TESTE):
         print(f"Processo {indice} não terminou os testes (código {codigo}{motivo})", file=sys.stderr)
         return None
-    return json.loads(destino.read_text(encoding="utf-8"))
+    return registro
 
 
 def conferir(registros):

@@ -26,6 +26,8 @@ Cada matriz de Freios tem três máquinas. A distribuição começa pelo módulo
 
 O job confere os ids iniciados contra a descoberta da parte, contando repetições. Para comparar também os pulos com a execução em série, use `PARTE=1/3 ROBO_EM_JOB_PROPRIO=1 EXIGIR_FFMPEG=1 python -m scripts.freios.nucleos "$(nproc)" --comparar` no Actions. Repita para 2/3 e 3/3. No ambiente do X, use `PARTE=1/3 python -m scripts.freios.aberturas python -m scripts.freios.nucleos "$(nproc)" --navegador --comparar`. A comparação imprime as diferenças e reprova se houver alguma. Sem `--comparar` cada teste só roda uma vez.
 
+Cada rodada para em 600 s (`--prazo`), antes dos 15 minutos do job, e mostra no log até onde cada processo foi. Num teste travado, a última linha do processo parado diz qual é.
+
 Os pesos da suíte comum ficam em `scripts/freios/tempos.json`, e o campo `medido_em` diz de onde vieram. Se, numa parte, os módulos de 0,5 s ou mais sem medida somarem mais de 10 s, o CI avisa e mostra o comando que regrava o arquivo. O comando só troca os pesos: atualize `medido_em` à mão com a rodada usada. Os pesos do navegador usam a mediana das rodadas 52679702444, 52680758006 e 52683014343 em que o módulo apareceu. No navegador, estimamos cada duração pelos horários das linhas do unittest detalhado, desde a linha anterior até a conclusão do teste. Para renovar `SEGUNDOS` em `scripts/freios/navegador.py`, use agora as linhas `tempo-de-modulo navegador <módulo> <segundos>`. Não misture com `tempo-de-modulo <módulo> <segundos>` da suíte comum: o mesmo módulo pode ter custos diferentes. Instalação e fila ficam fora desses pesos.
 
 ## Medir uma versão

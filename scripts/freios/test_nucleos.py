@@ -105,6 +105,14 @@ class Processos(unittest.TestCase):
         self.assertIn("test_ruim", feito.stderr)
         self.assertIn("ImportError: incompleto", feito.stderr)
 
+    def test_nucleo_sem_modulo_nao_reprova_a_parte(self):
+        self.modulo("a", "pass")
+        feito = self.rodar(3)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertEqual(json.loads(self.registro.read_text())["ids"], ["test_a.Caso.test_exemplo"])
+        self.modulo("a", "os._exit(5)")
+        self.assertEqual(self.rodar(3).returncode, 1)
+
     def test_teste_travado_para_no_prazo_e_mostra_onde_parou(self):
         self.modulo("preso", "sys.stdout.flush(); time.sleep(25)")
         self.modulo("solto", "pass")
