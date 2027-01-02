@@ -63,6 +63,35 @@ class DepoisDoSim(test_espera_fluxo.Base):
         registro.assert_not_called()
 
 
+class Falha(unittest.TestCase):
+    def setUp(self):
+        self.github = mock.Mock(repositorio="dono/repo")
+        pessoa = [{"name": estado.PESSOA}]
+        self.github.pedir.return_value = {"number": 12, "draft": False, "labels": pessoa, "head": {"sha": HEAD}}
+        self.enterContext(mock.patch.object(alvo, "Cliente", return_value=self.github))
+
+    def escritas(self):
+        return [um.args[1:] for um in self.github.pedir.call_args_list if um.args[0] == "POST"]
+
+    def test_erro_do_github_no_registro_normal_fica_dito_na_pr_e_segue_no_log(self):
+        with (
+            mock.patch.object(alvo, "no_laco", return_value=True),
+            mock.patch.object(alvo, "registrar", side_effect=alvo.ErroDoGitHub("fora")),
+            contextlib.suppress(alvo.ErroDoGitHub),
+        ):
+            alvo.main({"PR_NUMBER": "12"})
+        self.assertEqual(["issues/12/comments"], [rota for rota, _ in self.escritas()])
+        self.assertIn("falhou: ErroDoGitHub", self.escritas()[0][1]["body"])
+
+    def test_segunda_guardada_sem_teste_deixa_a_pr_bloqueada_depois_do_sim(self):
+        ambiente = {"PR_NUMBER": "12", "RUN_URL": "u"}
+        for sem_reserva, marcas in (("sim", [{"labels": [estado.BLOQUEIO]}]), ("", [])):
+            with self.subTest(sem_reserva=sem_reserva), mock.patch.object(alvo.estado, "gh"):
+                self.github.pedir.reset_mock()
+                alvo.parar_sem_prova(dict(ambiente, SEM_RESERVA=sem_reserva), ["1" * 40])
+                self.assertEqual(marcas, [corpo for rota, corpo in self.escritas() if rota.endswith("/labels")])
+
+
 class Guardada(unittest.TestCase):
     def setUp(self):
         self.github = test_registro_do_revisor.Registro("rodar")

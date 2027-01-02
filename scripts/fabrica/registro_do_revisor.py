@@ -167,10 +167,17 @@ def pedir_a_segunda(ambiente, serio):
     return texto
 
 
+def parar(ambiente, pr, motivo):
+    if ambiente.get("SEM_RESERVA"):
+        rota = f"issues/{ambiente['PR_NUMBER']}/labels"
+        Cliente(ambiente).pedir("POST", rota, {"labels": [estado.BLOQUEIO]})
+    estado.na_pr(estado.gh, pr, estado.BLOQUEIO, motivo=motivo)
+
+
 def parar_sem_prova(ambiente, faltam):
     cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
     motivo = "conserto de código da segunda revisão sem teste que falhe sem ele e passe com ele"
-    estado.na_pr(estado.gh, cliente.pedir("GET", f"pulls/{numero}"), estado.BLOQUEIO, motivo=motivo)
+    parar(ambiente, cliente.pedir("GET", f"pulls/{numero}"), motivo)
     commits = ", ".join(f"`{commit}`" for commit in faltam)
     texto = (
         f"A PR parou: {motivo} (commits {commits}; [execução]({ambiente['RUN_URL']})). "
@@ -189,11 +196,9 @@ def responder_se_funciona(ambiente, parecer):
     cliente.pedir("PATCH", f"pulls/{numero}", {"body": corpo})
     if not (motivo := funciona.motivo_da_parada(resposta)):
         return None
-    if ambiente.get("SEM_RESERVA"):
-        cliente.pedir("POST", f"issues/{numero}/labels", {"labels": [estado.BLOQUEIO]})
-    else:
+    if not ambiente.get("SEM_RESERVA"):
         reserva_pr.main(dict(ambiente, PONTA=ambiente["LEFT_SHA"]), ["vigiar"])
-    estado.na_pr(estado.gh, pr, estado.BLOQUEIO, motivo=motivo)
+    parar(ambiente, pr, motivo)
     texto = f"A PR parou: {motivo} ([execução]({ambiente['RUN_URL']})). Não abre outra revisão por isso."
     cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
     return texto
@@ -248,6 +253,13 @@ def registrar(ambiente, pasta):
     return f"Registro publicado no head {head}."
 
 
+FALHAS = (Recusa, ErroDoGitHub, subprocess.CalledProcessError, OSError, ValueError, KeyError)
+
+
+def dito_da_falha(erro):
+    return str(erro) if isinstance(erro, Recusa) else type(erro).__name__
+
+
 def dizer_a_falha(cliente, ambiente, motivo):
     texto = (
         f"O registro desta revisão falhou: {motivo}. A revisão entregue conta no teto e nenhuma outra é pedida "
@@ -267,8 +279,8 @@ def motivo_sem_registro(cliente, ambiente, pasta):
     try:
         esperar_a_ponta(cliente, ambiente)
         dito = registrar(ambiente, pasta)
-    except (Recusa, ErroDoGitHub, subprocess.CalledProcessError, OSError, ValueError, KeyError) as erro:
-        return str(erro) if isinstance(erro, Recusa) else type(erro).__name__
+    except FALHAS as erro:
+        return dito_da_falha(erro)
     return dito if dito == OUTRO_COMMIT else None
 
 
@@ -288,9 +300,11 @@ def main(ambiente):
         return 0
     try:
         print(registrar(ambiente, Path("/tmp/delivery")))
-    except Recusa as erro:
+    except FALHAS as erro:
+        dizer_a_falha(cliente, ambiente, dito_da_falha(erro))
+        if not isinstance(erro, Recusa):
+            raise
         print(f"::error::{erro}")
-        dizer_a_falha(cliente, ambiente, erro)
         return 1
     return 0
 
