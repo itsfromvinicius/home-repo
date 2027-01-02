@@ -73,6 +73,20 @@ class CadaItemQuePara(unittest.TestCase):
                 self.assertEqual(porque, mudanca_de_fluxo.motivo(NOME, antes, depois))
                 self.assertEqual([NOME], recusados(antes, depois))
 
+    def test_fluxo_que_a_trava_antiga_nao_entende_continua_barrado(self):
+        casos = (
+            ("name: antes\n", "name: x\n"),
+            (BASE, BASE.replace("on: pull_request\n", "")),
+            (BASE, f"novidade: 1\n{BASE}"),
+            (BASE, BASE.replace("    runs-on: x\n", "    uses: ./.github/workflows/y.yml\n")),
+        )
+        for antes, depois in casos:
+            with self.subTest(depois=depois):
+                self.assertEqual([NOME], recusados(antes, depois))
+
+    def test_barrado_que_volta_igual_a_base_continua_barrado(self):
+        self.assertEqual([NOME], recusados(ESCREVE, ESCREVE))
+
     def test_quem_aprova_ou_mescla_para(self):
         nome = f"{PASTA}freios.yml"
         self.assertEqual([nome], recusados(BASE, BASE.replace("echo oi", "echo tchau"), nome))

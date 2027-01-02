@@ -81,8 +81,8 @@ def inerte(antes, depois):
 
 
 def roda_codigo_com_chave(antes, depois, texto):
-    da_proposta = not set(gatilhos(depois) or ()) <= fluxos.SO_NA_PRINCIPAL
-    if da_proposta and (segredos(depois) or fluxos.pede_escrita_no_ramo(texto)):
+    so_na_principal = set(gatilhos(depois) or ()) <= fluxos.SO_NA_PRINCIPAL
+    if fluxos.pede_escrita_no_ramo(texto) or (segredos(depois) and not so_na_principal):
         return True
     return bool((escritas(depois) or segredos(depois)) and pontas(depois) - pontas(antes))
 
@@ -133,5 +133,5 @@ def recusados(nomes, ler_depois, ler_antes, ambiente=None):
     for nome, porque in motivos.items():
         if porque:
             sys.stderr.write(f"::notice::{nome!r} espera o sim do dono: {porque}\n")
-    mantidos = [nome for nome in barrados if motivos.get(nome, True)]
+    mantidos = [nome for nome in barrados if motivos.get(nome, True) or velhos.get(nome) == novos.get(nome)]
     return mantidos + [nome for nome, porque in motivos.items() if porque and nome not in mantidos]
