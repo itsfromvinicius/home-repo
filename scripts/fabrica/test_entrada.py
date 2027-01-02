@@ -23,7 +23,7 @@ class Rodadas(unittest.TestCase):
         cliente.pedir.return_value = {
             "workflow_runs": [
                 dict(id=i, head_sha=str(i), conclusion=fim)
-                for i, fim in enumerate(("failure", "success", "cancelled", "skipped", "success"))
+                for i, fim in enumerate(("failure", None, "cancelled", "skipped", "success"))
             ]
         }
         usadas = entrada.execucoes(cliente, "agent-review.yml", PR_DO_TETO, "1")
