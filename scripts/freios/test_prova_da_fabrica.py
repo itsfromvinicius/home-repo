@@ -281,6 +281,17 @@ class NoRepoDeTrabalho(unittest.TestCase):
             [("dono/fabrica", "actions"), ("dono/trabalho", "compare"), ("dono/fabrica", "actions")], donos
         )
 
+    def test_a_juncao_se_prova_so_com_a_execucao_da_fabrica(self):
+        passo = {"name": f"Factory merge #12 {HEAD} completa", "conclusion": "success"}
+        execucao = {"path": prova.JUNCAO, "event": "workflow_dispatch", "head_branch": "main"}
+        fabrica, trabalho = mock.Mock(), mock.Mock(repositorio="dono/trabalho")
+        fabrica.pedir.side_effect = [execucao, {"jobs": [{"name": "publish", "steps": [passo]}]}]
+        trabalho.em.return_value = fabrica
+        dados = {"arquivos": [GRAVE], "registros": [registro(revisor="junção da Fábrica (execução 77)")], "head": HEAD}
+        with mock.patch.dict(os.environ, FABRICA_REPO="dono/fabrica"):
+            self.assertEqual(prova.COMPLETA, prova.ler(trabalho, "12", dados))
+        trabalho.pedir.assert_not_called()
+
 
 class NaTrava(unittest.TestCase):
     def test_marca_dispensa_o_corpo_e_o_depois_ainda_pede_o_sim(self):
