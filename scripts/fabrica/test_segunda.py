@@ -24,12 +24,13 @@ def arquivo(nome, patch):
 class GitHub:
     repositorio = "dono/repo"
 
-    def __init__(self, head, comentarios, diffs=None):
+    def __init__(self, head, comentarios, diffs=None, revisoes=()):
         self.pr = {"number": 7, "head": {"sha": head, "ref": "ramo"}, "base": {"ref": "main"}}
         self.comentarios, self.diffs = comentarios, diffs or {}
+        self.listas = {"issues/7/comments": comentarios, "pulls/7/reviews": list(revisoes)}
 
     def todas(self, rota):
-        return self.comentarios if rota == "issues/7/comments" else []
+        return self.listas.get(rota, [])
 
     def pedir(self, metodo, rota, corpo=None):
         return {"files": self.diffs[rota.rpartition("...")[2]]}
@@ -95,6 +96,24 @@ class Segunda(unittest.TestCase):
     def test_conserto_serio_pedido_pela_primeira_e_motivo(self):
         pedida = {"body": f"Conserto sério\n<!-- fabrica:segunda {NOVO} -->", "user": ROBO}
         self.assertIsNone(self.depois_da_primeira([], [], pedida))
+
+    def test_conserto_serio_segue_motivo_depois_da_juncao_e_do_conserto_so_de_teste(self):
+        codigo, junto = [arquivo("scripts/x.py", "+b")], "c" * 40
+        teste = [*codigo, arquivo("scripts/test_x.py", "+y")]
+        pedida = {"body": f"Conserto sério\n<!-- fabrica:segunda {NOVO} -->", "user": ROBO}
+        registro = {"body": "Nota\n- Pede segunda revisão: achado de Perigo 5", "author_association": "OWNER"}
+        for nome, comentarios, revisoes, depois in (
+            ("junção", [pedida], [], codigo),
+            ("conserto", [], [registro], teste),
+        ):
+            with self.subTest(nome):
+                api = GitHub(junto, [parecer(NOVO), *comentarios], {NOVO: codigo, junto: depois}, revisoes)
+                self.assertIsNone(teto(api, LIDO))
+                self.assertIn(SEM_TERCEIRA, teto(api, LIDO, NOVO))
+
+    def test_pedido_de_segunda_de_quem_nao_escreve_no_repo_nao_vale(self):
+        alheio = {"body": f"<!-- fabrica:segunda {NOVO} -->", "author_association": "NONE"}
+        self.assertIn("sem motivo", self.depois_da_primeira([], [], alheio))
 
     def test_admissao_escreve_o_motivo_em_uma_linha(self):
         api = GitHub(NOVO, [parecer(LIDO)], {LIDO: [], NOVO: [arquivo("scripts/x.py", "+c")]})

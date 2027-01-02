@@ -7,6 +7,7 @@ from scripts.freios.github_api import QUEM_REGISTRA
 PARECER = re.compile(r"<!-- factory:reviewed ([0-9a-f]{40}) -->")
 MARCA = "<!-- fabrica:segunda {} -->"
 PEDIDA = re.compile(r"<!-- fabrica:segunda ([0-9a-f]{40}) -->")
+PEDE_SEGUNDA = "- Pede segunda revisão: "
 SEM_MOTIVO = (
     "segunda revisão sem motivo: nenhum código mudou depois da primeira; "
     "prove o conserto com um teste ou leve uma pergunta ao dono"
@@ -60,12 +61,16 @@ def codigo_novo(cliente, pr, lido):
     return f"código novo sem prova depois da primeira, em {mudados[0]}" if mudados else None
 
 
+def pedida_pela_primeira(itens):
+    textos = [item.get("body") or "" for item in da_casa(itens)]
+    return any(PEDIDA.search(t) or any(um.startswith(PEDE_SEGUNDA) for um in t.splitlines()) for t in textos)
+
+
 def motivo(cliente, pr):
     comentarios = list(da_casa(cliente.todas(f"issues/{pr['number']}/comments")))
     head = pr["head"]["sha"]
-    for item in comentarios:
-        if head in PEDIDA.findall(item.get("body") or ""):
-            return "conserto sério na primeira revisão"
+    if pedida_pela_primeira([*comentarios, *cliente.todas(f"pulls/{pr['number']}/reviews")]):
+        return "conserto sério na primeira revisão"
     vistos = lidos_pela_revisao(comentarios)
     if not vistos:
         return ""
