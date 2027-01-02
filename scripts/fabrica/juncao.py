@@ -81,7 +81,8 @@ def publicar(ambiente, registros):
 
 PERGUNTA = (
     "A junção da principal trouxe código novo sem teste que o prove, ou perdeu parte da mudança desta PR, "
-    "que já teve duas revisões. Posso mesclar assim que os checks ficarem verdes, ou o chief deve conferir "
+    "que já teve duas revisões.\n\n"
+    "Decisão nova: posso mesclar assim que os checks ficarem verdes, ou o chief deve conferir "
     "e escrever o teste antes? Recomendo conferir antes."
 )
 
