@@ -90,6 +90,12 @@ class NoLaco(unittest.TestCase):
         api.parecer("one-way", "pequeno")
         self.assertTrue(self.mescla(api))
 
+    def test_exige_pessoa_do_revisor_nao_segura_o_que_o_pedido_cobre(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        api.revisoes[0]["body"] = api.revisoes[0]["body"].replace("Exige pessoa: não", "Exige pessoa: sim")
+        self.assertTrue(self.mescla(api))
+        self.assertEqual([], api.comentarios)
+
     def reprovada(self, porta, alcance, pessoa="não"):
         api = Pedida(DECIDE)
         api.pr["body"] = api.pr["body"].replace("two-way", porta).replace("pequeno,", f"{alcance},")

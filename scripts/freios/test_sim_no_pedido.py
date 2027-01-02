@@ -245,6 +245,7 @@ class NoRegistro(unittest.TestCase):
     def test_porta_e_alcance_so_entram_quando_ditos_e_nao_estragam_o_sim(self):
         cliente = registrar.ClienteFalso()
         self.assertNotIn("Blast Radius", registrar.rodar(cliente, *registrar.REVISAO_ARGS)[1])
+        self.assertIn("Door: two-way", registrar.rodar(cliente, *registrar.REVISAO_ARGS, "--porta", "two-way")[1])
         porta = ("--porta", "one-way", "--alcance", "grande")
         com_sim = ("--publicar", "--exige-pessoa", "sim", "--sim-do-dono", "pode")
         with mock.patch.dict("os.environ", GITHUB_ACTIONS=""):

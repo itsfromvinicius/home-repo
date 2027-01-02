@@ -115,6 +115,10 @@ class Decisao(unittest.TestCase):
         self.vigia.assert_called_once_with(dict(self.ambiente, PONTA=PONTA), ["vigiar"])
         self.cliente.pedir.assert_not_called()
 
+    def test_porta_e_alcance_do_parecer_passam_para_o_registro_do_conserto(self):
+        self.decidir(parecer(achado(), extra="\nDoor: two-way\nBlast Radius: grande\n"))
+        self.assertIn("--porta two-way --alcance grande", " ".join(self.run.call_args.args[0]))
+
     def test_prova_que_so_cabe_depois_continua_pedindo_o_dono(self):
         self.decidir(parecer(achado(), extra="\n- Só depois do merge: ver a primeira execução\n"))
         comando = self.run.call_args.args[0]
