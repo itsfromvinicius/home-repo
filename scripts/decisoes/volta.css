@@ -16,3 +16,14 @@ section { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 1
 ul { display: flex; flex-direction: column; gap: 10px; list-style: none; }
 li { padding: 12px 14px; border: 2px solid var(--fio); border-radius: var(--mao); background: var(--caixa); }
 .lido { color: var(--meia); font-size: 15px; }
+#pronto li { display: block; }
+.entrega, .ajuste { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.entrega > b { color: var(--letra); }
+.entrega img { display: block; max-width: 100%; height: auto; border: 2px solid var(--fio); border-radius: 8px; }
+.botoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.testar, .entrega button { display: flex; flex: 1 1 130px; align-items: center; justify-content: center; min-height: 48px; padding: 8px 12px; border: 3px solid var(--fio); border-radius: var(--mao); background: var(--fundo); color: var(--letra); text-decoration: none; }
+.testar { flex: none; background: var(--azul); color: var(--fundo); }
+.entrega button[aria-pressed="true"] { border-color: var(--verde); background: color-mix(in srgb, var(--verde) 24%, var(--fundo)); }
+.ajuste button { flex: none; }
+.ajuste textarea { box-sizing: border-box; min-height: 100px; }
+.resposta:empty { display: none; }

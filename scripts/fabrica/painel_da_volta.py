@@ -1,4 +1,5 @@
 import re
+from urllib.parse import urlsplit
 
 from scripts.fabrica import divisao, motivos_da_volta
 from scripts.fabrica.sintese_mapa import robo
@@ -6,6 +7,9 @@ from scripts.freios.registro_texto import linhas_do_corpo, trecho_da_secao, valo
 
 PREFIXO_DA_SPEC = re.compile(r"^(?:Spec|Especificação)\s*[:·]\s*", re.I)
 CONFIRMACAO = re.compile(r"Confirmo a spec ([a-f0-9]{64})")
+LINHA_TESTAR = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Testar(?:\*\*)?:(?:\*\*)?(.*\S)\s*$", re.I)
+IMAGEM = re.compile(r"!\[(?P<nome>[^\]]*)\]\((?P<endereco>[^)\s]+)[^)]*\)|(?P<marca><img\s[^>]*>)", re.I)
+ATRIBUTO = re.compile(r'\b(src|alt)="([^"]*)"')
 
 
 ISSUES = """query($dono:String!, $repo:String!, $depois:String) {
@@ -97,6 +101,64 @@ def muda_da_pr(pr):
     return valores[0] if valores else None
 
 
+def caminho_ou_https(destino):
+    if not destino.isascii() or not destino.isprintable() or " " in destino or "\\" in destino:
+        return False
+    if destino.startswith("/"):
+        return not destino.startswith("//")
+    try:
+        partes = urlsplit(destino)
+        return partes.scheme == "https" and bool(partes.hostname) and "@" not in partes.netloc and partes.port != 0
+    except ValueError:
+        return False
+
+
+def teste_da_pr(pr):
+    secao = trecho_da_secao(linhas_do_corpo(pr.get("body")), "Summary") or []
+    achadas = [LINHA_TESTAR.match(linha.crua) for linha in secao if linha.vale]
+    destinos = {achada[1].strip().strip("`<>") for achada in achadas if achada}
+    if not destinos:
+        return None, False
+    destino = destinos.pop()
+    if destinos or not caminho_ou_https(destino):
+        return None, True
+    return destino, False
+
+
+def do_github(endereco):
+    if not caminho_ou_https(endereco) or endereco.startswith("/"):
+        return False
+    casa = urlsplit(endereco).hostname
+    return casa == "github.com" or casa.endswith(".githubusercontent.com")
+
+
+def imagens_da_pr(pr):
+    secao = trecho_da_secao(linhas_do_corpo(pr.get("body")), "Evidence") or []
+    texto = "\n".join(linha.crua for linha in secao if linha.vale)
+    achadas = []
+    for imagem in IMAGEM.finditer(texto):
+        if imagem["endereco"]:
+            nome, endereco = imagem["nome"], imagem["endereco"]
+        else:
+            campos = dict(ATRIBUTO.findall(imagem["marca"]))
+            nome, endereco = campos.get("alt", ""), campos.get("src", "")
+        if do_github(endereco):
+            achadas.append(dict(nome=nome, endereco=endereco))
+    return achadas
+
+
+def entrega_de(tarefa, pr):
+    testar, recusado = teste_da_pr(pr)
+    return dict(
+        pr=pr["number"],
+        tarefa=tarefa["number"],
+        nome=muda_da_pr(pr) or motivos_da_volta.nome_da(tarefa),
+        testar=testar,
+        recusado=recusado,
+        imagens=[] if testar else imagens_da_pr(pr),
+    )
+
+
 def nao_terminou(cliente, tarefa):
     frase, precisa = motivos_da_volta.motivo(cliente, tarefa)
     return dict(nome=motivos_da_volta.nome_da(tarefa), motivo=frase, precisa=precisa)
@@ -113,7 +175,7 @@ def resumo(cliente):
     for tarefa in tarefas:
         pr = divisao.prova_da_pr(cliente, tarefa) or divisao.entregue_pela_fabrica(cliente, tarefa)
         if pr:
-            entregas.append(muda_da_pr(pr) or motivos_da_volta.nome_da(tarefa))
+            entregas.append(entrega_de(tarefa, pr))
         else:
             abertas.append(nao_terminou(cliente, tarefa))
     sumida = dict(nome="Tarefa que saiu da lista", motivo=motivos_da_volta.DESCONHECIDO, precisa=False)
