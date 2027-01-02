@@ -179,7 +179,7 @@ def execucoes(cliente, fluxo, pr, fora=()):
     return cobradas
 
 
-REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
+REPETIDA = segunda.REPETIDA
 
 
 def teto_da_pr(cliente, pr, pedido, atual):
@@ -195,12 +195,7 @@ def teto_sem(cliente, pr, pedido, descontos):
     revisoes = execucoes(cliente, "agent-review.yml", pr, fora)
     consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     if pedido == "agent:review":
-        if atual is None and laco.no_commit(revisoes, pr):
-            return REPETIDA
-        if laco.acabou(revisoes):
-            return f"teto de rodadas da PR atingido: {laco.SEM_TERCEIRA}"
-        com_parecer = any(rodada.publicada for rodada in revisoes)
-        return segunda.SEM_MOTIVO if com_parecer and segunda.motivo(cliente, pr) is None else None
+        return segunda.recusa(cliente, pr, revisoes, manual=atual is None)
     return "teto de rodadas da PR atingido; confira o último parecer" if laco.acabou(consertos) else None
 
 

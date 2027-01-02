@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from scripts.fabrica import recibo
+from scripts.fabrica import laco, recibo
 from scripts.freios.github_api import QUEM_REGISTRA
 
 PARECER = re.compile(r"<!-- factory:reviewed ([0-9a-f]{40}) -->")
@@ -9,6 +9,7 @@ EXECUCAO = re.compile(r"/actions/runs/(\d+)")
 MARCA = "<!-- fabrica:segunda {} -->"
 PEDIDA = re.compile(r"<!-- fabrica:segunda ([0-9a-f]{40}) -->")
 PEDE_SEGUNDA = "- Pede segunda revisão: "
+REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
 SEM_MOTIVO = (
     "segunda revisão sem motivo: nenhum código mudou depois da primeira; "
     "prove o conserto com um teste ou leve uma pergunta ao dono"
@@ -82,6 +83,15 @@ def motivo(cliente, pr):
     if not vistos:
         return ""
     return None if head in vistos else codigo_novo(cliente, pr, vistos[-1])
+
+
+def recusa(cliente, pr, revisoes, manual):
+    if manual and laco.no_commit(revisoes, pr):
+        return REPETIDA
+    if laco.acabou(revisoes):
+        return f"teto de rodadas da PR atingido: {laco.SEM_TERCEIRA}"
+    com_parecer = any(rodada.publicada for rodada in revisoes)
+    return SEM_MOTIVO if com_parecer and motivo(cliente, pr) is None else None
 
 
 def anunciar(cliente, pr):

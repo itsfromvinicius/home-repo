@@ -72,6 +72,32 @@ class Teto(unittest.TestCase):
             self.assertIsNone(entrada.teto_da_pr(api, api.pr, "agent:review", ""))
 
 
+class Recusa(unittest.TestCase):
+    def test_a_entrada_pergunta_a_recusa_a_segunda(self):
+        api = GitHub(NOVO, [])
+        for atual, manual in ((None, True), ("", False), ("99", False)):
+            with (
+                self.subTest(atual=atual),
+                mock.patch.object(entrada.segunda, "recusa", create=True, return_value="recusada") as recusa,
+            ):
+                self.assertEqual("recusada", teto(api, LIDO, atual=atual))
+                recusa.assert_called_once_with(api, api.pr, [laco.Rodada(LIDO, True)], manual=manual)
+
+    def test_cada_recusa_diz_o_motivo_dela(self):
+        api = GitHub(NOVO, [parecer(LIDO)], {LIDO: [], NOVO: []})
+        lida, caida, no_head = laco.Rodada(LIDO, True), laco.Rodada(LIDO, False), laco.Rodada(NOVO, False)
+        for revisoes, manual, dito in (
+            ([no_head], True, entrada.REPETIDA),
+            ([no_head], False, None),
+            ([], True, None),
+            ([caida], False, None),
+            ([lida], False, entrada.segunda.SEM_MOTIVO),
+            ([lida, lida], False, f"teto de rodadas da PR atingido: {laco.SEM_TERCEIRA}"),
+        ):
+            with self.subTest(revisoes=revisoes, manual=manual):
+                self.assertEqual(dito, entrada.segunda.recusa(api, api.pr, revisoes, manual))
+
+
 class Parecer(unittest.TestCase):
     def test_so_a_revisao_encerrada_e_publicada_entregou_parecer(self):
         fim = {"id": 1, "conclusion": "success"}
