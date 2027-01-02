@@ -14,6 +14,7 @@ PASSOS = (
     ("recusada_at", "Não deu: o GitHub recusou"),
     ("destravada_at", "Fábrica destravada"),
 )
+DA_FABRICA = {"recusada_at": "nao", "destravada_at": "sim"}
 LEITURA = dict(caminho=None, ate=0, entraram=set(), lidos={})
 
 
@@ -27,7 +28,9 @@ def marca(cod):
 
 def passos(d, salva_em):
     return [dict(nome="Salva", quando=salva_em)] + [
-        dict(nome=nome, quando=d[campo]) for campo, nome in PASSOS if d.get(campo)
+        dict(nome=nome, quando=d[campo], **({"fabrica": DA_FABRICA[campo]} if campo in DA_FABRICA else {}))
+        for campo, nome in PASSOS
+        if d.get(campo)
     ]
 
 

@@ -92,6 +92,9 @@ class Caso(DecisoesCase):
     def de(self, ident):
         return self.crew.decisions()[ident]
 
+    def recibo(self, ident):
+        return [passo.get("fabrica") for passo in self.d.feita(self.de(ident), None, {})["passos"]]
+
 
 class Produto(Caso):
     def parada(self, bloco=PRODUTO):
@@ -139,9 +142,10 @@ class Produto(Caso):
         self.t.aplicar(api)
         self.t.aplicar(api)
         self.assertEqual(1, len(self.avisos("não deu")))
-        self.assertTrue(self.de(ident)["recusada_at"])
+        self.assertEqual([None, "nao"], self.recibo(ident))
         api.caido = False
         self.t.aplicar(api)
+        self.assertEqual([None, "sim"], self.recibo(ident))
         self.assertEqual(3, len(api.escritas))
         self.assertIsNone(self.de(ident)["recusada_at"])
 
