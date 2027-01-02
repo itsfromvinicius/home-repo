@@ -351,7 +351,18 @@ class Servindo(DecisoesCase):
     def test_servir_liga_a_leitura_e_a_desliga_ao_sair(self):
         porteiro, volta = self.crew.module("crew_decisoes_servidor"), self.crew.module("crew_volta")
         ligados = []
+        destrava = self.crew.module("crew_destrava")
+        ligar = destrava.ligar
+
+        def acompanhar(*args):
+            fio = ligar(*args)
+            self.addCleanup(lambda: self.assertFalse(fio.is_alive()))
+            self.addCleanup(fio.join, 5)
+            return fio
+
         with (
+            mock.patch.object(destrava, "ligar", acompanhar),
+            mock.patch.object(volta, "conectar", return_value=None),
             mock.patch.object(porteiro, "montar"),
             mock.patch.object(porteiro, "sair_na_troca"),
             mock.patch.object(porteiro, "girar"),

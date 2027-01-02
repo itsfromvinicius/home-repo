@@ -19,6 +19,7 @@ DEFEITOS_NO_X = (
     "scripts/video/requirements.txt",
     "scripts/freios/navegador.py",
     "scripts/freios/partes.py",
+    "scripts/freios/nucleos.py",
     "scripts/freios/contexto.py",
     "scripts/freios/tempos.json",
     ".github/workflows/freios.yml",

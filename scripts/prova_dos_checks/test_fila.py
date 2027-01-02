@@ -43,7 +43,7 @@ class FilaDosFreios(unittest.TestCase):
                 estrategia = formato.mapa(job["strategy"], "strategy", 6)
                 matriz = formato.mapa(estrategia["matrix"], "matrix", 8)
                 partes = formato.lista(matriz["parte"], "parte")
-                self.assertEqual(partes, ["1", "2", "3", "4", "5"])
+                self.assertEqual(partes, ["1", "2", "3"])
                 total += len(partes)
         return total
 
@@ -52,12 +52,12 @@ class FilaDosFreios(unittest.TestCase):
             self.assertEqual(self.pesados("pull_request", acao, True), 0)
 
     def test_dispensa_da_selecao_tira_so_o_navegador_e_o_robo(self):
-        self.assertEqual(self.pesados("pull_request", "synchronize", False, "nao"), 5)
-        self.assertEqual(self.pesados("pull_request", "synchronize", False, "sim"), 11)
+        self.assertEqual(self.pesados("pull_request", "synchronize", False, "nao"), 3)
+        self.assertEqual(self.pesados("pull_request", "synchronize", False, "sim"), 7)
 
     def test_pronta_exige_todas_as_partes_e_so_aceita_pulo_mandado(self):
         for acao in ("opened", "reopened", "synchronize"):
-            self.assertEqual(self.pesados("pull_request", acao, False), 11)
+            self.assertEqual(self.pesados("pull_request", acao, False), 7)
         parecer = agregado.julgar(self.texto)
         self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
         self.assertEqual((parecer.combinacoes, parecer.verdes), (2325, 52))
@@ -69,10 +69,10 @@ class FilaDosFreios(unittest.TestCase):
                 self.assertEqual(agregado.julgar(texto).veredito, agregado.REGRESSAO)
 
     def test_sair_do_rascunho_dispara_mesmo_sem_novo_commit(self):
-        self.assertEqual(self.pesados("pull_request", "ready_for_review", False), 11)
+        self.assertEqual(self.pesados("pull_request", "ready_for_review", False), 7)
 
     def test_push_na_main_mantem_todos_os_testes(self):
-        self.assertEqual(self.pesados("push", "main"), 11)
+        self.assertEqual(self.pesados("push", "main"), 7)
 
     def test_as_matrizes_nao_serializam_prs_distintas(self):
         for nome in ("testes", "navegador", "robo"):
