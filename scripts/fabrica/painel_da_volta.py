@@ -157,7 +157,7 @@ def aviso_da_entrada(pr, arquivos=()):
     else:
         return None
     volta = valores_de(linhas, "Desfazer") or ["a PR não diz"]
-    return f"{entrou} Como desfazer: {volta[-1]}"
+    return f"{entrou} Como desfazer: {volta[-1].rstrip('.')}."
 
 
 def entrega_de(tarefa, pr, arquivos=()):
