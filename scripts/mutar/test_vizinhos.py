@@ -15,10 +15,10 @@ def mata(pedido):
 
 
 class Vizinhos(Repo):
-    def rodar(self, prazo_s=60, motor=mata, **testes):
+    def rodar(self, prazo_s=60, motor=mata, processos=1, **testes):
         self.commitar(m="def vale(a, b):\n    return True\n", **testes)
         self.escrever("m.py", CODIGO)
-        return aqui.rodar(self.raiz, "HEAD", motor, aqui.Limites(prazo_s, 1, lambda _: None))
+        return aqui.rodar(self.raiz, "HEAD", motor, aqui.Limites(prazo_s, processos, lambda _: None))
 
     def test_vizinho_que_falha_fica_de_fora_com_o_nome_no_relatorio(self):
         dados = self.rodar(test_m=PROPRIO, test_ruim=CASO.format("self.fail('quebrado')"))
@@ -46,6 +46,24 @@ class Vizinhos(Repo):
         dados = self.rodar(test_m=PROPRIO, test_y=junto, test_z=CASO.format("m.vale(1, 2)"))
         self.assertEqual(dados["problemas"], [])
         self.assertEqual(dados["arquivos"][0]["fora"], {"test_y.py": "falhou sem mutante"})
+
+    def test_vizinho_que_so_trava_junto_dos_outros_fica_de_fora(self):
+        junto = CASO.format("import sys; m.vale(1, 2); 'test_z' in sys.modules and time.sleep(60)")
+        dados = self.rodar(20, test_m=PROPRIO, test_y=junto, test_z=CASO.format("m.vale(1, 2)"))
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
+        self.assertEqual(dados["arquivos"][0]["fora"], dict.fromkeys(["test_y.py", "test_z.py"], vizinhos.DEMOROU))
+
+    def test_vizinho_que_sai_na_segunda_conferencia_nao_tira_as_copias_dos_mutantes(self):
+        copias = []
+
+        def motor(pedido):
+            copias.append(len(pedido.copias))
+            return mata(pedido)
+
+        junto = CASO.format("import sys; m.vale(1, 2); self.assertNotIn('test_z', sys.modules)")
+        self.rodar(motor=motor, processos=2, test_m=PROPRIO, test_y=junto, test_z=CASO.format("m.vale(1, 2)"))
+        self.assertEqual(copias, [2])
 
     def test_teste_do_proprio_arquivo_que_falha_continua_obrigatorio(self):
         dados = self.rodar(test_m=CASO.format("self.fail('quebrado')"), test_outro=CASO.format("pass"))
@@ -95,7 +113,8 @@ class TriagemDeJs(unittest.TestCase):
         cortado = aqui.processos.Feito(None, 8.0, "")
         respostas = {"a.test.js": (1.0, fim_ruim), "b.test.js": (8.0, cortado), "c.test.js": (20.0, None)}
         testes = ["m.test.js", *respostas, "d.test.js"]
-        fora = vizinhos.triar_js(testes, ["m.test.js"], 100, lambda teste, _: respostas[teste])
+        fora, segundos = vizinhos.triar_js(testes, ["m.test.js"], 100, lambda teste, _: respostas[teste])
+        self.assertEqual(segundos, 20.0)
         self.assertEqual(
             fora,
             {"a.test.js": vizinhos.FALHOU, "b.test.js": vizinhos.DEMOROU, "d.test.js": "não coube no prazo"},
@@ -105,6 +124,19 @@ class TriagemDeJs(unittest.TestCase):
         saida = "FAIL: test_a (p.test_x.T.test_a)\n"
         self.assertEqual(vizinhos.culpados(saida, ["p/test_x.py", "p/test_y.py"]), ["p/test_x.py"])
         self.assertEqual(vizinhos.culpados("nada", ["p/test_x.py", "p/test_y.py"]), ["p/test_x.py", "p/test_y.py"])
+
+
+class Ensaio(unittest.TestCase):
+    def fim(self, fim, segundos):
+        with mock.patch.object(vizinhos.time, "monotonic", return_value=100.0):
+            return vizinhos.fim_do_ensaio(fim, segundos)
+
+    def test_limite_do_ensaio_guarda_prazo_para_os_testes_proprios(self):
+        self.assertEqual(self.fim(1100.0, 1.0), 130.0)
+        self.assertEqual(self.fim(1100.0, 20.0), 170.0)
+        self.assertEqual(self.fim(120.0, 1.0), 110.0)
+        self.assertEqual(self.fim(120.0, 8.0), 112.0)
+        self.assertEqual(self.fim(120.0, 40.0), 120.0)
 
 
 class Obrigatorios(unittest.TestCase):

@@ -186,7 +186,8 @@ def _triar_js(rodada, alvo, restante, dados):
     def executar(teste, fim):
         return sem_mutantes(rodada.copias[:1], comando_dos_testes([teste]), min(fim, rodada.fim))
 
-    return vizinhos.triar_js(alvo.testes, proprios, restante - gasto, executar), 0, None
+    fora, dos_vizinhos = vizinhos.triar_js(alvo.testes, proprios, restante - gasto, executar)
+    return fora, gasto + dos_vizinhos, None
 
 
 def _coletar(rodada, alvo, restante, dados):
@@ -236,17 +237,18 @@ def _pelas_linhas(alvo, testes):
     return f"export {ordem.LINHAS}={linhas}; {comando_em_ordem(alvo.arquivo, testes)}"
 
 
-def _juntos(rodada, comando, copias, avisar_que_juntos_falham):
-    gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
-    if ruim and len(copias) > 1 and time.monotonic() < rodada.fim:
+def _juntos(comando, copias, fim, avisar_que_juntos_falham):
+    gasto, ruim = sem_mutantes(copias, comando, fim)
+    if ruim and len(copias) > 1 and time.monotonic() < fim:
         juntos, copias = _fim_da_falha(ruim), copias[:1]
-        gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
+        gasto, ruim = sem_mutantes(copias, comando, fim)
         if not ruim:
             avisar_que_juntos_falham(juntos)
     return gasto, ruim, copias
 
 
-def _medir_com_a_carga_dos_mutantes(rodada, alvo, testes, dados):
+def _medir_com_a_carga_dos_mutantes(rodada, alvo, triados, dados):
+    testes, sozinhos = triados
     copias = rodada.copias if Path(alvo.arquivo).suffix in diff.PYTHON else rodada.copias[:1]
     rodada.avisar(f"andamento: {alvo.arquivo}: testes sem mutante em {len(copias)} cópias juntas")
 
@@ -254,15 +256,16 @@ def _medir_com_a_carga_dos_mutantes(rodada, alvo, testes, dados):
         dados["avisos"].append(f"{alvo.arquivo} rodou com 1 processo: os testes falham quando juntos:\n{juntos}")
 
     while True:
-        gasto, ruim, copias = _juntos(rodada, _pelas_linhas(alvo, testes), copias, avisar)
-        if not ruim or time.monotonic() >= rodada.fim:
-            return gasto, copias, testes
         vizinhanca = [t for t in testes if t not in alvo.obrigatorios]
+        fim = vizinhos.fim_do_ensaio(rodada.fim, sozinhos) if vizinhanca else rodada.fim
+        gasto, ruim, usadas = _juntos(_pelas_linhas(alvo, testes), copias, fim, avisar)
+        if not ruim or time.monotonic() >= rodada.fim:
+            return gasto, usadas, testes
         if not vizinhanca:
             _falha_sem_mutante(alvo.arquivo, ruim, dados)
             return None
         fora = vizinhos.culpados(ruim.saida, vizinhanca)
-        _registrar(dados, alvo.arquivo, dict.fromkeys(fora, vizinhos.FALHOU))
+        _registrar(dados, alvo.arquivo, dict.fromkeys(fora, vizinhos.motivo(ruim)))
         testes = [t for t in testes if t not in fora]
         if not testes:
             _sem_teste_que_passe(alvo, fora, dados)
@@ -317,14 +320,13 @@ def _medir(rodada, alvo, dados):
     triados = _sem_mutante_nenhum(rodada, alvo, dados)
     if not triados or time.monotonic() >= rodada.fim:
         return None
-    testes, inteiro = triados
-    medido = _medir_com_a_carga_dos_mutantes(rodada, alvo, testes, dados)
+    medido = _medir_com_a_carga_dos_mutantes(rodada, alvo, triados, dados)
     if not medido or time.monotonic() >= rodada.fim:
         return None
     _conferir_copias(rodada, arquivo)
     gasto, copias, testes = medido
     comando = comando_em_ordem(arquivo, testes)
-    limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
+    limite_s = max(30, round(max(gasto, triados[1]) * 3) + 10)
     if Path(arquivo).suffix in diff.JS:
         comando = comando_em_ordem(arquivo, testes, stryker=copias[0])
     pedido = Pedido(

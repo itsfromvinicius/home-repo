@@ -11,6 +11,7 @@ FALHOU = "falhou sem mutante"
 DEMOROU = ordem.DEMOROU
 PARTE_DO_PRAZO = 0.2
 PARTE_SEM_PROPRIO = 0.5
+MINIMO_DO_ENSAIO_S = 30
 
 
 def _nomes_proprios(arquivo):
@@ -28,6 +29,16 @@ def obrigatorios(arquivo, testes, mudados):
     exatos = [t for t in testes if posixpath.splitext(t)[0] in nomes]
     proprios = exatos or [t for t in testes if ligados._homonimo(t, arquivo)]
     return [t for t in testes if t in proprios or t in mudados]
+
+
+def motivo(ruim):
+    return DEMOROU if ruim.codigo is None else FALHOU
+
+
+def fim_do_ensaio(fim, segundos):
+    agora = time.monotonic()
+    folga = max(MINIMO_DO_ENSAIO_S, 3 * segundos + 10)
+    return min(fim, agora + min(folga, max((fim - agora) / 2, 1.5 * segundos)))
 
 
 def orcamento(segundos, tem_proprio):
@@ -63,7 +74,7 @@ def coletar(alvo, segundos, executar):
 
 def triar_js(testes, proprios, segundos, executar):
     fora, prazo = {}, orcamento(segundos, bool(proprios))
-    gasto = 0.0
+    gasto = dos_que_ficam = 0.0
     for teste in testes:
         if teste in proprios:
             continue
@@ -77,7 +88,9 @@ def triar_js(testes, proprios, segundos, executar):
         if ruim:
             cortado = DEMOROU if limite < resto else ordem.SEM_PRAZO
             fora[teste] = cortado if ruim.codigo is None else FALHOU
-    return fora
+        else:
+            dos_que_ficam += durou
+    return fora, dos_que_ficam
 
 
 def culpados(saida, candidatos):
