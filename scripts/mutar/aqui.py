@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.mutar import diff, js_stryker, ligados, ordem, processos, python_cosmic, relatorio, vizinhos
-from scripts.mutar.pedido import Pedido, avisar_na_hora
+from scripts.mutar.pedido import CONTAGEM_S, Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
 ORDEM = str(Path(__file__).with_name("ordem.py"))
@@ -349,14 +349,15 @@ def _medir(rodada, alvo, dados):
 
 
 def _contar_sem_medir(rodada, arquivo, linhas, dados):
-    if Path(arquivo).suffix not in diff.PYTHON:
-        return None
+    erro = "a contagem também passou do prazo"
     pedido = Pedido(rodada.raiz, rodada.copias[0], arquivo, linhas, "true", 30, fim=rodada.fim, fatia=rodada.fatia)
     try:
-        return python_cosmic.mutar(pedido)
-    except (OSError, subprocess.CalledProcessError) as erro:
-        dados["problemas"].append(f"não contei os mutantes de {arquivo}: {erro}")
-        return None
+        if time.monotonic() < rodada.fim + CONTAGEM_S:
+            return motor(pedido)
+    except (ImportError, OSError, subprocess.CalledProcessError) as falha:
+        erro = falha
+    dados["problemas"].append(f"não contei os mutantes de {arquivo}: {erro}")
+    return None
 
 
 def _um_arquivo(rodada, item, linhas, dados):

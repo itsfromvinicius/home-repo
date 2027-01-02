@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from scripts.mutar import aqui, relatorio, vizinhos
 from scripts.mutar.apoio_de_teste_mutar import Repo
@@ -64,10 +65,28 @@ class Vizinhos(Repo):
         self.assertEqual(relatorio.codigo_de_saida(dados), 1)
 
     def test_prazo_estourado_nos_testes_proprios_diz_quantos_ficaram_sem_medir(self):
-        dados = self.rodar(2, test_m=CASO.format("time.sleep(60)"))
-        self.assertRegex(" ".join(dados["problemas"]), r"faltaram (\d+) mutantes: m.py \(\1\)")
+        with mock.patch.object(aqui, "motor", mata):
+            dados = self.rodar(2, test_m=CASO.format("time.sleep(60)"))
+        self.assertIn("faltaram 1 mutantes: m.py (1)", " ".join(dados["problemas"]))
         self.assertFalse(dados["arquivos"][0]["medido"])
         self.assertNotIn("APROVADO", relatorio.texto(dados).splitlines())
+
+    def contar(self, atraso, motor):
+        dados = {"problemas": []}
+        rodada = aqui.Rodada(self.raiz, (self.raiz,), None, 100.0, None)
+        with (
+            mock.patch.object(aqui.time, "monotonic", return_value=100.0 + atraso),
+            mock.patch.object(aqui, "motor", motor),
+        ):
+            return aqui._contar_sem_medir(rodada, "m.mjs", {2}, dados), dados["problemas"]
+
+    def test_contagem_tem_prazo_proprio_e_avisa_quando_nao_conta(self):
+        self.assertEqual(self.contar(aqui.CONTAGEM_S - 1, lambda _: (None, ["x"])), ((None, ["x"]), []))
+        feito, problemas = self.contar(aqui.CONTAGEM_S, self.fail)
+        self.assertIsNone(feito)
+        self.assertEqual(problemas, ["não contei os mutantes de m.mjs: a contagem também passou do prazo"])
+        _, problemas = self.contar(0, mock.Mock(side_effect=ImportError("sem cosmic-ray")))
+        self.assertEqual(problemas, ["não contei os mutantes de m.mjs: sem cosmic-ray"])
 
 
 class TriagemDeJs(unittest.TestCase):
