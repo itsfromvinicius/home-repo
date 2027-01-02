@@ -222,8 +222,39 @@ class Entrega(RamoDoAgente):
             entrega.guardar(temporaria / "pacote", self.raiz)
         self.assertEqual((temporaria / "pacote/conflito.md").read_text(encoding="utf-8"), "motivo\n")
 
+    def test_publicador_com_a_main_atual_aceita_o_que_ja_entrou_nela(self):
+        self.agente()
+        self.principal(".github/workflows/x.yml", "on: push")
+        self.principal("velho.txt", FALSA_CHAVE)
+        self.andar()
+        plano = self.abrir()
+        self.resolver()
+        self.assertIsNone(juntar.fechar(plano))
+        self.receber()
+
+    def test_publicador_ainda_recusa_o_fluxo_mudado_na_resolucao(self):
+        self.agente()
+        self.andar()
+        self.abrir()
+        arvore.git("add", "compartilhado.txt")
+        self.commit(".github/workflows/x.yml", "on: push")
+        with self.assertRaisesRegex(entrega.Recusa, "x.yml"):
+            self.receber()
+
+    def receber(self):
+        pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": ""}), patch.object(entrega, "exigir_nada_escondido"):
+            entrega.guardar(pasta / "pacote", self.raiz)
+            entrega.receber(pasta / "pacote", self.raiz, pasta / "saida")
+        self.assertIn(f"head={self.ponta()}\n", (pasta / "saida").read_text(encoding="utf-8"))
+
 
 class Fluxo(unittest.TestCase):
+    def test_publicador_le_a_main_atual_e_nao_a_do_disparo(self):
+        texto = FLUXO.read_text(encoding="utf-8")
+        publicar = texto[texto.index("\n  publish:\n") : texto.index("- name: Take the agent's work")]
+        self.assertIn("ref: ${{ github.ref_name }}\n", publicar)
+
     def test_o_aviso_e_pedido_depois_de_abrir_a_pr(self):
         texto = FLUXO.read_text(encoding="utf-8")
         abrir = texto[texto.index("- name: Open the pull request") :]
