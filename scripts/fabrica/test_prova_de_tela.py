@@ -82,6 +82,12 @@ class TesteDeNode(Repositorio):
                 ponta = self.commit({CONTA: DOBRO, TESTE: texto})
                 self.assertEqual(esperado, prova_de_tela.medir(TESTE, self.inicial, ponta))
 
+    def test_erro_sem_a_mudanca_nao_vira_prova_quando_passa_com_ela(self):
+        quebrado = self.commit({CONTA: "module.exports = {};\n"})
+        ponta = self.commit({CONTA: DOBRO, TESTE: caso(6)})
+        self.assertEqual(("erro", "passou"), prova_de_tela.medir(TESTE, quebrado, ponta))
+        self.assertEqual([ponta], self.faltam(quebrado))
+
     def test_teste_que_nenhum_teste_python_roda_nao_conta(self):
         solto = "scripts/tela/solto.test.cjs"
         ponta = self.commit({CONTA: DOBRO, solto: caso(6)})
