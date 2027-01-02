@@ -130,7 +130,9 @@ class Avaliar(RespostasCase):
         self.ligar_servidor(os.path.join(self.state, "conversa.py"))
         corpo = self.abrir()[2]
         self.assertIn("Avaliação guardada: Ficou bom.", corpo)
-        self.assertIn('data-resposta="bom" aria-pressed="true"', corpo)
+        self.assertIn('<div class="botoes"><button type="button" data-resposta="bom" aria-pressed="true">', corpo)
+        self.assertIn('<p class="resposta" role="status">Avaliação guardada: Ficou bom.</p>', corpo)
+        self.assertIn('<label for="ajuste-1011">O que ajustar</label><textarea id="ajuste-1011" ', corpo)
 
     def test_ajuste_chega_ao_chief_com_o_texto_e_a_entrega_uma_vez_so(self):
         for _ in range(2):
