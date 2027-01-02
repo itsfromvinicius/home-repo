@@ -30,6 +30,7 @@ GRAVES = (
     "scripts/fabrica/entrada.py",
     "scripts/fabrica/diagnostico.py",
     "scripts/fabrica/entrega.py",
+    "scripts/fabrica/escolha_do_passo.py",
     "scripts/fabrica/escopo_spec.py",
     "scripts/fabrica/tickets.py",
     "scripts/fabrica/cota_etapa.py",
