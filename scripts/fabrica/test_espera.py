@@ -5,11 +5,14 @@ from unittest import TestCase, main
 
 from scripts.fabrica import destravar, espera, estado, fila
 from scripts.fabrica.test_destravar import HEAD, NOVO
+from scripts.fabrica.test_espera_conserto import Consertos
 from scripts.fabrica.test_motivo import OUTRA, Caso, pr
 from scripts.freios.github_api import ErroDoGitHub
 
 
 class Lidos:
+    repositorio = "dono/repo"
+
     def __init__(self, item, pedido=None):
         self.respostas = {"issues/12": item, "pulls/12": pedido}
 
@@ -37,6 +40,20 @@ class Situacao(TestCase):
                 self.assertEqual(esperado, espera.situacao(Lidos(item, pedido), 12, so_pr=so_pr))
         with self.assertLogs(level=logging.WARNING):
             self.assertIsNone(espera.situacao(Lidos(None), 12))
+
+
+class SoFaltaAProva(TestCase):
+    def test_conserto_aberto_que_so_deve_a_prova_ja_entrou(self):
+        for mesclada, declarado, esperado in (
+            ("2026-12-31T04:00:00Z", "Entrega: falta só a prova", espera.ENTROU),
+            ("2026-12-31T04:00:00Z", "Entrega: parcial", espera.ABERTA),
+            (None, "Entrega: falta só a prova", espera.ABERTA),
+        ):
+            with self.subTest(mesclada=mesclada, declarado=declarado):
+                api = Consertos(False, "agent-implement-pr.yml")
+                api.nova("conserto", [])
+                api.refs_mesclada, api.declarado = mesclada, declarado
+                self.assertEqual(esperado, espera.situacao(api, 100))
 
 
 class Possivel(TestCase):

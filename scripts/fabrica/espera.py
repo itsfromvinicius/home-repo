@@ -1,6 +1,6 @@
 import logging
 
-from scripts.fabrica import destravar, estado, recibo, tentativas
+from scripts.fabrica import destravar, estado, liberacao, recibo, tentativas
 from scripts.fabrica import diagnostico as d
 from scripts.freios.github_api import ErroDoGitHub
 
@@ -14,7 +14,7 @@ def situacao(cliente, numero, *, so_pr=False):
             if so_pr:
                 return None
             if item["state"] == "open":
-                return ABERTA
+                return ENTROU if liberacao.so_falta_a_prova(cliente, item) else ABERTA
             return FECHOU if item.get("state_reason") == "not_planned" else ENTROU
         pr = cliente.pedir("GET", f"pulls/{numero}")
     except ErroDoGitHub as erro:
