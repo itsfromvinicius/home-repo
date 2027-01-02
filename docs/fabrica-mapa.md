@@ -185,7 +185,7 @@ flowchart TB
 
 `mudanca_de_fluxo.py` compara antes e depois e diz quais fluxos pedem o dono ([regra](agents/revisao-de-protegido.md#fluxo-antes-de-publicar)).
 
-A entrega recusada por fluxo não é falha: não gasta diagnóstico, não conta tentativa nem recebe `agent:blocked` (`scripts/fabrica/espera_fluxo.py`). Vale também para os consertos da review; em PR em rascunho, ela segue para `agent:blocked`. O sim vale para o SHA do comentário e só publica; a mescla pede o dela. Artefato vencido, ramo da PR que andou, worker, chefe de frente ou Actions recusam o comando.
+A entrega recusada por fluxo não é falha: não gasta diagnóstico, não conta tentativa nem recebe `agent:blocked` (`scripts/fabrica/espera_fluxo.py`). Vale também para os consertos da review; em PR em rascunho, ela segue para `agent:blocked`. O sim vale para o SHA do comentário e só publica; a mescla pede o dela. Se a entrega veio de uma revisão, o parecer guardado é registrado no commit publicado, sem nova revisão; se o registro falhar, a PR para e diz o motivo. Artefato vencido, ramo da PR que andou, worker, chefe de frente ou Actions recusam o comando.
 
 ### 2C. Erro novo: investigação e conserto direto
 
