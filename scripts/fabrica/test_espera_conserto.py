@@ -4,9 +4,9 @@ from datetime import timedelta
 from unittest import main, mock
 from urllib.parse import quote
 
-from scripts.fabrica import destravar, espera_conserto, estado, fila, investigacao, laudo, liberacao, principal_quebrada
+from scripts.fabrica import atualiza_espera, descoberta, destravar, espera_conserto, estado, fila, investigacao, laco
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import recibo, tentativas
+from scripts.fabrica import laudo, liberacao, principal_quebrada, recibo, tentativas
 from scripts.fabrica.test_destravar import AGORA, REDE
 from scripts.fabrica.test_investigacao import CHAVE, DEFEITO, FEITO, Caso, Repo
 
@@ -88,7 +88,7 @@ class Espera(Esperando):
         for da_pr in (False, True):
             with self.subTest(da_pr=da_pr):
                 self.esperar(da_pr)
-                self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+                self.assertEqual([ESPERA], self.api.marcas)
                 self.assertIn("Espera o conserto #100", self.ultimo())
                 self.assertIn("- Quem resolve: Fábrica", self.ultimo())
                 antes = len(self.api.escritas)
@@ -103,7 +103,7 @@ class Espera(Esperando):
         self.parar_em(da_pr=False)
         self.api.nova(MARCA, [investigacao.ETIQUETA])
         self.assertIsNone(self.escolher())
-        self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+        self.assertEqual([ESPERA], self.api.marcas)
         self.assertIn("Já há um conserto desta causa. Espera o conserto #100", self.ultimo())
         antes = len(self.api.escritas)
         self.assertIsNone(self.escolher())
@@ -116,7 +116,7 @@ class Espera(Esperando):
         self.assertEqual([estado.ATIVA], self.api.marcas)
         self.api.nova(MARCA, [investigacao.ETIQUETA])
         self.assertIsNone(self.escolher())
-        self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+        self.assertEqual([ESPERA], self.api.marcas)
         self.assertIn("Espera o conserto #100", self.ultimo())
 
     def test_conserto_aberto_vence_o_fechado_da_mesma_causa(self):
@@ -129,6 +129,7 @@ class Espera(Esperando):
     def test_pr_que_espera_nao_fecha_a_fila(self):
         marcas = [{"name": estado.ATIVA}, {"name": ESPERA}]
         self.assertEqual(0, fila.pendentes([{"labels": marcas}]))
+        self.assertEqual(0, fila.pendentes([{"labels": marcas[1:]}]))
         self.assertEqual(1, fila.pendentes([{"labels": marcas[:1]}]))
 
 
@@ -149,7 +150,7 @@ class Entrou(Esperando):
                 self.esperar()
                 self.api.refs_mesclada = mesclada
                 self.vigiar()
-                self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+                self.assertEqual([ESPERA], self.api.marcas)
                 self.api.fechar(100, entrou=False)
                 self.vigiar()
                 self.assertEqual([etiqueta], self.api.marcas)
@@ -229,7 +230,7 @@ class SoFaltaAProva(Esperando):
                 self.entregar(declarado)
                 self.vigiar()
                 self.vigiar()
-                self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+                self.assertEqual([ESPERA], self.api.marcas)
                 avisos = [c["body"] for c in self.api.comentarios if "fabrica:espera-prova" in c["body"]]
                 self.assertEqual(1, len(avisos))
                 self.assertIn(f"a PR não declara só `{liberacao.CAMPO}`", avisos[0])
@@ -267,6 +268,43 @@ class NaoEntrou(Esperando):
                 self.aplicar(FEITO)
                 self.assertEqual(2, len(self.api.issues))
                 self.assertIn("Espera o conserto #101", self.ultimo())
+
+
+class UmaEtiqueta(Esperando):
+    def test_item_que_ja_tinha_as_duas_e_acertado_na_primeira_rodada(self):
+        for da_pr in (False, True):
+            with self.subTest(da_pr=da_pr):
+                self.esperar(da_pr)
+                self.api.marcas = [estado.ATIVA, ESPERA]
+                self.vigiar()
+                self.assertEqual([ESPERA], self.api.marcas)
+
+    def test_robo_que_volta_a_trabalhar_tira_a_espera(self):
+        escritas = []
+        final = estado.trocar({ESPERA}, estado.ATIVA, lambda *a: escritas.append(a))
+        self.assertEqual(estado.ATIVA, final)
+        self.assertEqual([(True, estado.ATIVA), (False, ESPERA)], escritas)
+
+    def test_quem_espera_continua_parado_para_o_laco_e_a_atualizacao(self):
+        self.assertIn(ESPERA, laco.OCUPADA)
+        self.assertIn(ESPERA, atualiza_espera.OCUPADA)
+        issue = {"state": "open", "labels": [{"name": ESPERA}]}
+        self.assertTrue(principal_quebrada.em_tratamento(issue))
+        self.assertIn(ESPERA, descoberta.IMPEDEM)
+
+    def test_conserto_que_some_sem_marca_de_espera_nao_deixa_o_item_sem_dono(self):
+        self.esperar()
+        self.api.comentarios.append(Marca.comentario(self, recibo.ENTROU))
+        self.vigiar()
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+        self.assertFalse(destravar.retomada(self.api, 7, self.api.comentarios[-1]))
+
+    def test_pr_que_o_chief_segura_continua_so_esperando(self):
+        self.esperar()
+        self.api.fechar(100, entrou=True)
+        self.api.marcas.append("agent:chief")
+        self.vigiar()
+        self.assertEqual([ESPERA, "agent:chief"], self.api.marcas)
 
 
 class Marca(Esperando):
@@ -311,7 +349,7 @@ class Marca(Esperando):
         self.falhar_de_novo(DEFEITO)
         self.assertEqual([estado.ATIVA], self.api.marcas)
         self.assertIsNone(laudo.escolher(self.contexto()))
-        self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+        self.assertEqual([ESPERA], self.api.marcas)
 
     def test_item_ilegivel_nao_derruba_a_conferencia(self):
         self.esperar()
