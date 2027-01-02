@@ -8,7 +8,6 @@ crew = None
 
 GRACA_S = 30
 QUIETO_S = 20
-TETO_DO_DIA = 8
 VIRADA_DO_DIA_H = 5
 VELHA_DIAS = 7
 RESPONDIDAS_H = 48
@@ -154,10 +153,7 @@ def respondidas_hoje():
 
 
 def com_teto(dentro):
-    vagas = max(0, int(os.environ.get("CREW_DECISOES_TETO") or TETO_DO_DIA) - respondidas_hoje())
-    cabem = {d["id"] for d in dentro[:vagas]}
-    mostrar = [d for d in dentro if d["id"] in cabem or vence_hoje(d) or d.get("reaberta_at")]
-    return mostrar, [d for d in dentro if d not in mostrar]
+    return crew.module("crew_teto").repartir(dentro, respondidas_hoje(), vence_hoje)
 
 
 def opcoes_de(d):
@@ -202,8 +198,8 @@ def respondidas(lavish, notas):
 def lista():
     lavish, notas = sessoes(), crew.module("crew_notas").ler()
     mostrar, esperam = com_teto(separar()[0])
-    faltam = [dict(cartao(d, lavish), notas=crew.module("crew_notas").da_decisao(notas, d["id"])) for d in mostrar]
-    return dict(faltam=faltam, esperam=len(esperam), respondidas=respondidas(lavish, notas), agora=crew.now())
+    com_notas = lambda ds: [dict(cartao(d, lavish), notas=crew.module("crew_notas").da_decisao(notas, d["id"])) for d in ds]
+    return dict(faltam=com_notas(mostrar), esperam=len(esperam), guardadas=com_notas(esperam), teto=crew.module("crew_teto").do_dia(), respondidas=respondidas(lavish, notas), agora=crew.now())
 
 
 def so_comentario(d, texto):

@@ -121,7 +121,7 @@ Com `falta só a prova` e a linha `Primeiro caso real` na PR, ela sai com `Close
 
 ## 2. Quando uma execução falha
 
-A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`.
+A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`, menos a pergunta do implementador, que vai a `needs-a-human`.
 
 Quando o primeiro job (`liberar`) do implement, implement-pr, review ou update-branch falha ou é cancelado, antes ou depois de trocar a etiqueta, o job `finish` (no update-branch, o job `partida`) roda `scripts/fabrica/partida.py`, que põe `agent:in-progress` e passa pela mesma leitura. Não mexe se o pedido foi refeito depois desta execução. A falha só no job `chaves` fica fora.
 
@@ -145,6 +145,8 @@ flowchart TB
   M -- "falta decisão" --> N
   M -- "sem campo ou não se confirma" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
+  R -- "sem commit, com pergunta" --> N
+  N -- "o dono respondeu a pergunta" --> V
   R -- "mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim publica o mesmo commit" --> P
   R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
@@ -230,9 +232,10 @@ flowchart TB
   T --> S{"São listas em que os dois só acrescentaram?"}
   S -- "sim" --> J2["Um script junta, sem LLM"]:::run --> V
   S -- "não" --> C["update-branch junta as duas versões (Opus 5.6)"]:::run
-  C -- "juntou" --> X{"Ajustou arquivo sem conflito?"}
+  C -- "juntou" --> X{"Código novo sem teste que o prove?"}
   X -- "não" --> V{"O commit anterior era CLEAN?"}
-  X -- "sim" --> R
+  X -- "sim, menos de duas revisões" --> R
+  X -- "sim, já teve duas" --> N2["needs-a-human, sem 3ª revisão"]:::dono
   V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
   V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
   M -- "check vermelho" --> F["agent:implement"]:::run
@@ -246,11 +249,9 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-O update-branch também ajusta, sem marcador, arquivo da própria PR que a junção quebrou; aí o commit novo passa por review.
+O update-branch muda, cria, move ou apaga qualquer arquivo versionado que a junção exigir, inclusive `.github/`; menos `.git/`, segredos e fora do repositório. A PR lista o que mudou fora do conflito ([regra](agents/atualizacao-de-ramo.md)).
 
 PR em conflito, da Fábrica ou de worker (`pi/*`), anda na primeira rodada (relógio da VPS: 10 min). O `agent:implement` junta a main antes de abrir a PR; no conflito, a mesma sessão resolve e testa (`juntar.py`) ou abre com o motivo e `agent:update-branch`.
-
-PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Se a PR não mexe em `.github`, a pasta tem de ficar idêntica à da main. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
 
 Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 

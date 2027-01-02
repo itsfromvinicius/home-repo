@@ -104,7 +104,6 @@ jobs:
         if: steps.vaga.outputs.liberado
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: |
           gh label create "agent:in-progress" --color FBCA04 \
             --description "An agent is working on this right now" || true
@@ -428,6 +427,8 @@ jobs:
 
     env:
       JOB_STATUS: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
+      RELATO: ${{ needs.implement.outputs.relato }}
+      FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
 
     steps:
       - name: Checkout
@@ -446,31 +447,29 @@ jobs:
           python3 -m scripts.fabrica.resolvido conferir
 
       - name: Transition ticket
+        id: transicao
         if: always()
         env:
           JOB_STATUS: ${{ needs.implement.outputs.resolvido && steps.resolvido.outcome != 'success' && 'failure' || env.JOB_STATUS }}
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           BOT_TOKEN: ${{ github.token }}
-          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
         run: |
           if [ "$JOB_STATUS" = success ]; then
             python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" retirar agent:in-progress
           else
-            python3 -m scripts.fabrica.partida || python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
+            python3 -m scripts.fabrica.pergunta levar || python3 -m scripts.fabrica.partida || python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
           fi
 
       - name: Report back on the ticket
-        if: always()
+        if: always() && !steps.transicao.outputs.levada
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           JOB_STATUS: ${{ needs.implement.outputs.resolvido && steps.resolvido.outcome != 'success' && 'failure' || env.JOB_STATUS }}
           PROVA: ${{ steps.resolvido.outputs.prova }}
           FALTA: ${{ steps.resolvido.outputs.falta }}
           TEMPO: ${{ needs.implement.outputs.tempo }}
-          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
-          RELATO: ${{ needs.implement.outputs.relato }}
           PARCIAL: ${{ needs.implement.outputs.parcial }}
           PR_URL: ${{ needs.publish.outputs.url }}
           WORKFLOW_REFUSED: ${{ needs.publish.outputs.workflow_refused }}

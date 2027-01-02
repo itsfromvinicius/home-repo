@@ -114,7 +114,7 @@ Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. De
 
 - o commit anterior estava CLEAN (e, em arquivo de `DA_FABRICA`, de revisor independente);
 - o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head;
-- nenhum arquivo sem conflito difere da junção que o git faz sozinho. Ajuste ali ninguém leu: a PR segue para revisão.
+- a junção não traz código novo, ou o job `prova` viu teste que falha sem ele e passa com ele, e a mudança da PR continua inteira. Senão, a PR segue para revisão; se já teve duas, vai ao dono ([atualização](atualizacao-de-ramo.md)).
 
 Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Fora do pedido autorizado, arquivo de trava pede o `Sim do dono` no head novo.
 

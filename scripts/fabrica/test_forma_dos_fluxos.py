@@ -68,6 +68,19 @@ class Variavel(unittest.TestCase):
             (passo,) = [p for p in dados["jobs"][nome]["steps"] if comando in p.get("run", "")]
             self.assertLessEqual({"GH_REPO", "PR_NUMBER", "HEAD_SHA", "LEFT_SHA"}, {*geral, *passo["env"]})
 
+    def test_implementacao_nao_repete_no_passo_o_que_o_job_ja_da(self):
+        dados = yaml.safe_load((FLUXOS / "agent-implement.yml").read_text(encoding="utf-8"))
+        for nome, job in dados["jobs"].items():
+            geral = {**dados["env"], **job.get("env", {})}
+            for passo in job.get("steps", ()):
+                repetidas = [chave for chave, valor in passo.get("env", {}).items() if geral.get(chave) == valor]
+                with self.subTest(job=nome, passo=passo.get("name")):
+                    self.assertEqual([], repetidas)
+        self.assertEqual("${{ vars.FABRICA_FILA }}", dados["jobs"]["liberar"]["env"]["FABRICA_FILA"])
+        do_fim = dados["jobs"]["finish"]["env"]
+        self.assertEqual("${{ vars.FABRICA_DESTRAVA }}", do_fim.get("FABRICA_DESTRAVA"))
+        self.assertEqual("${{ needs.implement.outputs.relato }}", do_fim.get("RELATO"))
+
     def test_quem_conta_as_vagas_recebe_o_teto_e_a_chave_do_conserto(self):
         for arquivo, nome in (("agent-implement.yml", "liberar"), ("agent-promote-queued.yml", "promote")):
             job = yaml.safe_load((FLUXOS / arquivo).read_text(encoding="utf-8"))["jobs"][nome]

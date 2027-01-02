@@ -1,8 +1,7 @@
 "use strict";
 
-const doc = globalThis.document;
 const { criar, desenhar } = globalThis.visual;
-const { envio, comparar, notas, recibo, anotador, fim, marcas } = globalThis;
+const { envio, comparar, notas, recibo, anotador, fim, marcas, document: doc } = globalThis;
 const alvo = (id) => doc.getElementById(id);
 const TROCA_MS = 350;
 const MARCA_MS = 650;
@@ -441,6 +440,8 @@ function pintarFim() {
       respostas: respostas(),
       depois: estado.depois.size,
       esperam: estado.esperam,
+      teto: estado.teto,
+      reler: atualizar,
       lista: notasDoFim(),
       volta: estado.volta,
       conversa: estado.conversa,
@@ -553,8 +554,7 @@ async function atualizar(primeiro) {
   estado.semLista = false;
   recolherRecusadas();
   Object.assign(estado, {
-    faltam: lido.faltam,
-    esperam: lido.esperam,
+    ...fim.fila(lido, estado.depois),
     respondidas: lido.respondidas,
     volta: lido.volta || "",
     conversa: lido.conversa,

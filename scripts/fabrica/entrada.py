@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, selecao
+from scripts.fabrica import medidas_do_ticket
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
@@ -365,7 +366,9 @@ def ticket(ambiente):
     ):
         motivo = "a divisão não terminou ou a dependência ainda não foi mesclada"
     if not motivo:
-        Path("/tmp/ticket.md").write_text(texto, encoding="utf-8")
+        destino = Path("/tmp/ticket.md")
+        texto = medidas_do_ticket.anexar(texto, ambiente["GITHUB_REPOSITORY"], destino.parent)
+        destino.write_text(texto, encoding="utf-8")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(f"motivo={motivo}\n" if motivo else "liberado=sim\n")
 
