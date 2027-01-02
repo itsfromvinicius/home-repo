@@ -119,7 +119,7 @@ def observar(cliente, numero, head):
     return True
 
 
-def rodada(cliente, vistos, escrita=None):
+def rodada(cliente, vistos, escrita=None, guardar=lambda vistos: None):
     agora = time.time()
     config = configuracao(cliente)
     if config[MODO] not in ("observar", LIGADA):
@@ -138,16 +138,21 @@ def rodada(cliente, vistos, escrita=None):
             print(f"#{numero}: adiada ({erro})")
             repetida = vistos.get(str(numero), [None])[0] == chave
             vistos[str(numero)] = [chave, agora if repetida else 0]
+        guardar(vistos)
 
 
 def main():
     arquivo = Path(os.environ["STATE_DIRECTORY"]) / "vistos.json"
     vistos = json.loads(arquivo.read_text()) if arquivo.exists() else {}
     escrita = Cliente(os.environ) if os.environ.get("VPS_PERMITE_AGIR") == "sim" else None
-    rodada(Leitura(os.environ), vistos, escrita)
-    temporario = arquivo.with_suffix(".tmp")
-    temporario.write_text(json.dumps(vistos))
-    temporario.replace(arquivo)
+
+    def guardar(vistos):
+        temporario = arquivo.with_suffix(".tmp")
+        temporario.write_text(json.dumps(vistos))
+        temporario.replace(arquivo)
+
+    rodada(Leitura(os.environ), vistos, escrita, guardar)
+    guardar(vistos)
 
 
 if __name__ == "__main__":

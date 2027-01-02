@@ -1,10 +1,12 @@
 import copy
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from scripts.fabrica import comparar_vps, entrada, mescla_vps as vps, passo
+from scripts.fabrica.simulador import Interrompido
 from scripts.fabrica.test_passo import HEAD, VELHO, GitHub, simulado
 from scripts.freios.github_api import ErroDoGitHub
 
@@ -118,6 +120,19 @@ class Observacao(unittest.TestCase):
             except SystemExit:
                 self.fail("a recusa da #12 derrubou a rodada")
         self.assertEqual([12, 13], [chamada.args[1] for chamada in observar.call_args_list])
+
+    def test_rodada_cortada_pelo_tempo_guarda_as_prs_ja_vistas(self):
+        self.duas_prs()
+        pasta = self.enterContext(tempfile.TemporaryDirectory())
+        vps.os.environ.update(STATE_DIRECTORY=pasta, VPS_PERMITE_AGIR="")
+        with (
+            patch.object(vps, "Leitura", return_value=self.api),
+            patch.object(vps, "observar", side_effect=[True, Interrompido, True, True]) as observar,
+        ):
+            with self.assertRaises(Interrompido):
+                vps.main()
+            vps.main()
+        self.assertEqual([12, 13, 13], [chamada.args[1] for chamada in observar.call_args_list])
 
     def test_sem_sim_para_mudar_a_trava(self):
         self.api.recursos["pulls/12/files"] = [{"filename": "scripts/fabrica/passo.py"}]
