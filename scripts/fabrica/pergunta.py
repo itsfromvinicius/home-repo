@@ -27,7 +27,7 @@ def texto(perguntas, url, fila_ligada):
     volta = (
         "a Fábrica recoloca a tarefa na fila em até 10 minutos."
         if fila_ligada == porteiro.LIGADA
-        else "depois ponha `agent:implement`: a fila está desligada."
+        else "depois tire `needs-a-human` e ponha `agent:implement`: a fila está desligada."
     )
     return (
         f"{MARCA}\nO implementador parou antes de construir, porque falta uma decisão. Nada foi mudado.\n\n"

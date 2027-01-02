@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import runpy
 import sys
 import unittest
@@ -7,7 +8,7 @@ import warnings
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import fila, laudo, pergunta
+from scripts.fabrica import estado, fila, laudo, pergunta
 from scripts.freios import github_api
 from scripts.freios.github_api import ErroDoGitHub
 
@@ -100,6 +101,11 @@ class Levar(unittest.TestCase):
     def test_sem_fila_o_comentario_pede_a_etiqueta(self):
         self.assertIn("agent:implement", pergunta.texto([("A?", "um")], "url", ""))
         self.assertNotIn("agent:implement", pergunta.texto([("A?", "um")], "url", "ligada"))
+
+    def test_seguir_a_instrucao_sem_fila_reserva_a_tarefa(self):
+        dito = pergunta.texto([("A?", "um")], "url", "")
+        ficou = {"agent:implement"} | ({"needs-a-human"} - set(re.findall(r"tire `([^`]+)`", dito)))
+        self.assertEqual("agent:in-progress", estado.trocar(ficou, estado.ATIVA, lambda *_: None))
 
     def test_saida_do_comando_avisa_o_fluxo(self):
         for levou, codigo in ((True, 0), (False, 1)):
