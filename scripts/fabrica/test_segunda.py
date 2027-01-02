@@ -127,7 +127,10 @@ class Segunda(unittest.TestCase):
 
     def test_pedido_de_segunda_de_quem_nao_escreve_no_repo_nao_vale(self):
         alheio = {"body": f"<!-- fabrica:segunda {NOVO} -->", "author_association": "NONE"}
-        self.assertIn("sem motivo", self.depois_da_primeira([], [], alheio))
+        for comentarios, revisoes in (([alheio], []), ([], [alheio])):
+            with self.subTest(revisoes=revisoes):
+                api = GitHub(NOVO, [parecer(LIDO), *comentarios], {LIDO: [], NOVO: []}, revisoes)
+                self.assertIn("sem motivo", str(teto(api, LIDO)))
 
     def test_admissao_escreve_o_motivo_em_uma_linha(self):
         api = GitHub(NOVO, [parecer(LIDO)], {LIDO: [], NOVO: [arquivo("scripts/x.py", "+c")]})
