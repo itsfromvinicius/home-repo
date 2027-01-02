@@ -116,6 +116,12 @@ class Codigo(Caso):
         self.assertNotIn(ARMA, chamadas)
         self.assertEqual(1, len(self.api.revisoes))
 
+    def test_texto_junto_de_codigo_continua_sendo_codigo(self):
+        self.preparar(DuasGastas("docs/x.md", "scripts/x.py"))
+        chamadas = self.rodar()
+        self.assertEqual(["agent:implement"], self.etiquetas(chamadas))
+        self.assertNotIn(ARMA, chamadas)
+
     def test_tentativas_gastas_param_pela_prova_e_sem_mescla(self):
         self.preparar(DuasGastas("scripts/x.py"))
         self.api.execucoes["agent-implement-pr.yml"] = ["success"] * 2
