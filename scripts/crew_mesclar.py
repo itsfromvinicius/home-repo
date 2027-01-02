@@ -265,15 +265,24 @@ def alvo_de(texto):
     return crew.module("crew_etapas").alvo_de("%s#%s" % (REPO_PADRAO, numero.group(1)) if numero else texto)
 
 
-def conferir_pedido(ficha, sha):
+def tirar_do_rascunho(ficha, pr, emergencia):
+    execucao = crew.module("crew_em_execucao")
+    etiquetas = {item["name"] for item in pr.get("labels") or []}
+    achado = execucao.recusa((ficha["slug"], ficha["numero"]), execucao.pelo_gh, etiquetas)
+    execucao.conferir(ficha["pr"], emergencia, achado)
+    if gh(ficha, "ready").returncode != 0:
+        raise Fail(PASSO, "não consegui tirar %s do rascunho" % ficha["pr"])
+
+
+def conferir_pedido(ficha, sha, emergencia=None):
     if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
         raise Fail(PASSO, "dê o SHA inteiro (40 letras) do commit que você conferiu")
     pr = ler(ficha)
     fim = fim_da_pr(ficha, pr)
     if fim:
         raise Fail(PASSO, "%s: %s" % (ficha["pr"], fim))
-    if pr.get("isDraft") and gh(ficha, "ready").returncode != 0:
-        raise Fail(PASSO, "não consegui tirar %s do rascunho" % ficha["pr"])
+    if pr.get("isDraft"):
+        tirar_do_rascunho(ficha, pr, emergencia)
 
 
 def cancelar(alvo):
@@ -305,7 +314,7 @@ def comando(a):
         chefe=crew.module("crew_chefes").quem_sou(),
     )
     crew.module("crew_ditado").mesclar(a, alvo)
-    conferir_pedido(ficha, a.sha)
+    conferir_pedido(ficha, a.sha, getattr(a, "mesmo_em_execucao", None))
     os.makedirs(pasta(), exist_ok=True)
     with trancado():
         gravar(arquivo, ficha)
@@ -324,4 +333,5 @@ def registrar(sub):
     s.add_argument("sha", nargs="?", help="o commit conferido, inteiro; se a branch mudar, não junta")
     s.add_argument("--cancelar", action="store_true", help="desiste de um pedido que ainda não foi juntado")
     crew.module("crew_ditado").argumentos(s)
+    crew.module("crew_em_execucao").argumento(s)
     s.set_defaults(fn=comando)
