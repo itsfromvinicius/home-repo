@@ -16,6 +16,23 @@ class Leitura(unittest.TestCase):
         for nome in (".env.example", "a/.env.prod.sample", "chave.py", "environment.md"):
             self.assertFalse(escrita.e_segredo_pelo_nome(nome), nome)
 
+    def recusa_do_diff(self, sinal, texto):
+        antes = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -0,0 +1 @@\n+x\n"
+        try:
+            escrita.exigir_sem_segredo(f"{antes}diff --git a/b.py b/b.py\n@@ -1 +1 @@\n{sinal}{texto}")
+        except escrita.Recusa as erro:
+            return str(erro)
+        return ""
+
+    def test_linha_que_imita_o_cabecalho_do_diff_tambem_e_conferida(self):
+        chave = "token = 'ghp_" + "a1B2" * 9 + "'"
+        for texto in (chave, f"++ {chave}", f"@@ {chave}", f"diff --git {chave}"):
+            with self.subTest(texto=texto[:5]):
+                self.assertIn("arquivo `b.py` barrado", self.recusa_do_diff("+", texto))
+
+    def test_segredo_que_sai_do_arquivo_nao_barra(self):
+        self.assertEqual(self.recusa_do_diff("-", "token = 'ghp_" + "a1B2" * 9 + "'"), "")
+
     def test_leitura_recusa_pasta_trocada_por_link(self):
         (self.temp / "real").mkdir()
         (self.temp / "real/a").write_text("x", encoding="utf-8")

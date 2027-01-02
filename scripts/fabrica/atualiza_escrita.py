@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -161,12 +162,20 @@ def gravar(item, dados):
         destino.chmod(0o755 if item["modo"] == "100755" else 0o644)
 
 
-def exigir_sem_segredo(diff):
-    nome = ""
+def linhas_do_diff(diff):
+    nome, no_trecho = "", False
     for linha in diff.split("\n"):
-        if linha.startswith("+++ "):
-            nome = linha[6:]
-        elif linha.startswith("+") and (tipo := achar_na_linha(linha[1:])):
+        if linha.startswith("diff --git "):
+            nome, no_trecho = re.split(r' "?b/', linha)[-1].rstrip('"'), False
+        elif linha.startswith("@@"):
+            no_trecho = True
+        elif no_trecho and linha[:1] in ("+", "-"):
+            yield nome, linha[0], linha[1:]
+
+
+def exigir_sem_segredo(diff):
+    for nome, sinal, texto in linhas_do_diff(diff):
+        if sinal == "+" and (tipo := achar_na_linha(texto)):
             recusar(nome, f"parece {tipo} (segredo não entra)")
 
 
