@@ -80,7 +80,7 @@ def proximo(api, filha, autor):
         return "fechar", resposta
     if tipo not in PEDIDOS or resposta:
         return None if any(AVISO in c["body"] for c in nossos) else ("avisar", NOMES[tipo])
-    if filha["assignees"] or marcas & estado.ESTADOS or resultado(api.repositorio, n, comentarios, tipo):
+    if filha["assignees"] or marcas & estado.ABERTOS or resultado(api.repositorio, n, comentarios, tipo):
         return None
     return reservar(api, n, tipo, nossos)
 

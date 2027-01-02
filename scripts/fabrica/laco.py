@@ -15,6 +15,7 @@ SEM_PARECER = 3
 PUBLICA = {"agent-review.yml": "Post the verdict on the pull request", "agent-implement-pr.yml": "Push the fixes"}
 Rodada = collections.namedtuple("Rodada", "head publicada")
 OCUPADA = {"agent:queued", "agent:review", "agent:implement", "agent:in-progress", "agent:blocked", "needs-a-human"}
+OCUPADA |= {"fabrica:espera-conserto"}
 
 
 def situacao(check):

@@ -161,7 +161,8 @@ class SpecDoMapa(unittest.TestCase):
         self.assertNotIn(spec_do_mapa.ETIQUETA, [um["name"] for um in github.issues[0]["labels"]])
 
     def test_etapa_em_aberto_no_mapa_e_recusada_com_motivo(self):
-        for rotulo in ("needs-a-human", "agent:in-progress", "agent:queued", "agent:blocked", "agent:explore"):
+        estados = ("needs-a-human", "agent:in-progress", "agent:queued", "agent:blocked", "agent:explore")
+        for rotulo in (*estados, "fabrica:espera-conserto"):
             with self.subTest(rotulo=rotulo):
                 self.assert_recusa(GitHub(rotulos=("wayfinder:map", rotulo)), "etapa em aberto", rotulo)
 
