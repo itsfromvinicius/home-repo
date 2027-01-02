@@ -282,3 +282,14 @@ class Base(unittest.TestCase):
         git("-c", "user.name=a", "-c", "user.email=a@b.c", "merge", "-q", "--no-edit", "main")
         base = conserto.com_a_principal(revisado, commit("da-pessoa"))
         self.assertEqual(["a", "da-principal", "revisado"], git("ls-tree", "--name-only", base).split())
+
+    def test_commit_revisado_que_saiu_do_ramo_e_buscado_antes_de_medir(self):
+        revisado, pedidos = "a" * 40, []
+
+        def git(*args):
+            pedidos.append(args)
+            return {"merge-base": "b" * 40, "merge-tree": "c" * 40}.get(args[0], "")
+
+        with patch.object(conserto, "git", git):
+            conserto.com_a_principal(revisado, "d" * 40)
+        self.assertIn(("fetch", "--quiet", "--no-tags", "origin", revisado), pedidos)

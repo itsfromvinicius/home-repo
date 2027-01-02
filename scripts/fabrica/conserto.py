@@ -300,6 +300,8 @@ def base_da_pessoa(ambiente):
 def com_a_principal(revisado, ponta):
     principal = git("merge-base", "refs/remotes/origin/main", ponta).strip()
     try:
+        if not git("rev-list", "--ignore-missing", "--max-count=1", revisado):
+            git("fetch", "--quiet", "--no-tags", "origin", revisado)
         arvore = git("merge-tree", "--write-tree", "-X", "ours", revisado, principal).split()[0]
     except subprocess.CalledProcessError:
         return revisado
