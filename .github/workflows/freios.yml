@@ -5,12 +5,14 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
+  schedule:
+    - cron: "23 9 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: freios-${{ github.event.pull_request.number || github.ref }}
+  group: freios-${{ github.event.pull_request.number || (github.event_name == 'schedule' && 'diaria') || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -114,8 +116,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      navegador: ${{ steps.cobertura.outputs.navegador }}
-      robo: ${{ steps.cobertura.outputs.robo }}
+      navegador: ${{ steps.verde_navegador.outputs.cache-hit == 'true' && 'nao' || steps.cobertura.outputs.navegador }}
+      robo: ${{ steps.verde_robo.outputs.cache-hit == 'true' && 'nao' || steps.cobertura.outputs.robo }}
+      navegador_marca: ${{ steps.cobertura.outputs.navegador_marca }}
+      robo_marca: ${{ steps.cobertura.outputs.robo_marca }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -128,6 +132,46 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 -m scripts.freios.navegador | tee -a "$GITHUB_OUTPUT"
+      - name: Na main, o conteúdo que o navegador cobre já passou?
+        id: verde_navegador
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .verde
+          key: verde-navegador-${{ steps.cobertura.outputs.navegador_marca }}
+          lookup-only: true
+      - name: Na main, o conteúdo que o robô cobre já passou?
+        id: verde_robo
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .verde
+          key: verde-robo-${{ steps.cobertura.outputs.robo_marca }}
+          lookup-only: true
+      - name: Dizer o que já tinha passado
+        env:
+          NAVEGADOR: ${{ steps.verde_navegador.outputs.cache-hit }}
+          ROBO: ${{ steps.verde_robo.outputs.cache-hit }}
+        run: echo "já passou com este conteúdo e não roda de novo; navegador=${NAVEGADOR:-nao} robô=${ROBO:-nao}"
+
+  verde:
+    name: Anotar o que passou na main
+    needs: [selecao, navegador, robo]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.selecao.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo verde > .verde
+      - if: needs.navegador.result == 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .verde
+          key: verde-navegador-${{ needs.selecao.outputs.navegador_marca }}
+      - if: needs.robo.result == 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .verde
+          key: verde-robo-${{ needs.selecao.outputs.robo_marca }}
 
   testes:
     name: Testes (${{ matrix.parte }} de 5)
