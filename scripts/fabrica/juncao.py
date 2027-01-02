@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from time import sleep
 
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica import rigor
 from scripts.fabrica.atualiza_git import ajustes_extras
 from scripts.freios.github_api import Cliente, ler_pr, ler_prova
@@ -97,4 +98,4 @@ def registrar(ambiente):
 
 
 if __name__ == "__main__":
-    registrar(dict(os.environ))
+    registrar(dict(rt.entrar(os.environ)))

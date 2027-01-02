@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import estado, prova_pedida, reserva_pr, ultima_revisao
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
@@ -230,4 +231,4 @@ def main(ambiente):
 
 
 if __name__ == "__main__":
-    sys.exit(main(dict(os.environ)))
+    sys.exit(main(dict(rt.entrar(os.environ))))

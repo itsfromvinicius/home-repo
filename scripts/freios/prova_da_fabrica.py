@@ -1,6 +1,6 @@
 import re
 
-from scripts.freios.execucao_da_pr import da_proposta
+from scripts.freios.execucao_da_pr import cliente_da_fabrica, da_proposta
 from scripts.freios.graves import grave
 from scripts.freios.registro_texto import linhas_que_valem, valores_de, valores_distintos
 
@@ -60,21 +60,22 @@ def ler(cliente, numero, dados):
     if not grave(nomes):
         return None
     execucao, fluxo = execucao_citada(dados["registros"], dados["head"])
-    original = cliente.pedir("GET", f"actions/runs/{execucao}") if execucao else {}
+    fabrica = cliente_da_fabrica(cliente)
+    original = fabrica.pedir("GET", f"actions/runs/{execucao}") if execucao else {}
     if any(nome.startswith(DA_PROPRIA_PR) for nome in nomes) and not rodou_da_principal(original):
         return None
     lida = da_proposta(original)
     if lida.get("path") != fluxo:
         return None
     if fluxo == JUNCAO:
-        return da_juncao(cliente, execucao, lida, f"Factory merge #{numero} {dados['head']}")
+        return da_juncao(fabrica, execucao, lida, f"Factory merge #{numero} {dados['head']}")
     if not da_pr(lida, numero):
         return None
     conserto = fluxo == CONSERTO
     lida_no_head = conserto or lida.get("head_sha") == dados["head"]
     if not lida_no_head and not so_o_revisor_andou(cliente, lida.get("head_sha"), dados):
         return None
-    jobs = cliente.pedir("GET", f"actions/runs/{execucao}/jobs?per_page=100")["jobs"]
+    jobs = fabrica.pedir("GET", f"actions/runs/{execucao}/jobs?per_page=100")["jobs"]
     if conserto:
         return COMPLETA if selada(jobs, dados["head"]) else None
     return marcada(jobs)

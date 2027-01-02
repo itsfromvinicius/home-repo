@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from scripts.fabrica import prova_pedida, registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.entrega import git, mexidos_no_conserto
 from scripts.fabrica.observador import Alvo, executar
 from scripts.freios import sim_no_pedido
@@ -252,4 +253,4 @@ def medir(ambiente):
 
 
 if __name__ == "__main__":
-    {"medir": medir, "avisar": avisar, "decidir": decidir}[sys.argv[1]](dict(os.environ))
+    {"medir": medir, "avisar": avisar, "decidir": decidir}[sys.argv[1]](dict(rt.entrar(os.environ)))
