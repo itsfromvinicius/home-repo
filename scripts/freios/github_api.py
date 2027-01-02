@@ -1,3 +1,4 @@
+import copy
 import http.client
 import json
 import os
@@ -48,6 +49,11 @@ class Cliente:
         self.base = env.get("GITHUB_API_URL") or "https://api.github.com"
         self.repositorio = env["GITHUB_REPOSITORY"]
         self.token = token_do_ambiente(env)
+
+    def em(self, repositorio):
+        outro = copy.copy(self)
+        outro.repositorio = repositorio
+        return outro
 
     def cabecalhos(self):
         cabecalhos = {"Accept": "application/vnd.github+json", "Content-Type": "application/json"}

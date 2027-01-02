@@ -374,7 +374,11 @@ jobs:
       - name: Stop when nothing was fixed
         env:
           LEFT_SHA: ${{ steps.receive.outputs.head }}
-        run: test "$LEFT_SHA" != "$HEAD_SHA"
+        run: |
+          if [ "$LEFT_SHA" = "$HEAD_SHA" ]; then
+            python3 -m scripts.fabrica.motivo imprimir /tmp/delivery/pr-reply.md || true
+            exit 1
+          fi
 
   conferir:
     needs: publish
@@ -416,8 +420,6 @@ jobs:
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.numero }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head }}
           LEFT_SHA: ${{ needs.publish.outputs.ponta }}
           RESULTADO: ${{ needs.conferir.outputs.resultado }}
         run: python3 -m scripts.fabrica.observador relatar
@@ -469,10 +471,7 @@ jobs:
       - id: decidir
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-          GH_REPO: ${{ github.repository }}
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.numero }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head }}
           LEFT_SHA: ${{ needs.publish.outputs.publicado }}
           MEDIDOS: ${{ needs.provar.outputs.medidos }}
         run: python3 -m scripts.fabrica.conserto decidir

@@ -139,6 +139,13 @@ def _do_arquivo(item):
     return f"{item['arquivo']}, linhas {linhas}{total}; testes ({len(item['testes'])}): {nomes or 'nenhum'}"
 
 
+def _de_fora(item):
+    motivos = {}
+    for teste, motivo in sorted(item.get("fora", {}).items()):
+        motivos.setdefault(motivo, []).append(teste)
+    return [f"  de fora ({motivo}): {', '.join(testes)}" for motivo, testes in motivos.items()]
+
+
 def _nota_da_parte(nome, itens, mutantes):
     arquivos = {item["arquivo"] for item in itens}
     da_parte = [m for m in mutantes if m["arquivo"] in arquivos]
@@ -189,7 +196,7 @@ def _do_mutante(mutante, titulo):
 def texto(dados):
     linhas = [f"Mutação só nas linhas mudadas contra {dados['base'][:10]}"]
     for item in dados["arquivos"]:
-        linhas += [_do_arquivo(item), *_da_repeticao(item)]
+        linhas += [_do_arquivo(item), *_de_fora(item), *_da_repeticao(item)]
     linhas += _nota(dados) + _notas_das_partes(dados)
     for mutante in dados["mutantes"]:
         if mutante["estado"] == "vivo":

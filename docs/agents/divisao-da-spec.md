@@ -54,4 +54,6 @@ Se a spec mudou durante a publicação, confira as tarefas existentes. O GitHub 
 
 Para construir, peça separadamente na **filha**. Na fila e na admissão direta, vale a mesma [prova da cadeia](fechar-cadeia.md): o último fechamento da dependência deve vir da PR com `Closes`, mesclada na `main`, com origem e destino neste repositório. A dependente também anda quando a dependência está fechada como concluída e tem, na linha do tempo, uma PR da Fábrica do ramo dela mesclada na `main`, mesmo com `Refs`, ou quando a dependência segue aberta e a entrega dela na `main` declara `Entrega: falta só a prova` (`docs/fabrica-mapa.md`, quadro 1D); nada disso fecha a cadeia. Fechar à mão sem essa PR, abrir uma PR ou remover a relação não libera a dependente.
 
+Quando a fila recusa um pedido por algo que não se resolve sozinho (título `#N · M:` sem registro, plano que mudou, vínculo inválido, dependência fechada sem entrega), ela comenta na issue, uma vez por motivo, o que fazer. O log da fila diz o motivo de cada pedido que ficou de fora; espera por vaga, hora ou dependência aberta não gera esse comentário.
+
 Ensaio sem publicar: `python -m unittest scripts.fabrica.test_mapa_ate_entrega scripts.fabrica.test_escopo_spec scripts.fabrica.test_divisao scripts.fabrica.test_retomada_spec`.

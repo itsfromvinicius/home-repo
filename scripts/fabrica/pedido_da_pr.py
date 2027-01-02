@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import estado, porteiro
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente
 
 ETIQUETA = {"agent-review.yml": "agent:review", "agent-implement-pr.yml": "agent:implement"}
@@ -95,4 +96,4 @@ def conferir(ambiente):
 
 
 if __name__ == "__main__":
-    sys.exit(conferir(dict(os.environ)))
+    sys.exit(conferir(dict(rt.entrar(os.environ))))

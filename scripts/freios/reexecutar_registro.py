@@ -57,6 +57,7 @@ def antigos(cliente, head, verde):
 
 
 def main(env):
+    env = {**env, "GITHUB_REPOSITORY": env.get("REPO_DE_TRABALHO") or env.get("GITHUB_REPOSITORY")}
     if env.get("VERDE") and re.fullmatch("[0-9a-f]{40}", env.get("HEAD", "")):
         antigos(Cliente(env), env["HEAD"], int(env["VERDE"]))
         return 0

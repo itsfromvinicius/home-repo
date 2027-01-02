@@ -297,6 +297,13 @@ class Fluxo(Repositorio):
             self.assertEqual(0, feito)
         return log.read_text()
 
+    def test_a_prova_cita_o_commit_do_repo_de_trabalho(self):
+        script = comando("finish", "Check that main already has the fix")
+        dita = f"{self.conserto} scripts.test_certo"
+        for pedido, esperado in (({"REPO_DE_TRABALHO": "a/c"}, "a/c"), ({}, "a/b")):
+            _, provas = self.rodar(script, RESOLVIDO=dita, GH_REPO="a/b", GITHUB_REPOSITORY="a/b", **pedido)
+            self.assertIn(f"https://github.com/{esperado}/commit/{self.conserto}", provas.get("prova", ""))
+
     def test_1253_fecha_com_a_prova_e_nao_bloqueia(self):
         texto = RELATO_DA_1253 + f"Já resolvido: {self.conserto}\nTeste: scripts.test_certo\n"
         codigo, saidas = self.depois_do_agente(texto)

@@ -105,7 +105,7 @@ def pendencias(mapa, em_curso=False):
         if estado.ATIVA not in rotulos:
             return ["a reserva da geração foi retirada"]
         rotulos.remove(estado.ATIVA)
-    return [f"etapa em aberto no mapa: {nome}" for nome in sorted(estado.ESTADOS & rotulos)]
+    return [f"etapa em aberto no mapa: {nome}" for nome in sorted(estado.ABERTOS & rotulos)]
 
 
 def filhas_abertas(filhas):

@@ -212,6 +212,8 @@ class InicioAutomatico(unittest.TestCase):
         for numero in (1, 9):
             self.assertFalse(assinatura.por_comecar(filha, numero))
         self.assertFalse(assinatura.por_comecar(dict(filha, body="Manual"), 2))
+        espera = [{"name": "fabrica:espera-conserto"}]
+        self.assertFalse(assinatura.por_comecar(dict(filha, labels=espera), 2))
 
     def test_recibo_malformado_nao_derruba_nem_esconde_o_valido(self):
         for corpo in ("nada", "[]", "{}", '{"id": []}', json.dumps(dict(self.recibo(), signature="á"))):

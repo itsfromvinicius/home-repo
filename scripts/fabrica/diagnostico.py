@@ -5,7 +5,8 @@ import subprocess
 import sys
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, estado, laco, paradas, rigor, travas
+from scripts.fabrica import entrada, estado, laco, motivo, paradas, rigor, travas
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios import execucao_da_pr, saida_utf8
 from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -305,7 +306,7 @@ def sem_commit(execucao, textos):
     if not prova and "Stop when nothing was fixed" in execucao.passos:
         prova = "o passo Stop when nothing was fixed falhou"
     if prova:
-        return Diagnostico(SEM_COMMIT, "sem-commit", prova)
+        return Diagnostico(SEM_COMMIT, motivo.chave(textos), prova)
 
 
 PESSOA_ANTES_DO_AUTOMATICO = (
@@ -334,7 +335,7 @@ def diagnosticar(execucao):
 
 
 def ramo_em_dia(dados, gh):
-    repo = "repos/{owner}/{repo}"
+    repo = rt.caminho_da_fabrica()
     try:
         na_hora = f"{repo}/commits?sha=main&per_page=1&until={dados['createdAt']}"
         principal = gh("api", na_hora, "--jq", ".[0].sha").strip()
@@ -349,7 +350,7 @@ def avisos_dos_cancelados(jobs, gh):
     for job in jobs:
         if job.get("conclusion") == "cancelled":
             try:
-                lidos = gh("api", f"repos/{{owner}}/{{repo}}/check-runs/{job['databaseId']}/annotations")
+                lidos = gh("api", f"{rt.caminho_da_fabrica()}/check-runs/{job['databaseId']}/annotations")
             except subprocess.CalledProcessError:
                 continue
             avisos += [item["message"] for item in json.loads(lidos)]
@@ -358,6 +359,7 @@ def avisos_dos_cancelados(jobs, gh):
 
 def ler(numero, tentativa=None, gh=estado.gh, registro=None):
     alvo = ["run", "view", str(numero)] + (["--attempt", str(tentativa)] if tentativa else [])
+    alvo += rt.alvo_da_fabrica()
     dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs,displayTitle"))
     passos = frozenset(
         passo["name"] for job in dados["jobs"] for passo in job["steps"] if passo["conclusion"] == "failure"
