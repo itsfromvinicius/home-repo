@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import prova_pedida, registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
+from scripts.fabrica import prova_de_tela, prova_pedida, registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.entrega import git, mexidos_no_conserto
 from scripts.fabrica.observador import Alvo, executar
@@ -26,7 +26,7 @@ from scripts.freios.registro_texto import valores_de
 ENTREGA = Path("/tmp/delivery/pr-reply.md")
 LINHA = re.compile(r"^- Achado (\d+):")
 FECHADO = re.compile(r"^- Achado \d+: fechado \| Commit: ([0-9a-f]{7,40}) \| (Teste|Prova): (\S.*)$")
-TESTE = re.compile(r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+")
+TESTE = re.compile(f"{prova_pedida.DE_PYTHON}|{prova_pedida.DE_TELA}")
 MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
@@ -66,6 +66,8 @@ def testes_citados(fechos):
 
 def falhava_e_passa(teste, inicial, ponta):
     try:
+        if "/" in teste:
+            return prova_de_tela.falhava_e_passa(teste, inicial, ponta)
         antes = executar(inicial, "", Alvo(teste, ponta))[1]
         return antes == "asserção" and executar(ponta, "", Alvo(teste, ponta))[1] == "passou"
     except subprocess.CalledProcessError:
@@ -75,8 +77,11 @@ def falhava_e_passa(teste, inicial, ponta):
 def medir_prova(teste, base, ponta):
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as eco:
         try:
-            antes = executar(base, "", Alvo(teste, ponta, eco))[1]
-            depois = executar(ponta, "", Alvo(teste, ponta, eco))[1]
+            if "/" in teste:
+                antes, depois = prova_de_tela.medir(teste, base, ponta, eco)
+            else:
+                antes = executar(base, "", Alvo(teste, ponta, eco))[1]
+                depois = executar(ponta, "", Alvo(teste, ponta, eco))[1]
         except subprocess.CalledProcessError:
             antes = depois = "erro"
         eco.seek(0)
@@ -169,10 +174,14 @@ def registrar(ambiente, registro, provas=""):
         raise registro_do_revisor.Recusa("o registrador não confirmou a publicação")
 
 
+def de_teste_da_suite(ponta, nome):
+    return ultima_revisao.de_teste(nome) or (ultima_revisao.de_tela(nome) and prova_de_tela.roda_na_suite(ponta, nome))
+
+
 def recusar_fora_do_teste(ambiente):
     cliente, numero, head = Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"]
     mexidos = mexidos_no_conserto(head, ambiente["LEFT_SHA"])
-    fora = [nome for nome in mexidos if not ultima_revisao.de_teste(nome)]
+    fora = [nome for nome in mexidos if not de_teste_da_suite(ambiente["LEFT_SHA"], nome)]
     if not fora:
         return False
     dados = ler_pr(cliente, numero)

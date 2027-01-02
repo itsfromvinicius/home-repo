@@ -91,7 +91,7 @@ the PR link so the merge closes the issue. Otherwise write no `Entrega:` line.
 ## Proof request
 
 When /tmp/pr-feedback.md has a `## Proof request` section, a dangerous change has
-no proof yet. Change only `scripts/**/test_*.py` files: the factory publishes
+no proof yet. Change only `scripts/**/test_*.py` files, or the screen test files described below: the factory publishes
 nothing when the delivery touches any other file, and that spends one of the two
 attempts. When the test shows a defect, do not fix it; describe it in the reply. Build the scenario of the verdict (`Se estiver errada: ...`) as one
 test, following the reproduction step of `.agents/skills/diagnosing-bugs/SKILL.md`:
@@ -104,6 +104,13 @@ skip), and on your commit it must pass. Every pull request will run it. Add to t
 ```
 - Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
 ```
+
+A screen change (JS, TS, HTML or CSS) is proved the same way, by a test file the suite already
+runs: `.sandcastle/agent-workflows/**/*.test.ts`, or a `.test.cjs`/`.test.mjs` under `scripts/` that
+a `test_*.py` in the same folder or one above runs with `node --test`. A browser test in `scripts/**/test_*.py` counts too, and is the
+way to prove a CSS-only change: measure it in the real browser and assert with an `assert` method (a
+timeout is not an assertion, a skip does not count). For a JS or TS test file the line is its path:
+`- Prova: Teste: .sandcastle/agent-workflows/review/diff-lines.test.ts`.
 
 Always leave a commit: when no file needs to change, use `git commit --allow-empty`.
 A previous attempt in that section shows why it failed and the output; fix that.
@@ -118,7 +125,7 @@ the verdict gave it, in exactly one of these forms:
 ```
 
 The commit is one you made in this run. A finding with danger 4 or 5
-closes only with `Teste`: a `unittest` that fails by assertion on the commit you received and passes
+closes only with `Teste`: a `unittest`, or the path of a screen test file described above, that fails by assertion on the commit you received and passes
 on your last one; the factory runs it on both. A finding refused, or without its
 line, sends the pull request to a second review, and there is never a third; a security
 finding goes to the chief instead. Never
