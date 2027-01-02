@@ -208,6 +208,16 @@ class Painel(VoltaCase):
         self.assertIn(aviso, corpo)
         self.assertEqual(1, corpo.count("aviso-entrada"))
 
+    def test_entrega_sem_volta_que_da_para_abrir_tambem_diz_como_desfazer(self):
+        self.pedido()
+        corpo_da_pr = "Closes #11\n\nDoor: one-way\nDesfazer: ligar <de novo>.\n\n## Summary\n\nTestar: /volta\n"
+        self.gh.entregar(11, body=corpo_da_pr)
+        self.gh.entregar(12)
+        pronto = self.painel().split('id="pronto"')[1].split("</section>")[0]
+        aviso = '<p class="aviso-entrada">Entrou sem volta. Como desfazer: ligar &lt;de novo&gt;.</p>'
+        self.assertIn("<b>Servidor que se atualiza</b>%s<a" % aviso, pronto)
+        self.assertEqual(1, pronto.count("aviso-entrada"))
+
     def test_issue_fechada_a_mao_nao_conta_nem_deixa_dizer_tudo(self):
         self.pedido()
         self.gh.entregar(11)
