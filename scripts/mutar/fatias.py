@@ -20,6 +20,9 @@ def _sem_repetir(partes, chave):
 def _juntar_arquivo(versoes):
     medida = next((v for v in versoes if v["no_arquivo"] is not None), versoes[0])
     item = medida | {"nas_linhas": sum(v["nas_linhas"] for v in versoes)}
+    fora = {teste: motivo for v in versoes for teste, motivo in v.get("fora", {}).items()}
+    if fora:
+        item |= {"fora": fora, "testes": [t for t in item["testes"] if t not in fora]}
     repeticoes = [v["repeticao"] for v in versoes if "repeticao" in v]
     if repeticoes:
         item["repeticao"] = {

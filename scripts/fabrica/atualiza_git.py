@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from scripts.fabrica import juntar_listas
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.entrega import github_diferente
 from scripts.fabrica.porteiro import caminho_seguro
 
@@ -102,6 +103,26 @@ def em_github(caminhos):
     return [nome for nome in caminhos if nome.split("/")[0] == ".github"]
 
 
+def ajustes_extras(head, base, novo):
+    _, automatica, conflitos = juncao_automatica(head, base)
+    mudados = lista_z("diff", "--name-only", "--no-renames", "--no-ext-diff", automatica, novo)
+    return sorted(set(mudados) - set(conflitos))
+
+
+def ajustaveis(head, base, conflitos):
+    modos = {}
+    for item in lista_z("ls-files", "-s"):
+        dados, caminho = item.split("\t", 1)
+        modos[caminho] = dict.fromkeys(("2", "3"), dados.split()[0])
+    da_pr = lista_z("diff", "--name-only", "--no-renames", f"{base}...{head}")
+    livres = (nome for nome in da_pr if nome not in conflitos)
+    return [nome for nome in livres if not motivo_nao_gravavel(nome, modos.get(nome, {}))]
+
+
+def liberados(estado):
+    return estado["conflitos"] + estado["ajustaveis"]
+
+
 def conferir(head, base, novo):
     if git("show", "-s", "--format=%P", novo) != f"{head} {base}":
         raise Recusa("o resultado não é um único merge do head com a principal")
@@ -150,7 +171,7 @@ def abrir_pasta_do_agente(estado):
     git("-C", str(pasta), "init", "-q")
     git("-C", str(pasta), "commit", "-q", "--allow-empty", "-m", "base", env={**os.environ, **IDENTIDADE})
     (pasta / "package.json").write_text("{}\n", encoding="utf-8")
-    travar(pasta / "pr", estado["conflitos"])
+    travar(pasta / "pr", liberados(estado))
 
 
 def retrato(pasta):
@@ -180,11 +201,11 @@ def ler_arquivo_comum(caminho, nome):
 
 def resolucoes(estado):
     pasta = Path(estado["pasta_do_agente"]) / "pr"
-    antes, depois, conflitos = estado["retrato"], retrato(pasta), estado["conflitos"]
+    antes, depois, abertos = estado["retrato"], retrato(pasta), liberados(estado)
     mudados = {nome for nome in antes.keys() | depois.keys() if antes.get(nome) != depois.get(nome)}
-    if fora := sorted(mudados - set(conflitos)):
+    if fora := sorted(mudados - set(abertos)):
         raise Recusa(f"o agente mudou arquivo fora do conflito: {citar(fora)}")
-    for nome in conflitos:
+    for nome in abertos:
         dados = ler_arquivo_comum(pasta / nome, nome)
         if depois[nome][0] != antes[nome][0]:
             raise Recusa(f"o agente mudou o modo do arquivo em conflito: `{nome}`")
@@ -263,7 +284,8 @@ def iniciar():
         aviso = f"`agent:update-branch`: `origin/{ref}` juntada por script, sem LLM: listas em {citar(conflitos)}."
         return entregar(aviso, True)
     conferir_gravaveis(conflitos)
-    return dict(head=head, base=base, conflitos=conflitos, mensagem=mensagem)
+    extras = ajustaveis(head, base, conflitos)
+    return dict(head=head, base=base, conflitos=conflitos, ajustaveis=extras, mensagem=mensagem)
 
 
 def preparar():
@@ -281,10 +303,12 @@ def juntar():
     comentario = ler_arquivo_comum(entrega / "comment.md", "comment.md").decode("utf-8", "replace")
     if ler_arquivo_comum(entrega / "should_push.txt", "should_push.txt") != b"true":
         return entregar(comentario, False)
-    for numero, nome in enumerate(estado["conflitos"]):
+    for numero, nome in enumerate(liberados(estado)):
         dados = ler_arquivo_comum(entrega / "resolvidos" / str(numero), nome)
         if b"\0" in dados:
             raise Recusa(f"a resolução é binária: `{nome}`")
+        if nome in estado["ajustaveis"] and dados == Path(nome).read_bytes():
+            continue
         modo = "100755" if os.stat(nome).st_mode & stat.S_IXUSR else "100644"
         Path(nome).write_bytes(dados)
         blob = git("hash-object", "-w", "--no-filters", "--", nome)
@@ -374,4 +398,5 @@ def empurrar(destino, head, novo, token):
 
 
 if __name__ == "__main__":
+    rt.entrar(os.environ)
     main(sys.argv[1])

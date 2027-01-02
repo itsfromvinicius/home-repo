@@ -22,6 +22,7 @@ PAGINA = """<!doctype html>
 <title>A volta</title>
 <link rel="stylesheet" href="/estilo.css">
 <link rel="stylesheet" href="/volta.css">
+<script src="/volta.js" defer></script>
 </head>
 <body>
 <main>
@@ -146,8 +147,52 @@ def aberta(item):
     )
 
 
+def abrir(entrega):
+    if entrega["testar"]:
+        destino = html.escape(entrega["testar"])
+        return '<a class="testar" href="%s" target="_blank" rel="noopener noreferrer">Testar</a>' % destino
+    partes = ["<p>O endereço de teste foi recusado.</p>"] if entrega["recusado"] else []
+    for imagem in entrega["imagens"]:
+        atributos = (html.escape(imagem["endereco"]), html.escape(imagem["nome"]))
+        partes.append('<img src="%s" alt="%s" loading="lazy">' % atributos)
+    if not entrega["imagens"]:
+        partes.append("<p>Não há o que abrir.</p>")
+    return "".join(partes)
+
+
+def avaliar(entrega, feita):
+    respostas = crew.module("crew_volta_respostas")
+    marcada = feita["resposta"] if feita else None
+    botao = '<button type="button" data-resposta="bom" aria-pressed="%s">Ficou bom</button>'
+    campo = "ajuste-%d" % entrega["pr"]
+    return "".join(
+        (
+            '<p class="resposta" role="status">%s</p>' % (html.escape(respostas.frase(feita)) if feita else ""),
+            '<div class="botoes">%s' % botao % ("true" if marcada == respostas.BOM else "false"),
+            '<button type="button" data-pedir aria-expanded="false">Pedir ajuste</button></div>',
+            '<div class="ajuste" hidden><label for="%s">O que ajustar</label>' % campo,
+            '<textarea id="%s" rows="4" maxlength="%d">' % (campo, respostas.TEXTO_MAX),
+            "%s</textarea>" % html.escape(feita["texto"] if feita else ""),
+            '<button type="button" data-resposta="ajuste">Enviar ajuste</button></div>',
+        )
+    )
+
+
+def pronta(entrega, respostas):
+    if not isinstance(entrega, dict):
+        return html.escape(entrega)
+    feita = respostas.get(str(entrega["pr"]))
+    return '<div class="entrega" data-entrega="%d"><b>%s</b>%s%s</div>' % (
+        entrega["pr"],
+        html.escape(entrega["nome"]),
+        abrir(entrega),
+        avaliar(entrega, feita),
+    )
+
+
 def listas(dados):
-    prontas = [html.escape(texto) for texto in dados["entregas"]]
+    respostas = crew.module("crew_volta_respostas").ler()
+    prontas = [pronta(entrega, respostas) for entrega in dados["entregas"]]
     partes = secao("pronto", "Pronto para testar", prontas, "Nada para testar ainda.")
     if "abertas" in dados:
         abertas = [aberta(item) for item in dados["abertas"]]
@@ -188,4 +233,6 @@ def pagina(caminho):
     if caminho != CAMINHO:
         return None
     partes = miolo(ultima_leitura(), os.path.exists(marca_de_falha()))
-    return "text/html", (PAGINA % "\n".join(partes)).encode("utf-8")
+    politica = crew.module("crew_decisoes_servidor").CABECALHOS["Content-Security-Policy"]
+    com_fotos = {"Content-Security-Policy": politica.replace("data: blob:;", "data: blob: https:;")}
+    return "text/html", (PAGINA % "\n".join(partes)).encode("utf-8"), com_fotos

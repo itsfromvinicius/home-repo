@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 
 from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, liberacao, porteiro, recibo
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -162,12 +163,18 @@ def pedidos(cliente, prs, ativas):
     fila = []
     for numero, issue in candidatas.items():
         marcas = etiquetas(issue)
-        if numero in ativas or numero in ja_tem_pr or not autorizada(issue["user"]):
+        if numero in ativas or numero in ja_tem_pr:
+            registrar_fora(numero, "já está em implementação ou tem PR aberta")
+            continue
+        if not autorizada(issue["user"]):
+            registrar_fora(numero, "quem abriu não tem escrita no repositório")
             continue
         eventos = cliente.todas(f"issues/{numero}/events")
         desde, ultima, anterior = historico(eventos, autorizada)
         if desde:
             fila.append(Pedido(numero, desde, marcas, issue.get("body") or "", ultima, anterior))
+        else:
+            registrar_fora(numero, "a etiqueta de pedido não veio de quem tem escrita")
     return sorted(fila, key=lambda p: (p.chegada, p.numero))
 
 
@@ -178,21 +185,38 @@ def esperando(cliente, pedido):
     return recibo.em_espera(comentarios, datetime.datetime.now(datetime.UTC))
 
 
+def registrar_fora(numero, motivo):
+    print(f"Fila: #{numero} não ficou elegível: {' '.join(motivo.split())}")
+
+
+def fora_por(cliente, escrita, pedido):
+    if esperando(cliente, pedido):
+        return "espera a hora marcada para tentar de novo"
+    bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
+    abertas = [issue for issue in bloqueios if not liberacao.solta(cliente, issue)]
+    if abertas:
+        liberacao.avisar(cliente, escrita, pedido.numero, bloqueios)
+        return "espera a dependência " + " ".join(f"#{issue.get('number', '?')}" for issue in abertas)
+    if recusa := divisao.impedimento(cliente, pedido.corpo, pedido.numero, bloqueios):
+        if recusa.saida:
+            liberacao.recusar(cliente, escrita, pedido.numero, recusa)
+        return recusa.motivo
+    situacao = achado.na_fila(cliente, pedido)[0]
+    return "" if situacao == achado.PRONTO else f"achado de PR em estado {situacao}"
+
+
 def livres(cliente, fila, lugares, escrita=None):
     numeros = set()
     for pedido in fila:
-        if len(numeros) >= lugares:
-            break
-        if pedido.etiquetas & PARADAS or esperando(cliente, pedido):
-            continue
-        bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
-        if not all(liberacao.solta(cliente, issue) for issue in bloqueios):
-            liberacao.avisar(cliente, escrita or cliente, pedido.numero, bloqueios)
-            continue
-        if (
-            divisao.livre(cliente, pedido.corpo, pedido.numero, bloqueios)
-            and achado.na_fila(cliente, pedido)[0] == achado.PRONTO
-        ):
+        if parada := pedido.etiquetas & PARADAS:
+            motivo = "parado por " + ", ".join(sorted(parada))
+        elif len(numeros) >= lugares:
+            motivo = "sem vaga"
+        else:
+            motivo = fora_por(cliente, escrita or cliente, pedido)
+        if motivo:
+            registrar_fora(pedido.numero, motivo)
+        else:
             numeros.add(pedido.numero)
     return numeros
 
@@ -235,7 +259,7 @@ def admitir(cliente, escrita, pedido, elegivel):
 
 
 def em_admissao(repo):
-    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues"
+    caminho = f"repos/{rt.da_fabrica(repo)}/actions/workflows/agent-implement.yml/runs?event=issues"
     ocupadas = set()
     for status in ("requested", "waiting", "pending", "queued", "in_progress"):
         paginas = entrada.gh(f"{caminho}&status={status}&per_page=100", "--paginate", "--slurp")
@@ -247,7 +271,8 @@ def em_admissao(repo):
 def ja_reposto(repo, pedido):
     if not pedido.anterior:
         return False
-    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=success"
+    fluxo = f"repos/{rt.da_fabrica(repo)}/actions/workflows/agent-implement.yml"
+    caminho = f"{fluxo}/runs?event=issues&status=success"
     intervalo = quote(f"{pedido.anterior}..{pedido.ultima}", safe="")
     paginas = entrada.gh(f"{caminho}&created={intervalo}&per_page=100", "--paginate", "--slurp")
     return not any(
@@ -260,7 +285,7 @@ def ja_reposto(repo, pedido):
 
 def interromper(escrita, pedido, repo):
     rota = f"issues/{pedido.numero}"
-    url = f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    url = f"https://github.com/{rt.da_fabrica(repo)}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     motivo = "A admissão não começou nem após a reposição do pedido. O chief deve conferir a fila."
     escrita.pedir("POST", f"{rota}/comments", {"body": f"{motivo} [Conferência]({url}) <!-- factory:status -->"})
     estado.via_api(escrita.pedir, pedido.numero, pedido.etiquetas, estado.BLOQUEIO)
@@ -321,4 +346,4 @@ def main(ambiente, comando):
 
 
 if __name__ == "__main__":
-    main(os.environ, sys.argv[1])
+    main(rt.entrar(os.environ), sys.argv[1])

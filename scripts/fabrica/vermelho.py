@@ -5,13 +5,15 @@ import subprocess
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import entrada, laco, recibo, rigor, travas
+from scripts.fabrica import repo_de_trabalho as rt
 
 CONSERTO = "agent:implement"
 
 
 def achado_da_execucao(numero):
     try:
-        return d.diagnosticar(d.ler(numero))
+        with rt.no_trabalho():
+            return d.diagnosticar(d.ler(numero))
     except (OSError, ValueError, subprocess.SubprocessError) as erro:
         logging.warning("não consegui ler a execução %s (%s): causa não identificada", numero, type(erro).__name__)
         return None

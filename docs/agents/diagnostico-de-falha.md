@@ -78,11 +78,29 @@ Se o primeiro job (`liberar`) falhar ou for cancelado, `scripts/fabrica/partida.
 
 ### Agente que terminou sem commit
 
+#### Motivo no campo fixo
+
+O implementador escreve o motivo em uma linha própria da resposta, uma vez só. O passo que falha imprime o campo no log (`scripts/fabrica/motivo.py`), e `laudo.py` decide sem modelo, mesmo com o teto diário cheio:
+
+| Campo | O que o código faz |
+|---|---|
+| `Sem commit: outra-pr #N` | confere que a PR existe e mira a main; o item sai da vaga, guarda o número e volta quando ela entra (`espera.py`) |
+| `Sem commit: pasta-so-leitura` | defeito da Fábrica: abre o conserto e retoma uma vez, sem esperar por ele |
+| `Sem commit: falta-decisao`, com `Área:`, `Pergunta:` e `Recomendo:` | `needs-a-human` com a pergunta |
+| `Já resolvido:` e `Teste:` | segue a conferência de sempre: só fecha com commit e teste que passa na main |
+
+Sem campo, ou quando ele não se confirma (PR fechada, inexistente ou de outra base), o agente que só lê é chamado. A espera não gasta a retomada; pedir de novo a mesma PR vai à investigação. PR fechada sem entrar vai ao diagnóstico. Em PR atrasada, o ramo é atualizado antes da retomada. A espera vale para `implement` e `implement-pr` e não vence em 6 horas.
+
+Todo diagnóstico diz como evitar a repetição. Causa nova vira issue `fabrica:conserto` com `agent:implement`; causa que já tem conserto só o cita, e a parada do próprio conserto não abre outro. A issue original só espera o conserto quando o laudo marca `depende`.
+
+#### Leitura pelo agente
+
 Com `ligada`, `scripts/fabrica/laudo.py` escolhe uma parada dessas por varredura, dentro do teto diário, e um agente procura a causa. O job dele só lê o repositório e não recebe chave do GitHub. Outro job relê o estado e aplica:
 
 | Decisão | Efeito |
 |---|---|
 | `retomar` | uma única vez, com a instrução no ticket ou no pedido de conserto |
+| `esperar` | guarda o número da outra PR aberta e volta quando ela entra; se ela não se confirma, vai ao chief |
 | `resolvido` | só em issue, depois de conferir commit e teste na principal; sai de `agent:in-progress` e o chief fecha |
 | `pessoa` | `needs-a-human`, uma pergunta e a recomendação |
 | `parar` | vai para `agent:blocked` com a próxima ação para o chief |
@@ -91,7 +109,7 @@ Laudo ausente ou fora do formato vale como `parar`. Se o agente voltar a termina
 
 ### Erro novo
 
-O mesmo job investiga causa desconhecida, defeito da Fábrica, a mesma falha pela segunda vez e teste quebrado na main (`principal_quebrada.py` abre uma issue `fabrica:main-quebrada`). O agente reproduz a falha e responde `investigado`, com os destinos: a issue nova leva `fabrica:conserto` e `agent:implement`, ou `agent:blocked` quando o problema é maior. A parada de origem espera esse conserto (`fabrica:espera-conserto`, em `espera_conserto.py`), ou vai ao dono quando há pergunta.
+O mesmo job investiga causa desconhecida, defeito da Fábrica, a mesma falha pela segunda vez e teste quebrado na main (`principal_quebrada.py` abre uma issue `fabrica:main-quebrada`). O agente reproduz a falha e responde `investigado`, com os destinos: a issue nova leva `fabrica:conserto` e `agent:implement`, ou `agent:blocked` quando o problema é maior. A parada de origem espera esse conserto só com `fabrica:espera-conserto`, sem `agent:in-progress` (`espera_conserto.py`), ou vai ao dono quando há pergunta.
 
 - `retomar` não vale aqui, e `resolvido` leva a parada ao chief sem encerrar o pedido dela.
 - Causa com conserto aberto não abre outro: a parada espera por ele, mesmo no teto do dia. Com conserto já fechado, ou aberto só à espera da prova (`docs/fabrica-mapa.md`, quadro 1D), vai ao dono se a parada esperou por ele e ele entrou na main; vai ao chief se ela não esperou. Conserto que fechou sem entrar devolve a parada ao diagnóstico, que pode abrir outro. O desenho está em `docs/fabrica-mapa.md`, quadro 2C.

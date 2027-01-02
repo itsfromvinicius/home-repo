@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, porteiro, recibo
+from scripts.fabrica import repo_de_trabalho as rt
 
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE = "agent-implement.yml"
@@ -36,7 +37,7 @@ def remoto(repo):
 
 
 def url_da_execucao(repo, execucao):
-    return f"https://github.com/{repo}/actions/runs/{execucao}"
+    return f"https://github.com/{rt.da_fabrica(repo)}/actions/runs/{execucao}"
 
 
 def fluxo_da(execucao):
@@ -45,7 +46,7 @@ def fluxo_da(execucao):
 
 def baixar(repo, execucao, pasta):
     try:
-        gh("run", "download", str(execucao), "--repo", repo, "-n", "delivery", "-D", str(pasta))
+        gh("run", "download", str(execucao), "--repo", rt.da_fabrica(repo), "-n", "delivery", "-D", str(pasta))
     except subprocess.CalledProcessError as erro:
         raise Recusa(f"o artefato delivery da execução {execucao} venceu ou não existe") from erro
 
@@ -146,7 +147,7 @@ def esperando(cliente, numero):
 
 def conferir_execucao(cliente, pendencia, pr):
     numero = pendencia.numero
-    execucao = cliente.pedir("GET", f"actions/runs/{pendencia.execucao}")
+    execucao = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{pendencia.execucao}")
     titulo = execucao.get("display_title") or ""
     fluxo = fluxo_da(execucao)
     if pr:
@@ -222,6 +223,9 @@ def atualizar_pr(repo, pr, pendencia, pacote):
     empurrar(repo, pr["head"]["ref"], pendencia.sha, pendencia.base)
     resposta = pacote / "pr-reply.md"
     if resposta.is_file() and resposta.stat().st_size:
+        origem = url_da_execucao(repo, pendencia.execucao)
+        with resposta.open("a", encoding="utf-8") as arquivo:
+            arquivo.write(f"\n---\n\nPublicado com o sim do dono: [logs]({origem}).\n")
         gh("pr", "comment", str(pr["number"]), "--repo", repo, "--body-file", str(resposta))
     return f"https://github.com/{repo}/pull/{pr['number']}"
 
@@ -264,5 +268,7 @@ def publicar(cliente, pendencia, fala, ambiente):
             url = entregar(repo, pendencia, pr, Path(temporaria).resolve())
     except subprocess.CalledProcessError as erro:
         raise Recusa(f"a publicação falhou: {(erro.stderr or '').strip()[-300:]}") from erro
+    if pr:
+        entrega.tentar_revincular(cliente, pendencia.numero, pendencia.execucao, pendencia.sha)
     registrar_fala(cliente, pendencia, fala)
     return url

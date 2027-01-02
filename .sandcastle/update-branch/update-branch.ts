@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
+import { type OwnerQuestion, ownerQuestion, ownerQuestionBlock } from "../agent-workflows/shared/owner-question.ts";
 
 const factory = path.resolve(import.meta.dirname, "../..");
 const PRODUCT_QUESTION = "**Pergunta de produto da atualização**";
@@ -24,7 +25,7 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-async function resolveWithAgent(cwd: string): Promise<string> {
+async function resolveWithAgent(cwd: string, adjustable: string[]): Promise<string> {
   const { z } = await import("zod");
   const sandcastle = await import("@ai-hero/sandcastle");
   const { noSandbox } = await import("@ai-hero/sandcastle/sandboxes/no-sandbox");
@@ -38,13 +39,18 @@ async function resolveWithAgent(cwd: string): Promise<string> {
     sandbox: noSandbox(),
     logging: { type: "stdout" },
     promptFile: path.join(import.meta.dirname, "prompt.md"),
-    promptArgs: { PR_NUMBER, BRANCH: required("BRANCH"), BASE_REF: required("BASE_REF") },
+    promptArgs: {
+      PR_NUMBER,
+      BRANCH: required("BRANCH"),
+      BASE_REF: required("BASE_REF"),
+      AJUSTAVEIS: adjustableList(adjustable),
+    },
     output: sandcastle.Output.object({
       tag: "output",
       schema: z.object({
         comment: z.string().min(1),
         refusal: z.string().min(1).optional(),
-        question: z.string().min(1).optional(),
+        question: ownerQuestion.optional(),
       }),
     }),
     extractionPrompt: fs.readFileSync(path.join(import.meta.dirname, "extraction.md"), "utf8"),
@@ -55,17 +61,26 @@ async function resolveWithAgent(cwd: string): Promise<string> {
   return withQuestion(result.output);
 }
 
-export function withQuestion({ comment, question }: { comment: string; question?: string }): string {
-  return question ? `${PRODUCT_QUESTION}\n\n${question}\n\n${comment}` : comment;
+export function adjustableList(files: string[]): string {
+  return files.map((file) => JSON.stringify(file)).join("\n") || "(none)";
+}
+
+export function withQuestion({ comment, question }: { comment: string; question?: OwnerQuestion }): string {
+  if (!question) return comment;
+  const options = question.opcoes.map(
+    (option) => `- ${option}${option === question.recomendada ? " (recomendada)" : ""}`,
+  );
+  const asked = [question.pergunta, options.join("\n"), `Motivo: ${question.motivo}. Se errar: ${question.se_errar}`];
+  return [PRODUCT_QUESTION, ...asked, ownerQuestionBlock(question), comment].join("\n\n");
 }
 
 export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
   const state = tree("preparar");
-  const plan = JSON.parse(state) as { pasta_do_agente: string } | null;
+  const plan = JSON.parse(state) as { pasta_do_agente: string; ajustaveis: string[] } | null;
   if (!plan) {
     return;
   }
-  const comment = await resolve(plan.pasta_do_agente);
+  const comment = await resolve(plan.pasta_do_agente, plan.ajustaveis);
   write("comment.md", comment);
   if (comment.startsWith(PRODUCT_QUESTION)) {
     write("should_push.txt", "false");

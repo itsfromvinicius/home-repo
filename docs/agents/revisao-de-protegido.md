@@ -74,7 +74,8 @@ Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa
 Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. Depois do push do `agent-update-branch`, `juncao.py` registra o CLEAN do commit novo, com o revisor `junção da Fábrica (execução N)`, só quando:
 
 - o commit anterior estava CLEAN (e, em arquivo de `DA_FABRICA`, de revisor independente);
-- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head.
+- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head;
+- nenhum arquivo sem conflito difere da junção que o git faz sozinho. Ajuste ali ninguém leu: a PR segue para revisão.
 
 Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
 
@@ -97,7 +98,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` espera o sim do dono como as outras travas. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
 
-`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), dúvida sobre pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
+`agent:blocked` fica para falha de execução (`escolha_do_passo.sem_teto`), dúvida sobre pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 
 - Instruções, skills, `.claude/` e `.mcp.json` são copiados da principal por `abrir_revisao.sh`, mesmo quando a proposta os apaga. Links novos viram texto.
 - `.sandcastle/.env` não chega ao Claude: cada chamada para se ele for arquivo e repassa só as variáveis do agente (`without-env-file.ts`). Para ler a versão proposta, use `git show HEAD:<caminho>`.

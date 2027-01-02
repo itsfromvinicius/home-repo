@@ -21,12 +21,12 @@
     ]);
   }
 
-  async function encerrar(onde) {
+  async function encerrar(onde, conversa) {
     anotador.fechar();
     await envio.tentar();
     await envio.quieta();
     if (envio.fila().length) throw new Error("há coisa sua ainda não enviada");
-    if (globalThis.Conversa)
+    if (conversa)
       await envio.pedir("/api/conversa", {
         evento: onde.evento,
         texto: "",
@@ -39,7 +39,7 @@
     if (volta) globalThis.location.assign(volta);
   }
 
-  function botaoDeEncerrar({ respostas, lista, volta, falhar }) {
+  function botaoDeEncerrar({ respostas, lista, volta, conversa, falhar }) {
     const rodada = rodadaDe(respostas, lista);
     const jaFoi = envio.guardado(ENCERRADA) === rodada;
     if (jaFoi)
@@ -51,7 +51,7 @@
       feito.disabled = true;
       feito.textContent = "Salvando";
       try {
-        await encerrar(onde);
+        await encerrar(onde, conversa);
       } catch (erro) {
         feito.disabled = false;
         feito.textContent = "Encerrar";
@@ -72,13 +72,21 @@
     return [criar("h2", titulo), lista];
   }
 
+  function atalhoDoPainel() {
+    const feito = criar("a", "Painel da volta", "opcao");
+    feito.href = "/volta";
+    feito.dataset.livre = "";
+    return feito;
+  }
+
   function pintar(tudo) {
     const { respostas, depois, esperam, lista } = tudo;
     const fim = recibo.fecho(respostas, notas.presas());
     const feito = [criar("h1", fim.titulo, fim.classe)];
     if (fim.fim) feito.push(criar("p", fim.fim, "fecho"));
+    if (!depois && !esperam && fim.classe !== "nao") feito.push(criar("p", "Nada depende de você agora.", "fecho"));
     if (depois) feito.push(botao("Ver as que deixei para depois (" + depois + ")", "opcao", tudo.verDepois));
-    feito.push(botaoDeEncerrar(tudo));
+    feito.push(botaoDeEncerrar(tudo), atalhoDoPainel());
     if (esperam)
       feito.push(criar("p", esperam === 1 ? "Mais 1 fica para amanhã." : "Mais " + esperam + " ficam para amanhã."));
     const linhas = respostas.map((r) => {

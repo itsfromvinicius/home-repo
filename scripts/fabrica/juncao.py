@@ -4,7 +4,9 @@ import sys
 from pathlib import Path
 from time import sleep
 
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica import rigor
+from scripts.fabrica.atualiza_git import ajustes_extras
 from scripts.freios.github_api import Cliente, ler_pr, ler_prova
 from scripts.freios.registro_da_pr import (
     COMPLETA,
@@ -86,6 +88,8 @@ def registrar(ambiente):
         return print("o commit anterior não estava aprovado: a junção segue para a revisão")
     if not so_a_juncao(cliente, antes, base, novo):
         return print("o commit novo não é só a junção da Fábrica: não herda a aprovação")
+    if ajustes_extras(antes, base, novo):
+        return print("a junção ajustou arquivo fora do conflito: segue para a revisão")
     prova = prova_herdada(cliente, numero, dados, antes)
     publicar(ambiente, dados["registros"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
@@ -94,4 +98,4 @@ def registrar(ambiente):
 
 
 if __name__ == "__main__":
-    registrar(dict(os.environ))
+    registrar(dict(rt.entrar(os.environ)))
