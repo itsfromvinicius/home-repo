@@ -211,6 +211,7 @@ class Conserto(unittest.TestCase):
             texto = prova_pedida.pedido_ao_implementador(com_checks(), "12", INICIAL)
             self.assertEqual("", prova_pedida.pedido_ao_implementador(com_checks(), "12", PONTA))
         self.assertIn("## Proof request", texto)
+        self.assertIn("`- Prova: Teste: <unittest id or screen test path>`", texto)
         self.assertIn("passa mesmo sem a mudança", texto)
         self.assertIs(retorno.prova_pedida, prova_pedida)
 
