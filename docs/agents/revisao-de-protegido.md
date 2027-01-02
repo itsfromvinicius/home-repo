@@ -134,7 +134,8 @@ Regra do dono, de 02/01/2027 (#1434). Pessoa é qualquer commit cujo autor ou co
 
 - Sem o teste, o `implement-pr` escreve um, mexendo só em testes; entrega que toca outro arquivo não é publicada. O limite é o de dois consertos, contados a partir dos commits da pessoa.
 - O registro do commit novo diz qual commit foi revisado, o que entrou depois e o teste que provou. Aprovação anterior não passa sozinha.
-- Commit sem aprovação nem pessoa, ou com achado de segurança aberto, recebe só um comentário ao chief.
+- Se as linhas que a PR muda contra a principal são as mesmas de um commit aprovado, ela segue sozinha, seja de quem for o commit novo: conserto que a principal também fez e junção não viram pergunta. A comparação é das linhas postas e tiradas de cada arquivo, não da posição delas.
+- Fora isso, commit sem aprovação nem pessoa, ou com achado de segurança aberto, recebe só um comentário ao chief.
 - O código é `depois_das_revisoes.py` e `sem_terceira.py`.
 
 ## Junção da Fábrica
