@@ -181,7 +181,7 @@ class Segue(unittest.TestCase):
 
     def test_so_na_principal_com_chave_segue_e_com_gatilho_de_ramo_pergunta(self):
         for gatilho in ("schedule", "[issues, issue_comment, repository_dispatch, schedule, workflow_run]"):
-            antes = ESCREVE.replace("on: pull_request", f"on: {gatilho}")
+            antes = ESCREVE.replace("on: pull_request", f"env: {{A: '${{{{ secrets.A }}}}'}}\non: {gatilho}")
             with self.subTest(gatilho):
                 self.assertIsNone(mudanca_de_fluxo.motivo(NOME, antes, antes.replace("echo oi", "echo tchau")))
         misto = ESCREVE.replace("on: pull_request", "on: [schedule, push]")
@@ -199,6 +199,11 @@ class Segue(unittest.TestCase):
     def test_sem_chave_baixar_a_ponta_da_pr_segue(self):
         depois = BASE.replace("echo oi", "git checkout ${{ github.head_ref }} ${{ github.event.x.head.sha }}")
         self.assertIsNone(mudanca_de_fluxo.motivo(NOME, BASE, depois))
+
+    def test_ponta_da_pr_num_trabalho_sem_chave_segue(self):
+        antes = BASE.replace("on: pull_request", "on: schedule").replace("echo oi", "git fetch origin pull/1/head")
+        antes += "  b: {runs-on: x, permissions: {contents: write}}\n"
+        self.assertIsNone(mudanca_de_fluxo.motivo(NOME, antes, antes.replace("pull/1", "pull/2")))
 
     def test_apagar_fluxo_comum_segue(self):
         self.assertEqual([], mudanca_de_fluxo.recusados([NOME], dict, lambda: {NOME: BASE}, ABERTOS))
