@@ -56,6 +56,8 @@ flowchart TB
 
 O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
 
+A review usa a mudança e diz no alto da PR se ela `Funciona` (`funciona.py`). Resposta incompleta volta uma vez; `não`, ou incompleta de novo, para a PR.
+
 Não há terceira review. No pedido autorizado, o sim do dono (`needs-a-human`) é só para porta sem volta com blast radius grande: [quem dá o sim](agents/revisao-de-protegido.md#quem-dá-o-sim).
 
 ### 1C. Da porta até a main
