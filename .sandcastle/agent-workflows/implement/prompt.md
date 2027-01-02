@@ -61,10 +61,19 @@ Read CODING_STANDARDS.md and AGENTS.md.
   When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
   `Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
   `Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
-  `Sem commit: falta-decisao` when only the owner can decide, followed by the lines
+  `Sem commit: falta-decisao` when only the owner can decide and the ticket body has
+  `<!-- tarefa-da-spec:` (in any other ticket, use only the `Pergunta ao dono:` lines
+  of the next item, never both forms), followed by the lines
   `Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
   `Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
   Any other reason takes no field.
+- Before building, check that the ticket has a clear result, a done criterion and no
+  open decision that belongs to the owner. If it does not, commit nothing and write
+  in that final answer, one line each, `Pergunta ao dono: <question ending in ?>` and
+  `Recomendação: <what you would do and why>`, once per question, in Portuguese and
+  without links or `@`. The factory takes it to the owner and resumes on the answer.
+  Skip this check when the ticket body has `<!-- tarefa-da-spec:` (a confirmed spec
+  task), and do not ask again what the comments already answer.
 - When the ticket has an `Onde:` line, first check that the defect still
   exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <commit>` with the commit

@@ -121,7 +121,7 @@ Com `falta só a prova` e a linha `Primeiro caso real` na PR, ela sai com `Close
 
 ## 2. Quando uma execução falha
 
-A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`.
+A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`, menos a pergunta do implementador, que vai a `needs-a-human`.
 
 Quando o primeiro job (`liberar`) do implement, implement-pr, review ou update-branch falha ou é cancelado, antes ou depois de trocar a etiqueta, o job `finish` (no update-branch, o job `partida`) roda `scripts/fabrica/partida.py`, que põe `agent:in-progress` e passa pela mesma leitura. Não mexe se o pedido foi refeito depois desta execução. A falha só no job `chaves` fica fora.
 
@@ -145,6 +145,8 @@ flowchart TB
   M -- "falta decisão" --> N
   M -- "sem campo ou não se confirma" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
+  R -- "sem commit, com pergunta" --> N
+  N -- "o dono respondeu a pergunta" --> V
   R -- "mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim publica o mesmo commit" --> P
   R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait

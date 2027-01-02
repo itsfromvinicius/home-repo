@@ -61,6 +61,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Put back the tickets the owner answered
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILA_PAT: ${{ secrets.FACTORY_PAT }}
+        run: python3 -m scripts.fabrica.pergunta soltar
+
       - name: Promote the first issues with capacity and no open blockers
         env:
           GH_TOKEN: ${{ github.token }}
