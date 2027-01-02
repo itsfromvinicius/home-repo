@@ -79,7 +79,7 @@ class Resumo(unittest.TestCase):
                 self.skipTest("sem navegador")
 
         saida = io.StringIO()
-        with redirect_stdout(saida), mock.patch.object(relatorio.time, "monotonic", side_effect=[100.0, 107.0]):
+        with redirect_stdout(saida), mock.patch.object(relatorio.time, "monotonic", side_effect=[100.0, 307.0]):
             relatorio.Suite(map(Caso, ("passa", "quebra", "pula"))).run(unittest.TestResult())
         self.assertEqual(
             saida.getvalue().splitlines()[1:],
@@ -88,7 +88,7 @@ class Resumo(unittest.TestCase):
                 "falhou quebra passo: tocar no botão: AssertionError: sumiu",
                 "pulado pula falta de prova: sem navegador",
                 "FALHOU",
-                "Tempo: 7 s",
+                "Tempo: 207 s",
             ],
         )
 
