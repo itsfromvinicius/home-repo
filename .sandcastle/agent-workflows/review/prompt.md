@@ -125,7 +125,7 @@ Write in the verdict, alone on its line:
 
 A screen change (JS, TS, HTML or CSS) is proved the same way, by a test file the suite already
 runs: `.sandcastle/agent-workflows/**/*.test.ts`, or a `.test.cjs`/`.test.mjs` under `scripts/` that
-a `test_*.py` runs with `node --test`. A browser test in `scripts/**/test_*.py` counts too, and is the
+a `test_*.py` in the same folder or one above runs with `node --test`. A browser test in `scripts/**/test_*.py` counts too, and is the
 way to prove a CSS-only change: measure it in the real browser and assert with an `assert` method (a
 timeout is not an assertion, a skip does not count). For a JS or TS test file the line is its path:
 `- Prova: Teste: .sandcastle/agent-workflows/review/diff-lines.test.ts`.

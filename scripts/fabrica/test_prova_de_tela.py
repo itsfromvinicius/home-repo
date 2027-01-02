@@ -127,6 +127,13 @@ class TesteDeNode(Repositorio):
         self.assertIsNone(prova_pedida.reprovada(provas))
         self.assertIn(f"Comando: node --test {TESTE} |", prova_pedida.linhas_da_prova(provas))
 
+    def test_achado_perigoso_fecha_com_teste_de_tela_medido(self):
+        ponta = self.commit({CONTA: DOBRO, TESTE: caso(6)})
+        linha = f"- Achado 1: fechado | Commit: {ponta} | Teste: {TESTE}\n"
+        self.assertEqual([TESTE], conserto.testes_citados(conserto.ler_resposta(linha)))
+        self.assertTrue(conserto.falhava_e_passa(TESTE, self.inicial, ponta))
+        self.assertFalse(conserto.falhava_e_passa(TESTE, ponta, ponta))
+
     def test_pedido_de_prova_aceita_so_teste_que_a_suite_roda(self):
         ponta = self.commit({TESTE: caso(6), "scripts/tela/solto.test.cjs": "", CONTA: DOBRO})
         self.assertTrue(conserto.de_teste_da_suite(ponta, TESTE))

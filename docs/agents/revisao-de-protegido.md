@@ -63,7 +63,7 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 - o commit publicado veio da própria execução do `agent-implement-pr` e ainda é o head;
 - cada achado que segura a PR tem resposta `fechado`, com commit deste conserto e teste ou prova;
 - o revisor não consertou nada sério antes dele, ou já houve a segunda revisão;
-- achado de Perigo 4 ou 5 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
+- achado de Perigo 4 ou 5 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Mede `unittest` de `scripts/` e teste de tela que a suíte já roda (`prova_de_tela.py`).
 
 - **Exceção:** segurança (Perigo 1 a 4; na segunda revisão, também 5) sem fecho recebe `agent:blocked`; quem age é o chief, e o comentário omite o detalhe.
 

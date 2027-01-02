@@ -25,7 +25,7 @@ from scripts.freios.registro_texto import valores_de
 ENTREGA = Path("/tmp/delivery/pr-reply.md")
 LINHA = re.compile(r"^- Achado (\d+):")
 FECHADO = re.compile(r"^- Achado \d+: fechado \| Commit: ([0-9a-f]{7,40}) \| (Teste|Prova): (\S.*)$")
-TESTE = re.compile(r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+")
+TESTE = re.compile(f"{prova_pedida.DE_PYTHON}|{prova_pedida.DE_TELA}")
 MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
@@ -65,6 +65,8 @@ def testes_citados(fechos):
 
 def falhava_e_passa(teste, inicial, ponta):
     try:
+        if "/" in teste:
+            return prova_de_tela.falhava_e_passa(teste, inicial, ponta)
         antes = executar(inicial, "", Alvo(teste, ponta))[1]
         return antes == "asserção" and executar(ponta, "", Alvo(teste, ponta))[1] == "passou"
     except subprocess.CalledProcessError:
