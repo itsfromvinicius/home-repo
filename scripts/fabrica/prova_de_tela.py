@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -37,9 +38,16 @@ def roda_na_suite(commit, arquivo):
             return True
         if not (arquivo.startswith("scripts/") and arquivo.endswith((".test.cjs", ".test.mjs"))):
             return False
-        marcas = ("-e", '"--test"', "-e", Path(arquivo).name)
-        da_pasta_ou_acima = [f":(glob){pasta.as_posix()}/test_*.py" for pasta in Path(arquivo).parents[:-1]]
-        git("grep", "-qF", "--all-match", *marcas, commit, "--", *da_pasta_ou_acima)
+    except subprocess.CalledProcessError:
+        return False
+    return any(roda_daqui(commit, Path(arquivo), pasta) for pasta in Path(arquivo).parents[:-1])
+
+
+def roda_daqui(commit, arquivo, pasta):
+    partes = [f'["/]{re.escape(parte)}["/]' for parte in arquivo.relative_to(pasta).parts]
+    marcas = [um for marca in ('"--test"', *partes) for um in ("-e", marca)]
+    try:
+        git("grep", "-qE", "--all-match", *marcas, commit, "--", f":(glob){pasta.as_posix()}/test_*.py")
     except subprocess.CalledProcessError:
         return False
     return True

@@ -103,9 +103,14 @@ class TesteDeNode(Repositorio):
 
     def test_mesmo_nome_em_pasta_que_ninguem_roda_nao_conta(self):
         outro, dentro = "scripts/outro/conta.test.cjs", "scripts/tela/partes/conta.test.cjs"
-        ponta = self.commit({outro: caso(6), dentro: caso(6)})
-        self.assertFalse(prova_de_tela.roda_na_suite(ponta, outro))
-        self.assertTrue(prova_de_tela.roda_na_suite(ponta, dentro))
+        ponta = self.commit({outro: caso(6), dentro: caso(6), "scripts/tela/ta.test.cjs": caso(6)})
+        for nome in (outro, dentro, "scripts/tela/ta.test.cjs"):
+            with self.subTest(nome):
+                self.assertFalse(prova_de_tela.roda_na_suite(ponta, nome))
+        for citado in ('"partes/conta.test.cjs"', 'PASTA.with_name("partes") / "conta.test.cjs"'):
+            with self.subTest(citado):
+                ponta = self.commit({"scripts/tela/test_partes.py": f'["node", "--test", {citado}]\n'})
+                self.assertTrue(prova_de_tela.roda_na_suite(ponta, dentro))
 
     def test_pr_com_python_e_js_cobra_cada_commit(self):
         self.commit({CONTA: DOBRO, TESTE: caso(6)})
