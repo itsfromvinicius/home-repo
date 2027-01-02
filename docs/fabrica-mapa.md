@@ -246,7 +246,7 @@ flowchart TB
 
 O update-branch também ajusta, sem marcador, arquivo da própria PR que a junção quebrou; aí o commit novo passa por review.
 
-PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. Antes de abrir a PR, o `agent:implement` junta a main ao ramo; havendo conflito, o ramo sobe como está e o atualizador cuida dele.
+PR em conflito, da Fábrica ou de worker (`pi/*`), anda na primeira rodada (relógio da VPS: 10 min). O `agent:implement` junta a main antes de abrir a PR; no conflito, a mesma sessão resolve e testa (`juntar.py`) ou abre com o motivo e `agent:update-branch`.
 
 PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Se a PR não mexe em `.github`, a pasta tem de ficar idêntica à da main. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
 

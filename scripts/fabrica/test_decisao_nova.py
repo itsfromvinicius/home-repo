@@ -90,7 +90,7 @@ class LinhaDaDecisao(unittest.TestCase):
         with mock.patch.object(atualiza_falha.atualiza_aviso, "comeco_do_arquivo", return_value=texto):
             self.assertEqual("Qual das duas regras vale?", atualiza_falha.pergunta_escrita())
         pendencia = espera_fluxo.Pendencia(12, HEAD, HEAD, "5", {})
-        corpo = espera_fluxo.pergunta("dono/repo", pendencia, ([".github/workflows/x.yml"], "+x\n"))
+        corpo = espera_fluxo.pergunta("dono/repo", pendencia, ([".github/workflows/x.yml"], "+x\n"), "")
         self.assertIn("\n- Decisão nova: publicar a mudança", corpo)
 
 

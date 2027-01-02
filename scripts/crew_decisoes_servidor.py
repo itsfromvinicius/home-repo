@@ -133,7 +133,11 @@ class Porteiro(BaseHTTPRequestHandler):
         if not self.casa_certa():
             self.recusar(403, "endereço recusado")
             return
-        extra = self.server.extra(self.path) or crew.module("crew_volta").pagina(self.path)
+        extra = (
+            self.server.extra(self.path)
+            or crew.module("crew_volta").pagina(self.path)
+            or crew.module("crew_prototipo").pagina(self.path)
+        )
         if extra:
             self.mandar(200, *extra)
         elif self.path == "/api/lista":
