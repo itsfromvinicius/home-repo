@@ -43,6 +43,8 @@ Com `--conversa`, o servidor lê a cada 5 minutos as issues e PRs abertas com `n
 | Protótipo à espera de escolha | as versões e "Abrir versões" | a escolha fica na issue e a etiqueta sai |
 | Qualquer outro caso | nada | o chief recebe o motivo, uma vez |
 
+"Abrir versões" abre `/prototipo/<N>` no próprio servidor, só com a pergunta aberta, e lê o `prototipo.html` no commit do ramo `etapa/<N>` visto quando a pergunta foi criada (`scripts/crew_prototipo.py`). A página roda isolada (`sandbox allow-scripts`): não lê nem responde Decisões, não usa rede nem armazenamento. Se a leitura falha, a tela diz isso.
+
 Pergunta de agente vem num bloco lido por código (`scripts/fabrica/pergunta_do_dono.py`), com `pergunta`, `opcoes`, `recomendada`, `motivo` e `se_errar`; só vale de conta que escreve no repo ou do robô. Sem bloco válido, ou falando de gasto, publicação, senha ou permissão, vai ao chief. Vale o mesmo para a pergunta da revisão: área proibida, ou pedido do dono sem a pergunta escrita, vai ao chief.
 
 O sim vale para o commit mostrado: com ponta nova nada é aplicado e a pergunta volta. Ao GitHub vão o nome da opção e a data; o texto escrito vai ao chief e não aprova. Etiqueta retirada ou PR fechada tira a pergunta da tela. O recibo mostra "Fábrica destravada" ou "Não deu: o GitHub recusou", e o que falhou por queda é tentado de novo. Depois que a aplicação começa, a resposta não se troca.
