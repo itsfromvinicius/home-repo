@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from scripts.fabrica import conferencia
+from scripts.fabrica import conferencia, entrega
 from scripts.freios.github_api import ErroDoGitHub
 from scripts.freios.registro_da_pr import (
     falta_da_categoria,
@@ -119,6 +119,18 @@ class Conferencia(unittest.TestCase):
         conferencia.conferir(api, 5, AGORA)
         self.assertEqual((1, 1), (len(api.issues), len(api.voltas)))
         api = Api(corpo=corpo)
+        conferencia.conferir(api, 5, TARDE)
+        self.assertEqual([["agent:blocked"]], [um["labels"] for um in api.issues])
+
+    def test_entrega_a_que_so_falta_a_prova_e_conferida_sem_como_desfazer(self):
+        corpo = "## Summary\n\nEntrega: falta só a prova\nPrimeiro caso real: a próxima etiqueta; o job verde.\n"
+        self.assertEqual("Closes", entrega.vinculo(corpo, "a" * 40))
+        api = Api([dito("Conferência: falhou")], corpo=corpo)
+        conferencia.conferir(api, 5, AGORA)
+        self.assertEqual((1, 1), (len(api.issues), len(api.voltas)))
+        api = Api(corpo=corpo)
+        conferencia.conferir(api, 5, AGORA)
+        self.assertEqual([], api.issues)
         conferencia.conferir(api, 5, TARDE)
         self.assertEqual([["agent:blocked"]], [um["labels"] for um in api.issues])
 

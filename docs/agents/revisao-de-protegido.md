@@ -21,7 +21,7 @@ A origem muda quando se olha, não o que o sim cobre. Tarefa de spec ou mapa con
 
 ### Prova que só existe depois da mescla
 
-No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como desfazer`. Depois da mescla, `scripts/fabrica/conferencia.py` (`agent-conferir`) confere:
+No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como desfazer`. Depois da mescla, `scripts/fabrica/conferencia.py` (`agent-conferir`) confere toda PR com `Primeiro caso real`, também a que só declara `Entrega: falta só a prova`:
 
 - o resultado vem de um comentário `Conferência: passou` ou `Conferência: falhou`, de quem tem escrita; ou da primeira execução depois da mescla do fluxo citado em `Como conferir: fluxo <arquivo.yml>`;
 - falhou: abre um `fabrica:conserto` e a PR que desfaz, que passa pela revisão como as outras;

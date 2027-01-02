@@ -156,10 +156,14 @@ def cobre(cliente, numero, dados):
     return not motivo_do_dono(dados.get("corpo") or "", arquivos, dados["registros"], head)
 
 
+def diz(corpo, campo):
+    return bool(valores_de([linha.texto for linha in linhas_que_valem(corpo or "")], campo))
+
+
 def promete_conferir(corpo):
-    linhas = [linha.texto for linha in linhas_que_valem(corpo or "")]
-    return bool(valores_de(linhas, "Primeiro caso real") and valores_de(linhas, "Como desfazer"))
+    return diz(corpo, "Primeiro caso real")
 
 
 def adia_prova(cliente, numero, dados):
-    return promete_conferir(dados.get("corpo")) and cobre(cliente, numero, dados)
+    corpo = dados.get("corpo")
+    return promete_conferir(corpo) and diz(corpo, "Como desfazer") and cobre(cliente, numero, dados)
