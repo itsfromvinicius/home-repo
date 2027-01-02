@@ -26,6 +26,10 @@ def mexidos(commit):
     return [nome for nome in nomes.split("\0") if nome]
 
 
+def de_tela(nome):
+    return nome.endswith(segunda.TESTES_DE_TELA)
+
+
 def muda_codigo(commit):
     return any(map(segunda.e_codigo, mexidos(commit)))
 

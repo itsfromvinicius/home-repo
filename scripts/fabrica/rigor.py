@@ -55,6 +55,8 @@ TRAVAS = (
     "scripts/fabrica/juncao.py",
     "scripts/fabrica/juntar_listas.py",
     "scripts/fabrica/prova_do_revisor.py",
+    "scripts/fabrica/medir.sh",
+    "scripts/fabrica/prova_de_tela.py",
     "scripts/fabrica/prova_pedida.py",
     "scripts/fabrica/registro_do_revisor.py",
     "scripts/fabrica/conferencia.py",

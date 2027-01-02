@@ -55,6 +55,10 @@ class Alvo(NamedTuple):
     eco: object = None
 
 
+def navegadores():
+    return os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
+
+
 def executar(head, fonte, alvo=None):
     teste, origem, eco = alvo or (None, None, None)
     programa = Path(__file__).with_name("executar_caso.py").resolve()
@@ -62,6 +66,8 @@ def executar(head, fonte, alvo=None):
         destino = Path(pasta, "repo")
         recibo = Path(pasta, "resultado.json")
         git("worktree", "add", "--quiet", "--detach", str(destino), head)
+        Path(pasta, ".cache").mkdir()
+        Path(pasta, ".cache/ms-playwright").symlink_to(navegadores())
         try:
             if teste:
                 git("-C", str(destino), "checkout", origem, "--", teste.rsplit(".", 2)[0].replace(".", "/") + ".py")

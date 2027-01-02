@@ -28,7 +28,7 @@ No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como d
 - sem resultado em 3 dias: abre uma parada `agent:blocked` para o chief.
 
 - O parecer vale mesmo quando o revisor consertou, também em arquivo grave ou de `DA_FABRICA` (regra do dono, de 01/01). Os commits dele saem no registro.
-- A segunda revisão só existe no caso sério, decidido por `ultima_revisao.caso_serio`: o revisor consertou achado de Perigo 5, mudou código sem teste que a Fábrica viu falhar sem o conserto e passar com ele, ou deixou um commit sem o Perigo declarado. Conserto só de Markdown ou de teste segue com os checks. Não há terceira.
+- A segunda revisão só existe no caso sério, decidido por `ultima_revisao.caso_serio`: o revisor consertou achado de Perigo 5, mudou código sem teste que a Fábrica viu falhar sem o conserto e passar com ele (em tela, também `.test.cjs`, `.test.mjs` ou `.test.ts` que a suíte já roda, ou teste de navegador; `prova_de_tela.py`), ou deixou um commit sem o Perigo declarado. Conserto só de Markdown ou de teste segue com os checks. Não há terceira.
 - `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, `scripts/fabrica/mudanca_de_fluxo.py` segura só o que pede o dono ([abaixo](#fluxo-antes-de-publicar)).
 - São protegidos (pedem o caminho rigoroso): tudo fora de `scripts/` e `docs/`, instruções, freios, mutação e `docs/agents/` (salvo imagem).
 
@@ -93,7 +93,7 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 - o commit publicado veio da própria execução do `agent-implement-pr` e ainda é o head;
 - cada achado que segura a PR tem resposta `fechado`, com commit deste conserto e teste ou prova;
 - o revisor não consertou nada sério antes dele, ou já houve a segunda revisão;
-- achado de Perigo 4 ou 5 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
+- achado de Perigo 4 ou 5 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Mede `unittest` de `scripts/` e teste de tela que a suíte já roda (`prova_de_tela.py`).
 
 - **Exceção:** segurança (Perigo 1 a 4; na segunda revisão, também 5) sem fecho recebe `agent:blocked`; quem age é o chief, e o comentário omite o detalhe.
 
