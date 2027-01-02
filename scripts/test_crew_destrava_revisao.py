@@ -61,14 +61,9 @@ class DoPedido(Pedida, base.Gravavel):
 
 
 class PortaSemVoltaGrande(base.CasoDaMescla):
-    def parar_do_pedido(self, patch="+x", cartao=base.CARTAO):
-        self.api = DoPedido("scripts/x.py")
-        self.api.arquivos[0]["patch"] = patch
-        self.rodar(self.api)
-        self.api.pr["body"] = f"{cartao}- **Door:** one-way\n"
-
     def test_discordancia_do_revisor_vai_a_tela_e_um_sim_basta(self):
-        self.parar_do_pedido()
+        self.api = DoPedido("scripts/x.py")
+        self.api.pr["body"] = f"{base.CARTAO}- **Door:** two-way\n"
         self.api.parecer("one-way", "grande")
         self.rodar(self.api)
         self.assertEqual({base.estado.PESSOA}, self.nomes())
