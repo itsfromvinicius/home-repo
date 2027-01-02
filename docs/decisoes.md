@@ -70,7 +70,7 @@ Nota é comentário: não responde nem aprova. As da mesma pergunta chegam junta
 
 ## O fim
 
-A última tela lista respostas e notas e tem o botão "Encerrar". Ele só confirma depois de o servidor gravar e então abre o endereço de `--volta`.
+A última tela lista respostas e notas e tem o botão "Encerrar". Ele só confirma depois de o servidor gravar e então abre o endereço de `--volta`. A tela não tem o botão de conversa com o chief; com `--conversa`, o Encerrar continua avisando o chief. O link "Painel da volta" leva a `/volta` em qualquer estado.
 
 ## Ensaio com perguntas de issues
 
