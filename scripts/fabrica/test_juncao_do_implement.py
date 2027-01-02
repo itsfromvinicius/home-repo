@@ -176,13 +176,16 @@ class LinhaDeComando(RamoDoAgente):
 
     def test_acao_desconhecida_e_recusada(self):
         for acao in ("a", "z"):
-            with self.subTest(acao=acao), self.assertRaises(ValueError):
+            with self.subTest(acao=acao), self.assertRaisesRegex(ValueError, f"^{acao}$"):
                 self.rodar(acao)
 
     def test_o_programa_le_a_acao_dos_argumentos(self):
         raiz = str(Path(__file__).parents[2])
-        comando = [sys.executable, "-P", "-m", "scripts.fabrica.juncao_do_implement", "pedir", "url"]
-        self.assertEqual(subprocess.run(comando, env={**os.environ, "PYTHONPATH": raiz}, check=False).returncode, 0)
+        comando = [sys.executable, "-P", "-m", "scripts.fabrica.juncao_do_implement", "outra"]
+        feito = subprocess.run(
+            comando, env={**os.environ, "PYTHONPATH": raiz}, capture_output=True, text=True, check=False
+        )
+        self.assertIn("ValueError: outra", feito.stderr)
 
 
 class PedidoDeAtualizacao(unittest.TestCase):
