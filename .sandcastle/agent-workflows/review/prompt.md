@@ -129,7 +129,8 @@ a `test_*.py` runs with `node --test`. A browser test in `scripts/**/test_*.py` 
 way to prove a CSS-only change: measure it in the real browser and assert with an `assert` method (a
 timeout is not an assertion, a skip does not count). For a JS or TS test file the line is its path:
 `- Prova: Teste: .sandcastle/agent-workflows/review/diff-lines.test.ts`.
-A script runs it: it must fail by assertion (not by import error or skip) on the
+
+A script runs the cited test, Python or screen: it must fail by assertion (not by import error or skip) on the
 merge base with `{{BASE_REF}}` and pass on your last commit. Commit a new test and
 list that commit in `fixed`, with the Danger of the defect it revealed, or 1 when it
 revealed none. If you cannot write it, say why and leave no finding for the missing
@@ -143,7 +144,8 @@ in Portuguese: `Se estiver errada: <what breaks>; cenário: <what would show it>
 Commit each fix separately; the hook must accept it.
 Commit only what a finding needs. You may fix any file, the factory's own included.
 Your verdict counts even when you fixed something. Every commit of yours that changes
-code carries, in the same commit, a `test_*` method in a `scripts/**/test_*.py` file
+code carries, in the same commit, a `test_*` method in a `scripts/**/test_*.py` file,
+or a case in a screen test file the suite runs (above),
 that fails by assertion without the fix and passes with it. The factory runs it on
 both. A commit that only changes Markdown or tests needs none. List every commit you
 made in `fixed`, with the Danger of what it fixed. A second review happens only when

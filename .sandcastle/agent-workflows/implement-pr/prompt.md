@@ -85,7 +85,7 @@ the PR link so the merge closes the issue. Otherwise write no `Entrega:` line.
 ## Proof request
 
 When /tmp/pr-feedback.md has a `## Proof request` section, a dangerous change has
-no proof yet. Change only `scripts/**/test_*.py` files: the factory publishes
+no proof yet. Change only `scripts/**/test_*.py` files, or the screen test files described below: the factory publishes
 nothing when the delivery touches any other file, and that spends one of the two
 attempts. When the test shows a defect, do not fix it; describe it in the reply. Build the scenario of the verdict (`Se estiver errada: ...`) as one
 test, following the reproduction step of `.agents/skills/diagnosing-bugs/SKILL.md`:
