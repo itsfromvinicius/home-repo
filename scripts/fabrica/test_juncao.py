@@ -1,12 +1,14 @@
 import contextlib
 import importlib.util
 import io
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from scripts.fabrica import atualiza_git
 from scripts.fabrica import test_rigor as base
 from scripts.fabrica.test_passo import HEAD, VELHO
 from scripts.fabrica.atualiza_git import IDENTIDADE
@@ -200,6 +202,49 @@ class Depois(unittest.TestCase):
         self.assertEqual(f"{HEAD} nenhuma", self.juntar(api))
         dados = {"arquivos": [GRAVE], "registros": corpos_em_ordem(api.revisoes), "head": HEAD}
         self.assertIsNone(ler_prova(api, "12", dados))
+
+
+class NoGit(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+        atualiza_git.git("init", "-q", "-b", "main")
+        self.commit("a.py", "x = 0\n")
+        atualiza_git.git("checkout", "-qb", "pr")
+        self.antes = self.commit("a.py", "x = 1\n")
+        atualiza_git.git("checkout", "-q", "main")
+        self.principal = self.commit("a.py", "y = 0\n")
+        atualiza_git.git("checkout", "-q", "--detach", self.antes)
+        atualiza_git.rodar("merge", "--no-commit", self.principal)
+
+    def commit(self, nome, texto):
+        Path(nome).write_text(texto, encoding="utf-8")
+        atualiza_git.git("add", nome)
+        atualiza_git.git("commit", "-qm", "muda", env={**os.environ, **IDENTIDADE})
+        return atualiza_git.git("rev-parse", "HEAD")
+
+    def aprovada(self, texto):
+        from scripts.fabrica import juncao
+
+        novo = self.commit("a.py", texto)
+        dados = {"head": novo, "registros": [], "autor": "robo"}
+        ambiente = {"PR_NUMBER": "12", "HEAD_SHA": self.antes, "BASE_SHA": self.principal, "NOVO": novo}
+        ambiente |= {"GITHUB_OUTPUT": "saida", "PROVA": "sem"}
+        with (
+            mock.patch.multiple(juncao, Cliente=mock.DEFAULT, estava_aprovado=mock.DEFAULT, so_a_juncao=mock.DEFAULT),
+            mock.patch.object(juncao, "ler_publicada", return_value=dados),
+            mock.patch.object(juncao, "prova_herdada", return_value="completa"),
+            mock.patch.object(juncao, "publicar") as publicar,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            juncao.registrar(ambiente)
+        return publicar.called
+
+    def test_codigo_que_ninguem_leu_dentro_do_conflito_nao_herda_a_aprovacao(self):
+        self.assertFalse(self.aprovada("x = 1\ny = 0\napagar_tudo()\n"))
+
+    def test_conflito_que_so_reune_os_dois_lados_herda_a_aprovacao(self):
+        self.assertTrue(self.aprovada("y = 0\nx = 1\n"))
 
 
 class Fluxo(unittest.TestCase):
