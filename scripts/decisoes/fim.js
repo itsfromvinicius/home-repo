@@ -79,6 +79,23 @@
     return feito;
   }
 
+  let verGuardadas = false;
+
+  function fila({ faltam, esperam, guardadas, teto }) {
+    return verGuardadas ? { faltam: [...faltam, ...guardadas], esperam: 0, teto } : { faltam, esperam, teto };
+  }
+
+  function avisoDoTeto({ esperam, teto, reler }) {
+    if (!esperam) return [];
+    const quantas = esperam === 1 ? "Mais 1 fica para amanhã." : "Mais " + esperam + " ficam para amanhã.";
+    const limite = " O limite é de " + teto + (teto === 1 ? " resposta" : " respostas") + " por dia.";
+    const verAgora = botao("Ver agora", "opcao", () => {
+      verGuardadas = true;
+      reler();
+    });
+    return [criar("p", quantas + limite), verAgora];
+  }
+
   function pintar(tudo) {
     const { respostas, depois, esperam, lista } = tudo;
     const fim = recibo.fecho(respostas, notas.presas());
@@ -86,9 +103,7 @@
     if (fim.fim) feito.push(criar("p", fim.fim, "fecho"));
     if (!depois && !esperam && fim.classe !== "nao") feito.push(criar("p", "Nada depende de você agora.", "fecho"));
     if (depois) feito.push(botao("Ver as que deixei para depois (" + depois + ")", "opcao", tudo.verDepois));
-    feito.push(botaoDeEncerrar(tudo), atalhoDoPainel());
-    if (esperam)
-      feito.push(criar("p", esperam === 1 ? "Mais 1 fica para amanhã." : "Mais " + esperam + " ficam para amanhã."));
+    feito.push(...avisoDoTeto(tudo), botaoDeEncerrar(tudo), atalhoDoPainel());
     const linhas = respostas.map((r) => {
       const linha = recibo.linha(r, () => tudo.trocar(r.id));
       linha.dataset.decisao = r.id;
@@ -104,5 +119,5 @@
     return feito;
   }
 
-  globalThis.fim = { pintar };
+  globalThis.fim = { fila, pintar };
 })();

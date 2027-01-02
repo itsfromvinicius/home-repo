@@ -438,6 +438,8 @@ function pintarFim() {
       respostas: respostas(),
       depois: estado.depois.size,
       esperam: estado.esperam,
+      teto: estado.teto,
+      reler: atualizar,
       lista: notasDoFim(),
       volta: estado.volta,
       conversa: estado.conversa,
@@ -550,8 +552,7 @@ async function atualizar(primeiro) {
   estado.semLista = false;
   recolherRecusadas();
   Object.assign(estado, {
-    faltam: lido.faltam,
-    esperam: lido.esperam,
+    ...fim.fila(lido),
     respondidas: lido.respondidas,
     volta: lido.volta || "",
     conversa: lido.conversa,

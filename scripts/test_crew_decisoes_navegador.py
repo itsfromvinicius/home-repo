@@ -226,5 +226,29 @@ class LinkCompridoNoMotivo(NavegadorCase):
         self.assertGreaterEqual(altura, 200)
 
 
+class TetoNoCelular(NavegadorCase):
+    motor = "webkit"
+
+    def test_a_que_destrava_aparece_e_ver_agora_mostra_a_guardada(self):
+        self.servidor.conversa = mock.Mock(**{"atender.return_value": False})
+        with mock.patch.dict(os.environ, CREW_DECISOES_TETO="1"):
+            self.responder(self.perguntar("Antes?"), opcao="Sim")
+            outra = self.perguntar("E depois?")
+            d220 = self.perguntar("Publicar a mudança?")
+            self.mudar(d220, destrava=dict(chave="c", caso="sim", numero=1669, sha="a" * 40))
+            tela = self.navegador.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+            tela.goto(self.casa)
+            tela.get_by_role("heading", name="Publicar a mudança?").wait_for(timeout=ESPERA_MS)
+            tela.wait_for_timeout(500)
+            tela.locator('[data-opcao="Sim"]').tap()
+            tela.get_by_text("O limite é de 1 resposta por dia.").wait_for(timeout=ESPERA_MS)
+            tela.get_by_role("button", name="Ver agora").tap()
+            tela.get_by_role("heading", name="E depois?").wait_for(timeout=ESPERA_MS)
+            tela.wait_for_timeout(500)
+            tela.locator('[data-opcao="Sim"]').tap()
+            tela.get_by_text("Nada depende de você agora.").wait_for(timeout=ESPERA_MS)
+            self.assertEqual(self.crew.decisions()[outra]["status"], "answered")
+
+
 if __name__ == "__main__":
     unittest.main()
