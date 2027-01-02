@@ -57,13 +57,22 @@ def guardar_avisados(dados):
     os.replace(novo, arquivo_dos_avisos())
 
 
-def perguntar(caso, numero):
-    viva = [d for d in feitas() if d["destrava"]["chave"] == caso["chave"] and d.get("status") != "closed"]
-    if viva:
-        return
+def ja_na_tela(chave, titulo):
+    vivas = [d for d in feitas() if d["destrava"]["chave"] == chave and d.get("status") != "closed"]
+    velhas = [d for d in vivas if d.get("status") == "open" and d["question"] != titulo]
+    for d in velhas:
+        decisoes().gravar_se(d["id"], "status", "open", status="closed", reason="o texto da pergunta mudou")
+    return len(vivas) > len(velhas)
+
+
+def perguntar(repositorio, caso, numero):
     ficha = dict(caso["ficha"])
+    if ja_na_tela(caso["chave"], ficha["titulo"]):
+        return
     ficha.update(question=ficha["titulo"], recommend=ficha["recomendada"])
-    ficha["destrava"] = dict(chave=caso["chave"], caso=caso["caso"], numero=numero, sha=caso["sha"])
+    rotulo = {} if "link" in ficha else dict(rotulo=f"#{numero}")
+    ficha.setdefault("link", f"https://github.com/{repositorio}/issues/{numero}")
+    ficha["destrava"] = dict(chave=caso["chave"], caso=caso["caso"], numero=numero, sha=caso["sha"], **rotulo)
     crew.module("crew_conversa").register("chief", "home-repo", ficha, "dono")
 
 
@@ -78,21 +87,23 @@ def examinar(cliente, item, conferida):
     caso = paradas_do_dono.classificar(cliente, item)
     if isinstance(caso, str):
         return caso
-    perguntar(caso, item["number"])
+    perguntar(cliente.repositorio, caso, item["number"])
     return caso
 
 
-def retirar(vivas, sem_leitura):
+def retirar(acabou):
     for d in feitas():
-        info = d["destrava"]
-        if d.get("status") == "open" and info["chave"] not in vivas and info["numero"] not in sem_leitura:
+        if d.get("status") == "open" and acabou(d["destrava"]):
             decisoes().gravar_se(d["id"], "status", "open", status="closed", reason="a parada acabou ou mudou")
 
 
 def varrer(cliente, conferida=True):
     paradas_do_dono, _, erro_do_github = fabrica()
     vivas, sem_leitura, antes, agora = set(), set(), avisados(), {}
-    for item in paradas_do_dono.paradas(cliente):
+    abertas = paradas_do_dono.paradas(cliente)
+    numeros = {item["number"] for item in abertas}
+    retirar(lambda info: info["numero"] not in numeros)
+    for item in abertas:
         numero = item["number"]
         try:
             caso = examinar(cliente, item, conferida)
@@ -109,7 +120,7 @@ def varrer(cliente, conferida=True):
             agora[str(numero)] = caso
             if antes.get(str(numero)) != caso:
                 avisar(f"{onde(cliente, numero)} está com needs-a-human e não virou pergunta ao dono: {caso}")
-    retirar(vivas, sem_leitura)
+    retirar(lambda info: info["chave"] not in vivas and info["numero"] not in sem_leitura)
     guardar_avisados(agora)
 
 

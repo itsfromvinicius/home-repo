@@ -189,7 +189,7 @@ def cartao(d, lavish):
 
 
 def feita(d, lavish, notas):
-    return dict(cartao(d, lavish), resposta=(d.get("answer") or "").removesuffix(crew.module("crew_imagens").SO_IMAGEM), escolha=d.get("opcao") or " + ".join(d.get("marcadas") or []), marcadas=d.get("marcadas") or [], observacao=d.get("observacao"), imagens=crew.module("crew_imagens").nomes(d.get("imagens")), quando=d["answered_at"], versao=d["answered_at"],
+    return dict(cartao(d, lavish), link="", resposta=(d.get("answer") or "").removesuffix(crew.module("crew_imagens").SO_IMAGEM), escolha=d.get("opcao") or " + ".join(d.get("marcadas") or []), marcadas=d.get("marcadas") or [], observacao=d.get("observacao"), imagens=crew.module("crew_imagens").nomes(d.get("imagens")), quando=d["answered_at"], versao=d["answered_at"],
                 notas=crew.module("crew_notas").da_decisao(notas, d["id"]), passos=crew.module("crew_recibo").passos(d, d["answered_at"]))
 
 

@@ -79,6 +79,11 @@ for, what you built, what you deliberately left out. In its Evidence section,
 reference each screenshot by its absolute path, e.g.
 `![antes](/tmp/evidence/before.png)` and `![depois](/tmp/evidence/after.png)`. The workflow uploads them.
 
+The first sentence of `Muda:` is the title of the question on the owner's screen:
+say what the factory or the product starts doing, in at most 12 plain words, with
+no file name, no number and no technical term (workflow, PR, commit, merge, check,
+script). Without it the question goes to the chief instead.
+
 Start with ## Para decidir from .github/PULL_REQUEST_TEMPLATE.md. Fill its ten
 lines once, in plain Portuguese, at most 800 characters total. Say what changes
 for users, who suffers if it fails (Blast Radius), how to undo it, what you

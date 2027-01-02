@@ -359,7 +359,10 @@ function rodape(d) {
   const linha = criar("nav");
   linha.setAttribute("aria-label", "Outras saídas");
   mostrarSaber(d, pe, linha);
-  if (d.link) linha.append(atalho("Abrir versões", "", () => globalThis.open(d.link, "_blank", "noopener")));
+  if (d.link)
+    linha.append(
+      atalho(d.destrava?.rotulo || "Abrir versões", "", () => globalThis.open(d.link, "_blank", "noopener")),
+    );
   if (!d.pagina) {
     const escreve = atalho("Escrever", "", () => escrever(d));
     escreve.dataset.soTexto = "";

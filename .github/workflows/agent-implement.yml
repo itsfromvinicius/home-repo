@@ -352,6 +352,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -390,11 +391,11 @@ jobs:
           [ -s "$body_file" ] || echo "Built by the implementer workflow." > "$body_file"
           link="$(python3 -m scripts.fabrica.entrega completar "$body_file" "$HEAD_SHA")"
           {
-            echo ""
+            echo
             echo "---"
-            echo ""
+            echo
             echo "$link https://github.com/${GH_REPO}/issues/${ISSUE_NUMBER}"
-            echo ""
+            echo
             echo "Built unattended by [this run](${RUN_URL})."
           } >> "$body_file"
 
@@ -403,12 +404,13 @@ jobs:
           for png in /tmp/evidence/*.png; do attach+=(--attach "$png"); done
 
           url="$(gh pr create \
-            --base "${{ github.event.repository.default_branch }}" \
+            --base "$GITHUB_REF_NAME" \
             --head "$BRANCH" \
             --title "$title" \
             --body-file "$body_file" \
             "${attach[@]}")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          python3 -m scripts.fabrica.juntar pede "$url"
 
   finish:
     needs: [liberar, implement, publish]
