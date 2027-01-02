@@ -122,14 +122,13 @@ class GitHubSimulado:
         texto = "<!-- tarefas-prontas:%s -->\nTarefas: %s." % (selo, ", ".join("#%d" % n for n in numeros))
         self.comentarios[spec].append(dict(body=texto, user=ROBO, created_at="2026-01-02T00:00:00Z"))
 
-    def entregar(self, numero, muda=None, **pr):
+    def entregar(self, numero, muda=None, abre="\n## Summary\n\nTestar: /volta\n", **pr):
         self.issues[numero].update(state="closed", state_reason="completed", closed_at="2026-03-01T10:00:00Z")
         pedido = numero + 1000
         cartao = "## Para decidir\n\n- **Muda:** %s\n- **Muda o resto:** não\n\n" % muda if muda else ""
         lado = dict(ref="main", repo=dict(full_name=REPO))
-        dados = dict(
-            number=pedido, body="%sCloses #%d\n" % (cartao, numero), merged_at="2026-03-01", base=lado, head=lado
-        )
+        corpo = "%sCloses #%d\n%s" % (cartao, numero, abre)
+        dados = dict(number=pedido, body=corpo, merged_at="2026-03-01", base=lado, head=lado)
         self.prs[pedido] = dict(dados, **pr)
         self.fechadas_por[numero] = pedido
 
@@ -139,6 +138,7 @@ class GitHubSimulado:
         casa = dict(full_name=REPO)
         corpo = "## Para decidir\n\n- **Muda:** %s\n\nRefs #%d\n\n" % (muda, numero)
         corpo += "Built unattended by [this run](https://github.com/%s/actions/runs/99)." % REPO
+        corpo += "\n\n## Summary\n\nTestar: /volta\n"
         self.prs[pedido].update(dict(body=corpo, head=dict(ref="agent/issue-%d-99" % numero, repo=casa)), **pr)
         self.citadas[numero] = [pedido]
 
