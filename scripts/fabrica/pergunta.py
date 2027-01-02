@@ -5,9 +5,9 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from scripts.fabrica import divisao, entrada, estado, porteiro, recibo, relato
+from scripts.fabrica import divisao, entrada, estado, fila, porteiro, recibo, relato
 from scripts.fabrica.entrega import Recusa
-from scripts.freios.github_api import Cliente
+from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 MARCA = "<!-- fabrica:pergunta -->"
 DA_PERGUNTA = re.compile(r"(?m)^Pergunta ao dono:[ \t]*(\S.*?)[ \t\r]*$")
@@ -106,6 +106,27 @@ def para_o_pedido(comentarios):
     )
 
 
+def soltar(cliente, escrita, autorizada):
+    for issue in paradas_com_o_dono(cliente):
+        try:
+            if not respondida(cliente, issue, autorizada):
+                continue
+            fila.criar_etiqueta(escrita)
+            rota = f"issues/{issue['number']}/labels"
+            escrita.pedir("POST", rota, {"labels": [fila.ESPERA]})
+            escrita.pedir("DELETE", f"{rota}/{estado.PESSOA}")
+            print(f"#{issue['number']}: o dono respondeu; volta à fila")
+        except (ErroDoGitHub, OSError, ValueError) as erro:
+            print(f"::warning::#{issue['number']}: a resposta do dono não foi conferida: {erro}")
+
+
+def soltar_do_ambiente(ambiente):
+    cliente = Cliente(ambiente)
+    escrita = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["FILA_PAT"]})
+    soltar(cliente, escrita, fila.pode_pedir(cliente))
+    return 0
+
+
 def main(ambiente):
     cliente = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["BOT_TOKEN"]})
     escrita = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["GH_TOKEN"]})
@@ -117,6 +138,7 @@ def main(ambiente):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["levar"]:
-        sys.exit("uso: python3 -m scripts.fabrica.pergunta levar")
-    sys.exit(main(dict(os.environ)))
+    COMANDOS = {"levar": main, "soltar": soltar_do_ambiente}
+    if len(sys.argv) != 2 or sys.argv[1] not in COMANDOS:
+        sys.exit("uso: python3 -m scripts.fabrica.pergunta levar|soltar")
+    sys.exit(COMANDOS[sys.argv[1]](dict(os.environ)))

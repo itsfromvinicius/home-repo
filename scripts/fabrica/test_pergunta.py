@@ -113,7 +113,7 @@ class Soltar(unittest.TestCase):
     def soltar(self, cliente):
         escrita = GitHub()
         with mock.patch.object(fila, "criar_etiqueta"):
-            fila.soltar_respondidas(cliente, escrita, lambda pessoa: pessoa["login"] == "dono")
+            pergunta.soltar(cliente, escrita, lambda pessoa: pessoa["login"] == "dono")
         return escrita.escritas
 
     def parada(self, *conversa, marcas=("needs-a-human",), eventos=None):
@@ -147,6 +147,16 @@ class Soltar(unittest.TestCase):
         for nome, cliente in casos.items():
             with self.subTest(nome):
                 self.assertEqual([], self.soltar(cliente))
+
+    def test_comando_de_soltar_escreve_pela_conta_da_fila(self):
+        ambiente_ = {"GH_TOKEN": "leitura", "FILA_PAT": "escrita"}
+        with (
+            mock.patch.object(pergunta, "Cliente") as cliente,
+            mock.patch.object(pergunta, "soltar") as soltou,
+        ):
+            self.assertEqual(0, pergunta.soltar_do_ambiente(ambiente_))
+        self.assertEqual("escrita", cliente.call_args.args[0]["GITHUB_TOKEN"])
+        soltou.assert_called_once()
 
     def test_falha_numa_issue_nao_derruba_a_fila(self):
         cliente = self.parada(da_fabrica())
