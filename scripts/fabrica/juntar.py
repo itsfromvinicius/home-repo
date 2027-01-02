@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import atualiza_aviso, estado, sobras
+from scripts.fabrica import estado, sobras
 from scripts.fabrica.entrega import recusadas_na_entrega
 
 AVISO = Path("/tmp/delivery/conflito.md")
@@ -46,7 +46,12 @@ def falta(plano):
     return None
 
 
+def soltar_trava():
+    Path(arvore.git("rev-parse", "--git-path", "index.lock")).unlink(missing_ok=True)
+
+
 def fechar(plano):
+    soltar_trava()
     motivo = falta(plano)
     if motivo:
         arvore.rodar("merge", "--abort")
@@ -59,9 +64,9 @@ def pedir(url, aviso=AVISO):
     if not aviso.is_file():
         return
     try:
+        estado.gh("label", "create", estado.ATUALIZAR, "--color", "1D76DB", "--force")
+        estado.aplicar("pr", url, estado.ler(estado.gh, "pr", url), estado.ATUALIZAR)
         estado.gh("pr", "comment", url, "--body-file", str(aviso))
-        pr = json.loads(estado.gh("pr", "view", url, "--json", "number,labels"))
-        atualiza_aviso.rotular(estado.gh, pr)
     except subprocess.CalledProcessError as erro:
         print(f"::warning::Não pedi a atualização da PR: {erro}")
 

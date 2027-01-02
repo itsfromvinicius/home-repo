@@ -134,6 +134,26 @@ class JuncaoDoImplement(RamoDoAgente):
         self.assertIn(".github/x.yml", self.abrir()["motivo"])
         self.assertEqual(arvore.git("rev-parse", "HEAD"), head)
 
+    def test_trava_do_git_cortado_no_prazo_nao_perde_o_commit(self):
+        head = self.agente()
+        self.andar()
+        plano = self.abrir()
+        Path(".git/index.lock").touch()
+        with contextlib.suppress(arvore.Recusa):
+            juntar.fechar(plano)
+        self.assertEqual(arvore.git("status", "--porcelain"), "")
+        self.assertEqual(self.ponta(), head)
+
+    def test_resolucao_que_muda_fluxo_fechado_e_desfeita(self):
+        head = self.agente()
+        self.andar()
+        plano = self.abrir()
+        self.resolver()
+        self.commit(".github/workflows/x.yml", "on: push")
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": ""}):
+            self.assertIn(".github/workflows/x.yml, que a Fábrica não envia", juntar.fechar(plano) or "")
+        self.assertEqual(self.ponta(), head)
+
     def test_segredo_que_ja_esta_na_main_nao_derruba_a_entrega(self):
         self.agente()
         self.andar("compartilhado.txt", FALSA_CHAVE)
@@ -191,16 +211,29 @@ class LinhaDeComando(RamoDoAgente):
 
 class PedidoDeAtualizacao(unittest.TestCase):
     def setUp(self):
-        self.gh = self.enterContext(patch.object(juntar.estado, "gh"))
+        self.gh = self.enterContext(patch.object(juntar.estado, "gh", return_value=""))
         self.aviso = Path(self.enterContext(tempfile.TemporaryDirectory())) / "conflito.md"
 
     def test_escreve_o_motivo_e_pede_a_atualizacao(self):
         self.aviso.write_text("motivo\n", encoding="utf-8")
-        self.gh.return_value = '{"number": 7, "labels": []}'
         juntar.pedir("url", self.aviso)
         chamadas = [c.args for c in self.gh.call_args_list]
-        self.assertEqual(chamadas[0], ("pr", "comment", "url", "--body-file", str(self.aviso)))
-        self.assertEqual(chamadas[-1], ("pr", "edit", "7", "--add-label", "agent:update-branch"))
+        self.assertEqual(chamadas[-2], ("pr", "edit", "url", "--add-label", "agent:update-branch"))
+        self.assertEqual(chamadas[-1], ("pr", "comment", "url", "--body-file", str(self.aviso)))
+
+    def test_comentario_que_falha_nao_impede_o_pedido(self):
+        self.aviso.write_text("motivo\n", encoding="utf-8")
+        self.gh.side_effect = self.recusar_comentario
+        with contextlib.redirect_stdout(io.StringIO()):
+            juntar.pedir("url", self.aviso)
+        self.assertIn(
+            ("pr", "edit", "url", "--add-label", "agent:update-branch"), [c.args for c in self.gh.call_args_list]
+        )
+
+    def recusar_comentario(self, *args):
+        if args[1] == "comment":
+            raise subprocess.CalledProcessError(1, "gh")
+        return ""
 
     def test_sem_aviso_nao_pede_nada(self):
         juntar.pedir("url", self.aviso)
@@ -223,8 +256,45 @@ class Entrega(RamoDoAgente):
             entrega.guardar(temporaria / "pacote", self.raiz)
         self.assertEqual((temporaria / "pacote/conflito.md").read_text(encoding="utf-8"), "motivo\n")
 
+    def test_publicador_com_a_main_atual_aceita_o_que_ja_entrou_nela(self):
+        self.agente()
+        self.principal(".github/workflows/x.yml", "on: push")
+        self.principal("velho.txt", FALSA_CHAVE)
+        self.andar()
+        plano = self.abrir()
+        self.resolver()
+        self.assertIsNone(juntar.fechar(plano))
+        self.receber()
+
+    def test_publicador_ainda_recusa_o_fluxo_mudado_na_resolucao(self):
+        self.agente()
+        self.andar()
+        self.abrir()
+        arvore.git("add", "compartilhado.txt")
+        self.commit(".github/workflows/x.yml", "on: push")
+        with self.assertRaisesRegex(entrega.Recusa, "x.yml"):
+            self.receber()
+
+    def receber(self):
+        pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": ""}), patch.object(entrega, "exigir_nada_escondido"):
+            entrega.guardar(pasta / "pacote", self.raiz)
+            entrega.receber(pasta / "pacote", self.raiz, pasta / "saida")
+        self.assertIn(f"head={self.ponta()}\n", (pasta / "saida").read_text(encoding="utf-8"))
+
 
 class Fluxo(unittest.TestCase):
+    def test_o_prazo_mata_o_processo_da_resolucao(self):
+        texto = (FLUXO.parents[2] / ".sandcastle/agent-workflows/implement/implement.ts").read_text(encoding="utf-8")
+        resolucao = texto[texto.index("async function resolveConflict") : texto.index("async function joinMain")]
+        self.assertIn("agent: stoppedAfter(time)", resolucao)
+        self.assertIn("timeout -k 10s ${Math.floor(time / 1000)}s", texto)
+
+    def test_publicador_le_a_main_atual_e_nao_a_do_disparo(self):
+        texto = FLUXO.read_text(encoding="utf-8")
+        publicar = texto[texto.index("\n  publish:\n") : texto.index("- name: Take the agent's work")]
+        self.assertIn("ref: ${{ github.ref_name }}\n", publicar)
+
     def test_o_aviso_e_pedido_depois_de_abrir_a_pr(self):
         texto = FLUXO.read_text(encoding="utf-8")
         abrir = texto[texto.index("- name: Open the pull request") :]
