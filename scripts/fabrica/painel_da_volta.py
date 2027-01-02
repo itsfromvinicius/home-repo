@@ -3,8 +3,9 @@ from urllib.parse import urlsplit
 
 from scripts.fabrica import divisao, motivos_da_volta
 from scripts.fabrica.sintese_mapa import robo
+from scripts.freios.github_api import corpos_em_ordem
 from scripts.freios.registro_texto import linhas_do_corpo, linhas_que_valem, trecho_da_secao, valores_de
-from scripts.freios.sim_no_pedido import decide_a_mescla
+from scripts.freios.sim_no_pedido import a_volta_escrita, decide_a_mescla, nomes_de, pareceres_do_head
 
 PREFIXO_DA_SPEC = re.compile(r"^(?:Spec|Especificação)\s*[:·]\s*", re.I)
 CONFIRMACAO = re.compile(r"Confirmo a spec ([a-f0-9]{64})")
@@ -148,21 +149,22 @@ def imagens_da_pr(pr):
     return achadas
 
 
-def aviso_da_entrada(pr, arquivos=()):
+def aviso_da_entrada(pr, arquivos=(), registros=()):
     linhas = [linha.texto for linha in linhas_que_valem(pr.get("body"))]
-    if any(valor.casefold() == "one-way" for valor in valores_de(linhas, "Door")):
+    pareceres = pareceres_do_head(registros, (pr.get("head") or {}).get("sha", ""))
+    portas = [valor for textos in (linhas, *pareceres) for valor in valores_de(textos, "Door")]
+    if any(valor.casefold() == "one-way" for valor in portas):
         entrou = "Entrou sem volta."
-    elif any(decide_a_mescla(um.get("filename") or "") for um in arquivos):
+    elif any(map(decide_a_mescla, nomes_de(arquivos))):
         entrou = "Mudou o que decide a entrada na main."
     else:
         return None
-    volta = valores_de(linhas, "Desfazer") or ["a PR não diz"]
-    return f"{entrou} Como desfazer: {volta[-1].rstrip('.')}."
+    return f"{entrou} Como desfazer: {a_volta_escrita(linhas).rstrip('.') or 'a PR não diz'}."
 
 
-def entrega_de(tarefa, pr, arquivos=()):
+def entrega_de(tarefa, pr, arquivos=(), registros=()):
     testar, recusado = teste_da_pr(pr)
-    aviso = aviso_da_entrada(pr, arquivos)
+    aviso = aviso_da_entrada(pr, arquivos, registros)
     return dict(
         **({"aviso": aviso} if aviso else {}),
         pr=pr["number"],
@@ -190,7 +192,8 @@ def resumo(cliente):
     for tarefa in tarefas:
         pr = divisao.prova_da_pr(cliente, tarefa) or divisao.entregue_pela_fabrica(cliente, tarefa)
         if pr:
-            entregas.append(entrega_de(tarefa, pr, cliente.todas(f"pulls/{pr['number']}/files")))
+            arquivos, revisoes = (cliente.todas(f"pulls/{pr['number']}/{lista}") for lista in ("files", "reviews"))
+            entregas.append(entrega_de(tarefa, pr, arquivos, corpos_em_ordem(revisoes)))
         else:
             abertas.append(nao_terminou(cliente, tarefa))
     sumida = dict(nome="Tarefa que saiu da lista", motivo=motivos_da_volta.DESCONHECIDO, precisa=False)

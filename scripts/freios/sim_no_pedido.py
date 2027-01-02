@@ -143,13 +143,16 @@ def porta_herdada(pareceres):
     return opcoes
 
 
+def a_volta_escrita(linhas):
+    return next((valor for campo in ("Desfazer", "Como desfazer") for valor in valores_de(linhas, campo)[-1:]), "")
+
+
 def motivo_do_dono(corpo, arquivos, registros, head):
     if marca := marca_do_script(arquivos):
         return marca
     autor = [linha.texto for linha in linhas_que_valem(corpo)]
     ditos = ([autor], pareceres_do_head(registros, head))
-    escreve_a_volta = valores_de(autor, "Desfazer") or valores_de(autor, "Como desfazer")
-    if escreve_a_volta and all(todos_dizem(quem, "Door", COM_VOLTA) for quem in ditos):
+    if a_volta_escrita(autor) and all(todos_dizem(quem, "Door", COM_VOLTA) for quem in ditos):
         return None
     if all(todos_dizem(quem, "Blast Radius", PEQUENO) for quem in ditos):
         return None
