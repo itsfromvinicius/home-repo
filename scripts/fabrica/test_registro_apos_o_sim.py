@@ -45,6 +45,17 @@ class DepoisDoSim(test_espera_fluxo.Base):
         self.assertEqual({"labels": [estado.BLOQUEIO]}, marca.args[2])
         self.assertIn("o registro não apareceu na PR", dito.args[2]["body"])
 
+    def test_comando_com_pacote_registra_o_guardado(self):
+        with mock.patch.object(alvo, "registrar_guardada") as registro, mock.patch.object(alvo, "Cliente") as cliente:
+            self.assertEqual(0, alvo.comando([str(self.pacote)], {}))
+        registro.assert_called_once_with(cliente.return_value, {}, self.pacote)
+
+    def test_o_registrador_roda_com_os_scripts_da_fabrica_e_nao_os_da_proposta(self):
+        with mock.patch.object(test_espera_fluxo.espera_fluxo.subprocess, "run") as rodar:
+            test_espera_fluxo.espera_fluxo.registrar_pacote({"RAIZ": "/fabrica"}, self.pacote)
+        self.assertIn("-P", rodar.call_args.args[0])
+        self.assertEqual("/fabrica", rodar.call_args.kwargs["env"]["PYTHONPATH"])
+
     def test_entrega_de_conserto_nao_registra_revisao(self):
         _, registro = self.sim_registrando("agent-implement-pr.yml", parecer=False)
         registro.assert_not_called()
