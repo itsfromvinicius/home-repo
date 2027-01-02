@@ -230,7 +230,7 @@ function abrirNoX(abrir, e) {
   setTimeout(() => anotar({ id: item.id, o_que: "usei", tipo, texto }), 0);
 }
 document.addEventListener("click", (e) => {
-  if (e.target.closest('.abrir, .nao, [data-a="postei"]')) document.activeElement?.blur();
+  if (e.target.closest('.abrir, .nao, [data-a="postei"], [data-a="desfazer"]')) document.activeElement?.blur();
   const abrir = e.target.closest(".abrir");
   const botaoCopiar = e.target.closest(".copiar");
   if (abrir) abrirNoX(abrir, e);

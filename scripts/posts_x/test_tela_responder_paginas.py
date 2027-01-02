@@ -134,6 +134,20 @@ class UmPorTela(Tela):
         self.reler()
         self.na_tela(TRES)
 
+    def test_desfazer_com_outro_texto_em_edicao_traz_o_post_na_hora(self):
+        self.pagina.context.route("https://x.com/**", lambda rota: rota.fulfill(body="X de teste"))
+        with self.pagina.expect_popup() as aberta:
+            self.artigo(UM, '[data-tipo="reply"] .abrir').click()
+        aberta.value.close()
+        self.artigo(UM, '[data-tipo="reply"] [data-a="postei"]').click()
+        self.na_tela(DOIS)
+        campo = self.artigo(DOIS, '[data-tipo="reply"] textarea')
+        campo.fill("Texto no meio da edição")
+        self.pagina.locator('#aviso [data-a="desfazer"]').evaluate("b => b.click()")
+        self.pagina.wait_for_timeout(500)
+        self.assertEqual(self.pagina.evaluate(NA_TELA), [UM])
+        self.assertEqual(campo.input_value(), "Texto no meio da edição")
+
     def test_deitado_o_post_continua_legivel_e_o_botao_se_alcanca(self):
         self.pagina.set_viewport_size({"width": 568, "height": 320})
         ler = self.artigo(UM, ".ler")
