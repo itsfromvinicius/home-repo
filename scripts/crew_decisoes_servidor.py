@@ -308,6 +308,7 @@ def servir(porta, origens, conversa=None, volta=None):
     rodadas = threading.Thread(target=girar, args=(parar,), daemon=True)
     rodadas.start()
     crew.module("crew_volta").ligar(parar)
+    crew.module("crew_destrava").ligar(parar, bool(servidor.conversa))
     threading.Thread(target=sair_na_troca, args=(servidor, partida), daemon=True).start()
     servidor.serve_forever()
     servidor.atender_a_fila()

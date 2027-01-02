@@ -7,7 +7,13 @@ Fail = None
 crew = None
 
 VOLTA_ATRAS = 8_000_000
-PASSOS = (("chief_leu_at", "Chief leu"), ("andamento_at", "Em andamento"), ("feita_at", "Feita"))
+PASSOS = (
+    ("chief_leu_at", "Chief leu"),
+    ("andamento_at", "Em andamento"),
+    ("feita_at", "Feita"),
+    ("recusada_at", "Não deu: o GitHub recusou"),
+    ("destravada_at", "Fábrica destravada"),
+)
 LEITURA = dict(caminho=None, ate=0, entraram=set(), lidos={})
 
 
