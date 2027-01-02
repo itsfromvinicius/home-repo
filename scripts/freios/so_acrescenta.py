@@ -71,11 +71,17 @@ def so_cresceu(antes, depois, nome):
     return bool(somados) and not falta and ast.dump(velha) == ast.dump(nova)
 
 
+def patch_inteiro(arquivo):
+    return sum(linha[:1] in ("+", "-") for linha in arquivo["patch"].split("\n")) == arquivo["changes"]
+
+
 def so_acrescentou(cliente, arquivo):
     nome = LISTAS.get(arquivo.get("filename"))
     if not nome or arquivo.get("status") != "modified" or arquivo.get("previous_filename"):
         return False
     try:
+        if not patch_inteiro(arquivo):
+            return False
         blob = cliente.pedir("GET", f"git/blobs/{arquivo['sha']}")
         depois = base64.b64decode(blob["content"]).decode("utf-8")
         return so_cresceu(antes_do_patch(depois, arquivo["patch"]), depois, nome)

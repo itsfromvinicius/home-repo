@@ -27,6 +27,7 @@ class ComBlob(Api):
 def mudado(depois, nome=GRAVES, antes=ANTES, **campos):
     linhas = difflib.unified_diff(antes.splitlines(), depois.splitlines(), lineterm="")
     patch = "\n".join(list(linhas)[2:])
+    campos = {"changes": sum(linha[:1] in ("+", "-") for linha in patch.split("\n")), **campos}
     return ComBlob(depois, arquivos=[arquivo(nome, patch, status="modified", sha="f" * 40, **campos)])
 
 
@@ -66,6 +67,7 @@ class SoAcrescentou(unittest.TestCase):
 
     def test_renomeado_sem_blob_ou_patch_que_nao_bate_chama(self):
         self.assertFalse(cobre(mudado(somado(), previous_filename="scripts/x.py")))
+        self.assertFalse(cobre(mudado(somado(), changes=9)))
         sem_blob = mudado(somado())
         sem_blob.depois = None
         self.assertFalse(cobre(sem_blob))
