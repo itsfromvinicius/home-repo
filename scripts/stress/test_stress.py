@@ -143,6 +143,14 @@ class SemNavegador(DecisoesCase):
                 with self.assertRaisesRegex(AssertionError, "texto cortado"):
                     caso.conferir_tela()
 
+    def test_a_lista_cheia_da_volta_cabe_no_print_do_webkit(self):
+        caso = tela_falsa(volta.Volta, "lista-cheia")
+        caso.entrar = caso.contar = caso.conferir_tela = mock.Mock()
+        caso.lista_cheia()
+        itens = caso.entrar.call_args_list[0].args[0]
+        altura_maxima_do_print, altura_de_um_par = 32767, 220
+        self.assertLess(len(itens) * altura_de_um_par, altura_maxima_do_print)
+
     def test_pedido_cortado_ao_voltar_nao_e_erro_da_pagina(self):
         caso = tela_falsa(volta.Volta, "voltar-no-meio")
         caso.limitar, caso.erros = mock.Mock(), []

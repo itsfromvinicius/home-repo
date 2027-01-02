@@ -5,6 +5,7 @@ import os
 from scripts.stress import banca
 
 PEDIDO = "Arrumar a tela de teste"
+CHEIA = 100
 ATALHO = '.numero-pronto[href="#pronto"]'
 
 
@@ -44,8 +45,8 @@ class Volta(banca.Banca):
 
     def lista_cheia(self):
         self.passo("lista cheia")
-        self.entrar([f"Entrega número {n}" for n in range(200)])
-        self.contar(200)
+        self.entrar([f"Entrega número {n}" for n in range(CHEIA)])
+        self.contar(CHEIA)
         self.conferir_tela()
 
     def clique_duplo(self):
