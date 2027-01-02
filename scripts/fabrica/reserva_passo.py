@@ -27,17 +27,25 @@ def criar(cliente, nome, dono):
         return False
 
 
+def sobrou(cliente, rota):
+    try:
+        anterior = cliente.pedir("GET", rota)
+    except ErroDoGitHub as erro:
+        if "respondeu 404 " not in str(erro):
+            raise
+        return False
+    return terminou(cliente, anterior, datetime.now(timezone.utc))
+
+
 @contextmanager
 def reservar(cliente, numero, head, *, agenda=None):
     nome = f"PASSO_{int(numero)}_{head.upper()}"
     rota = f"{ROTA}/{nome}"
     dono = f"{agenda or 'vps'}:{uuid4().hex}"
     livre = criar(cliente, nome, dono)
-    if not livre and agenda:
-        anterior = cliente.pedir("GET", rota)
-        if terminou(cliente, anterior, datetime.now(timezone.utc)):
-            cliente.pedir("DELETE", rota)
-            livre = criar(cliente, nome, dono)
+    if not livre and agenda and sobrou(cliente, rota):
+        cliente.pedir("DELETE", rota)
+        livre = criar(cliente, nome, dono)
     if not livre:
         yield False
         return

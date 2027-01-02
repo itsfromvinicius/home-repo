@@ -114,6 +114,20 @@ class Corridas(unittest.TestCase):
         seguir.assert_called_once()
         self.assertNotIn(f"{reserva.ROTA}/{nome}", self.escrita.reservas)
 
+    def test_vps_solta_a_reserva_enquanto_a_agenda_confere(self):
+        seguir = Mock()
+        ocupada = ErroDoGitHub("o GitHub respondeu 409 a actions/variables")
+        for codigo, passa in ((404, True), (500, False)):
+            solta = ErroDoGitHub(f"o GitHub respondeu {codigo} a actions/variables/x")
+            with patch.object(self.escrita, "pedir", side_effect=[ocupada, solta]):
+                try:
+                    reserva.agenda(self.env, seguir)
+                    passou = True
+                except ErroDoGitHub:
+                    passou = False
+            self.assertEqual(passa, passou, codigo)
+        seguir.assert_not_called()
+
     def test_observacao_e_desligado_nunca_escrevem(self):
         for modo in ("observar", "", "desligada"):
             self.modo.update(value=modo)
