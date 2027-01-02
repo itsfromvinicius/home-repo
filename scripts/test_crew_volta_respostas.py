@@ -21,7 +21,7 @@ class RespostasCase(VoltaCase):
         self.crew.tell_chief = lambda pane, texto, chefe="chief": self.avisos.append(texto)
         self.ligar_servidor(caminho)
         self.pedido()
-        self.gh.entregar(11, muda="a página se atualiza sozinha")
+        self.gh.entregar(11, muda="a página se atualiza sozinha", abre="")
 
     def ligar_servidor(self, conversa):
         servidor = self.crew.module("crew_decisoes_servidor").montar(0, [self.casa], conversa)
@@ -87,7 +87,7 @@ class Abrir(RespostasCase):
                 pronto = self.entrega_com("## Summary\n\nTestar: %s\n" % destino)
                 self.assertNotIn("href=", pronto)
                 self.assertNotIn(">Testar<", pronto)
-                self.assertIn("O endereço de teste foi recusado.", pronto)
+                self.assertNotIn("endereço de teste", pronto)
 
     def test_sem_linha_testar_mostra_as_imagens_da_evidence(self):
         pronto = self.entrega_com(
@@ -103,8 +103,10 @@ class Abrir(RespostasCase):
             "## Summary\n\n![fora](https://github.com/x.png)\n\n## Evidence\n\n![mau](https://mau.test/x.png)\n"
             "<!-- ![oculta](https://github.com/y.png) -->\n```\n![codigo](https://github.com/z.png)\n```\n"
         )
-        self.assertIn("Não há o que abrir.", pronto)
-        self.assertNotIn("<img", pronto)
+        self.assertNotIn("data-entrega", pronto)
+        informacao = self.abrir()[2].split('id="saber"')[1]
+        self.assertIn("Não há o que abrir.", informacao)
+        self.assertNotIn("<img", informacao)
 
     def test_so_a_volta_libera_imagem_de_fora(self):
         self.painel()
@@ -121,6 +123,7 @@ class Abrir(RespostasCase):
 class Avaliar(RespostasCase):
     def setUp(self):
         super().setUp()
+        self.gh.prs[1011]["body"] += "\n## Summary\n\nTestar: /volta\n"
         self.painel()
 
     def test_ficou_bom_fica_guardado_e_continua_depois_de_reiniciar(self):

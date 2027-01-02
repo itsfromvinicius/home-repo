@@ -22,16 +22,32 @@
       if (!volta.ok) throw new Error(lido.erro);
       situacao.textContent = lido.frase;
       caixa.querySelector('[data-resposta="bom"]').setAttribute("aria-pressed", String(lido.resposta === "bom"));
-      if (lido.resposta === "bom") {
-        campo.value = "";
-        abrirAjuste(caixa, false);
-      }
+      if (lido.resposta === "bom") campo.value = "";
+      abrirAjuste(caixa, false);
+      guardarRespondida(caixa);
     } catch (erro) {
       const semRede = erro instanceof TypeError || erro.name === "TimeoutError" || erro instanceof SyntaxError;
       situacao.textContent = "Não confirmei. " + (semRede ? "Sem conexão com a máquina; toque de novo." : erro.message);
     } finally {
       botao.disabled = false;
     }
+  }
+
+  function guardarRespondida(caixa) {
+    const respondidas = doc.querySelector("#respondidas");
+    if (respondidas.contains(caixa)) return;
+    respondidas.querySelector("ul").append(caixa.closest("li"));
+    respondidas.hidden = false;
+    respondidas.querySelector("summary span").textContent = respondidas.querySelectorAll("li").length;
+    contarFaltam(doc.querySelectorAll("#pronto li").length);
+  }
+
+  function contarFaltam(faltam) {
+    const atalho = doc.querySelector('.numero-pronto[href="#pronto"]');
+    atalho.querySelector("b").textContent = faltam;
+    atalho.lastChild.textContent = faltam === 1 ? " entrega para testar" : " entregas para testar";
+    const limpa = doc.querySelector("#respondidas").dataset.limpa;
+    if (!faltam && limpa) doc.querySelector("h1").textContent = limpa;
   }
 
   function abrirAjuste(caixa, aberto) {

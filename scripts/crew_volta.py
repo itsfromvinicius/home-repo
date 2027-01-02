@@ -2,6 +2,7 @@ import datetime
 import html
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -13,6 +14,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAMINHO = "/volta"
 INTERVALO_S = 300
 VELHA_APOS = datetime.timedelta(minutes=15)
+ANTES = re.compile(r"(?<![a-z])(?:antes|before)(?![a-z])")
+DEPOIS = re.compile(r"(?<![a-z])(?:depois|after)(?![a-z])")
 PAGINA = """<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -116,10 +119,27 @@ def numero(destino, quantos, rotulo):
     return '<a class="numero-pronto" href="%s"><b>%d</b> %s</a>' % (destino, quantos, rotulo)
 
 
+def sem_o_que_abrir(entrega):
+    return isinstance(entrega, dict) and not entrega["testar"] and not entrega["imagens"]
+
+
+def separar(entregas):
+    respostas = crew.module("crew_volta_respostas").ler()
+    faltam, respondidas, so_informa = [], [], []
+    for entrega in entregas:
+        if isinstance(entrega, dict) and str(entrega["pr"]) in respostas:
+            respondidas.append(pronta(entrega, respostas))
+        elif sem_o_que_abrir(entrega):
+            so_informa.append(informacao(entrega))
+        else:
+            faltam.append(pronta(entrega, respostas))
+    return faltam, respondidas, so_informa
+
+
 def topo(dados):
     numeros = []
     if dados and dados["pedido"]:
-        quantas = len(dados["entregas"])
+        quantas = len(separar(dados["entregas"])[0])
         rotulo = "entrega para testar" if quantas == 1 else "entregas para testar"
         numeros.append(numero("#pronto", quantas, rotulo))
         if "abertas" in dados:
@@ -129,12 +149,31 @@ def topo(dados):
     return '<div class="numeros-volta">%s</div>' % "".join(numeros)
 
 
+def lista(itens):
+    return "<ul>%s</ul>" % "".join("<li>%s</li>" % item for item in itens)
+
+
 def secao(ident, titulo, itens, vazia):
     return [
         '<section id="%s" tabindex="-1" aria-labelledby="%s-titulo">' % (ident, ident),
         '<h2 id="%s-titulo">%s</h2>' % (ident, titulo),
-        "<ul>%s</ul>" % "".join("<li>%s</li>" % item for item in itens) if itens else "<p>%s</p>" % vazia,
+        lista(itens),
+        '<p class="vazia">%s</p>' % vazia,
         "</section>",
+    ]
+
+
+def nada_falta(em_duvida):
+    return "Na última leitura, não faltava nada." if em_duvida else "Não falta nada."
+
+
+def ja_respondidas(itens, limpa):
+    marca = ' data-limpa="%s"' % limpa if limpa else ""
+    return [
+        '<details id="respondidas"%s%s>' % (marca, "" if itens else " hidden"),
+        "<summary>Já respondidas (<span>%d</span>)</summary>" % len(itens),
+        lista(itens),
+        "</details>",
     ]
 
 
@@ -151,13 +190,25 @@ def abrir(entrega):
     if entrega["testar"]:
         destino = html.escape(entrega["testar"])
         return '<a class="testar" href="%s" target="_blank" rel="noopener noreferrer">Testar</a>' % destino
-    partes = ["<p>O endereço de teste foi recusado.</p>"] if entrega["recusado"] else []
-    for imagem in entrega["imagens"]:
-        atributos = (html.escape(imagem["endereco"]), html.escape(imagem["nome"]))
-        partes.append('<img src="%s" alt="%s" loading="lazy">' % atributos)
-    if not entrega["imagens"]:
-        partes.append("<p>Não há o que abrir.</p>")
-    return "".join(partes)
+    depois = [foto(imagem) for imagem in entrega["imagens"] if not de_antes(imagem)]
+    antes = [foto(imagem) for imagem in entrega["imagens"] if de_antes(imagem)]
+    if antes:
+        depois.append('<details class="antes"><summary>Antes</summary>%s</details>' % "".join(antes))
+    return "".join(depois)
+
+
+def de_antes(imagem):
+    nome = imagem["nome"].casefold()
+    return bool(ANTES.search(nome)) and not DEPOIS.search(nome)
+
+
+def foto(imagem):
+    atributos = (html.escape(imagem["endereco"]), html.escape(imagem["nome"]))
+    return '<img src="%s" alt="%s" loading="lazy">' % atributos
+
+
+def informacao(entrega):
+    return '<div class="entrega"><b>%s</b><p>Não há o que abrir.</p></div>' % html.escape(entrega["nome"])
 
 
 def avaliar(entrega, feita):
@@ -190,14 +241,23 @@ def pronta(entrega, respostas):
     )
 
 
-def listas(dados):
-    respostas = crew.module("crew_volta_respostas").ler()
-    prontas = [pronta(entrega, respostas) for entrega in dados["entregas"]]
-    partes = secao("pronto", "Pronto para testar", prontas, "Nada para testar ainda.")
+def listas(dados, em_duvida):
+    faltam, respondidas, so_informa = separar(dados["entregas"])
+    vazia = "Nada para testar." if dados["entregas"] else "Nada para testar ainda."
+    partes = secao("pronto", "Pronto para testar", faltam, vazia)
     if "abertas" in dados:
         abertas = [aberta(item) for item in dados["abertas"]]
         partes += secao("aberto", "Não terminou", abertas, "Nada ficou sem terminar.")
+    partes += ja_respondidas(respondidas, nada_falta(em_duvida) if dados.get("tudo") else "")
+    if so_informa:
+        partes += secao("saber", "Só para você saber", so_informa, "")
     return partes
+
+
+def manchete(dados, em_duvida):
+    if dados["pedido"] and dados["tudo"] and not separar(dados["entregas"])[0]:
+        return nada_falta(em_duvida)
+    return frase(dados, em_duvida)
 
 
 def alerta(texto):
@@ -222,9 +282,9 @@ def miolo(dados, falha):
     partes = [atencao] if atencao else []
     if dados["pedido"]:
         partes.append('<p class="pedido">%s</p>' % html.escape(dados["pedido"]))
-    partes += ["<h1>%s</h1>" % frase(dados, atencao), topo(dados)]
+    partes += ["<h1>%s</h1>" % manchete(dados, atencao), topo(dados)]
     if dados["pedido"]:
-        partes += listas(dados)
+        partes += listas(dados, atencao)
     partes.append('<p class="lido">Lido do GitHub em %s.</p>' % lido.strftime("%d/%m às %H:%M"))
     return partes
 
