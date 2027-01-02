@@ -1,0 +1,103 @@
+import unittest
+from unittest import mock
+
+from scripts.fabrica import entrada, laco
+
+LIDO, NOVO = "a" * 40, "b" * 40
+ROBO = {"login": "github-actions[bot]"}
+SEM_TERCEIRA = "não há terceira revisão"
+
+
+def parecer(head):
+    return {"body": f"## Standards: PASS\n<!-- factory:reviewed {head} -->", "author_association": "OWNER"}
+
+
+def guardada(head, execucao=56):
+    marca = f"<!-- fabrica:fluxo-espera-sim {head} {LIDO} {execucao} -->"
+    return {"body": f"{marca}\nO robô quer mudar um fluxo protegido", "user": ROBO}
+
+
+def arquivo(nome, patch):
+    return {"filename": nome, "status": "modified", "patch": patch}
+
+
+class GitHub:
+    repositorio = "dono/repo"
+
+    def __init__(self, head, comentarios, diffs=None):
+        self.pr = {"number": 7, "head": {"sha": head, "ref": "ramo"}, "base": {"ref": "main"}}
+        self.comentarios, self.diffs = comentarios, diffs or {}
+
+    def todas(self, rota):
+        return self.comentarios if rota == "issues/7/comments" else []
+
+    def pedir(self, metodo, rota, corpo=None):
+        return {"files": self.diffs[rota.rpartition("...")[2]]}
+
+
+def teto(api, *heads, atual=""):
+    runs = [dict(id=55 + n, conclusion="success", head_sha=head) for n, head in enumerate(heads)]
+    runs_guardadas = [um | {"conclusion": "failure"} if um["id"] == 56 else um for um in runs]
+    with (
+        mock.patch.object(entrada.rodadas, "todas", lambda c, fluxo, pr: runs_guardadas if "review" in fluxo else []),
+        mock.patch.object(entrada, "contou", return_value=True),
+        mock.patch.object(entrada.laco, "publicou", return_value=True),
+    ):
+        return entrada.teto_da_pr(api, api.pr, "agent:review", atual)
+
+
+class Teto(unittest.TestCase):
+    def test_1598_revisao_guardada_a_espera_do_sim_conta_no_teto(self):
+        api = GitHub(NOVO, [parecer(LIDO), guardada(NOVO)])
+        for atual in ("", None, "99"):
+            with self.subTest(atual=atual):
+                self.assertIn(SEM_TERCEIRA, teto(api, LIDO, LIDO, atual=atual))
+
+    def test_execucao_que_caiu_sem_parecer_continua_perdoada(self):
+        marca = f"<!-- fabrica:tentativa head={LIDO} causa=x chave=y travada=nao execucao=55:1 -->"
+        api = GitHub(NOVO, [{"body": marca, "user": ROBO}])
+        runs = [dict(id=55, conclusion="failure", head_sha=LIDO)]
+        with (
+            mock.patch.object(entrada.laco, "publicou", return_value=False),
+            mock.patch.object(entrada, "contou", return_value=True),
+            mock.patch.object(entrada.rodadas, "todas", lambda *a: runs),
+            mock.patch.object(laco, "SEM_PARECER", 1),
+        ):
+            self.assertIsNone(entrada.teto_da_pr(api, api.pr, "agent:review", ""))
+
+
+class Segunda(unittest.TestCase):
+    def depois_da_primeira(self, antes, depois, *comentarios):
+        api = GitHub(NOVO, [parecer(LIDO), *comentarios], {LIDO: antes, NOVO: depois})
+        return teto(api, LIDO)
+
+    def test_juntar_a_main_texto_e_teste_nao_sao_motivo(self):
+        antes = [arquivo("scripts/x.py", "@@ -1 +1 @@\n-a\n+b")]
+        juntada = [arquivo("scripts/x.py", "@@ -9 +9 @@\n-a\n+b")]
+        prova = [*juntada, arquivo("docs/a.md", "+x"), arquivo("scripts/test_x.py", "+y")]
+        for depois in (antes, juntada, prova):
+            with self.subTest(depois=depois):
+                self.assertIn("sem motivo", self.depois_da_primeira(antes, depois))
+
+    def test_codigo_novo_e_motivo(self):
+        antes = [arquivo("scripts/x.py", "@@ -1 +1 @@\n+b")]
+        self.assertIsNone(self.depois_da_primeira(antes, [arquivo("scripts/x.py", "@@ -1 +1 @@\n+c")]))
+
+    def test_conserto_serio_pedido_pela_primeira_e_motivo(self):
+        pedida = {"body": f"Conserto sério\n<!-- fabrica:segunda {NOVO} -->", "user": ROBO}
+        self.assertIsNone(self.depois_da_primeira([], [], pedida))
+
+    def test_admissao_escreve_o_motivo_em_uma_linha(self):
+        api = GitHub(NOVO, [parecer(LIDO)], {LIDO: [], NOVO: [arquivo("scripts/x.py", "+c")]})
+        escritas = []
+        api.pedir = lambda metodo, rota, corpo=None: (
+            escritas.append(corpo["body"]) if corpo else {"files": api.diffs[rota.rpartition("...")[2]]}
+        )
+        entrada.segunda.anunciar(api, api.pr)
+        self.assertEqual(
+            ["Segunda e última revisão. Motivo: código novo sem prova depois da primeira, em scripts/x.py."], escritas
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

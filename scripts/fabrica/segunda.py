@@ -1,0 +1,78 @@
+import re
+from pathlib import Path
+
+from scripts.fabrica import recibo
+from scripts.freios.github_api import QUEM_REGISTRA
+
+PARECER = re.compile(r"<!-- factory:reviewed ([0-9a-f]{40}) -->")
+MARCA = "<!-- fabrica:segunda {} -->"
+PEDIDA = re.compile(r"<!-- fabrica:segunda ([0-9a-f]{40}) -->")
+SEM_MOTIVO = (
+    "segunda revisão sem motivo: nenhum código mudou depois da primeira; "
+    "prove o conserto com um teste ou leve uma pergunta ao dono"
+)
+CHEIA = 300
+TESTES_DE_TELA = (".test.cjs", ".test.mjs", ".test.ts")
+
+
+def de_teste(nome):
+    return nome.startswith("scripts/") and Path(nome).name.startswith("test_") and nome.endswith(".py")
+
+
+def e_codigo(nome):
+    return not (nome.lower().endswith((".md", *TESTES_DE_TELA)) or de_teste(nome))
+
+
+def da_casa(comentarios):
+    for item in comentarios:
+        do_robo = (item.get("user") or {}).get("login") == recibo.BOT
+        if do_robo or item.get("author_association") in QUEM_REGISTRA:
+            yield item
+
+
+def lidos_pela_revisao(comentarios):
+    vistos = []
+    for item in comentarios:
+        texto = item.get("body") or ""
+        guardada = recibo.esperam_sim_do_fluxo([item])
+        vistos += PARECER.findall(texto) + [achada[1] for achada in guardada]
+    return vistos
+
+
+def codigo_da_proposta(cliente, base, sha):
+    arquivos = cliente.pedir("GET", f"compare/{base}...{sha}")["files"]
+    if len(arquivos) >= CHEIA:
+        return None
+    return {
+        um["filename"]: re.sub(r"(?m)^@@.*$", "@@", um["patch"]) if "patch" in um else um.get("sha")
+        for um in arquivos
+        if e_codigo(um["filename"])
+    }
+
+
+def codigo_novo(cliente, pr, lido):
+    base = (pr.get("base") or {}).get("ref") or "main"
+    antes = codigo_da_proposta(cliente, base, lido)
+    depois = codigo_da_proposta(cliente, base, pr["head"]["sha"])
+    if antes is None or depois is None:
+        return "a proposta tem arquivos demais para comparar com a primeira revisão"
+    mudados = sorted(nome for nome in antes.keys() | depois.keys() if antes.get(nome) != depois.get(nome))
+    return f"código novo sem prova depois da primeira, em {mudados[0]}" if mudados else None
+
+
+def motivo(cliente, pr):
+    comentarios = list(da_casa(cliente.todas(f"issues/{pr['number']}/comments")))
+    head = pr["head"]["sha"]
+    for item in comentarios:
+        if head in PEDIDA.findall(item.get("body") or ""):
+            return "conserto sério na primeira revisão"
+    vistos = lidos_pela_revisao(comentarios)
+    if not vistos:
+        return ""
+    return None if head in vistos else codigo_novo(cliente, pr, vistos[-1])
+
+
+def anunciar(cliente, pr):
+    if dito := motivo(cliente, pr):
+        corpo = {"body": f"Segunda e última revisão. Motivo: {dito}."}
+        cliente.pedir("POST", f"issues/{pr['number']}/comments", corpo)

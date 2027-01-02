@@ -1,13 +1,14 @@
 import json
 from pathlib import Path
 
+from scripts.fabrica import segunda
 from scripts.fabrica.entrega import git
 from scripts.fabrica.retorno import MARCA
 from scripts.freios.registro_da_pr import PERIGO_QUE_SEMPRE_CONSERTA
 
 NOME = "prova-do-revisor.json"
 ARQUIVO = Path("/tmp") / NOME
-TESTES_DE_TELA = (".test.cjs", ".test.mjs", ".test.ts")
+de_teste = segunda.de_teste
 PEDE_SEGUNDA = "- Pede segunda revisão: "
 SEM_TESTE = "- Sem teste na segunda revisão: "
 
@@ -25,12 +26,8 @@ def mexidos(commit):
     return [nome for nome in nomes.split("\0") if nome]
 
 
-def de_teste(nome):
-    return nome.startswith("scripts/") and Path(nome).name.startswith("test_") and nome.endswith(".py")
-
-
 def muda_codigo(commit):
-    return any(not (nome.lower().endswith((".md", *TESTES_DE_TELA)) or de_teste(nome)) for nome in mexidos(commit))
+    return any(map(segunda.e_codigo, mexidos(commit)))
 
 
 def lido(pasta, ponta, campo):
