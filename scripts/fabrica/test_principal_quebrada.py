@@ -194,6 +194,22 @@ class DiariaSemPrazo(Caso):
         self.assertIn("scripts.test_x.T", self.api.issues[0]["body"])
         self.assertIn("Testes (2 de 5)", self.api.issues[1]["body"])
 
+    def test_teste_quebrado_na_repeticao_de_uma_rodada_que_estourou_abre_a_sua_parada(self):
+        self.assertEqual(100, self.diaria([("Testes (2 de 5)", "cancelled", PRAZO)]))
+        falha = "FAIL: test_a (scripts.test_x.T)\nFAILED (failures=1)"
+        self.assertEqual(101, self.diaria([("Testes (2 de 5)", "failure", "")], "failure", log=falha))
+
+    def test_parada_de_rodada_mais_nova_nao_cala_outro_teste(self):
+        falha = "FAIL: test_a (scripts.test_{}.T)\nFAILED (failures=1)"
+        jobs = [("Testes (1 de 5)", "failure", "")]
+        self.assertEqual(100, self.diaria(jobs, "failure", execucao=96, log=falha.format("x")))
+        self.assertEqual(101, self.diaria(jobs, "failure", execucao=95, log=falha.format("z")))
+
+    def test_rodada_cancelada_nao_procura_teste_quebrado_no_log(self):
+        falha = "FAIL: test_a (scripts.test_x.T)\nFAILED (failures=1)"
+        self.assertIsNone(self.diaria([("Testes (2 de 5)", "cancelled", "The operation was canceled.")], log=falha))
+        self.assertEqual([], self.api.issues)
+
 
 if __name__ == "__main__":
     main()
