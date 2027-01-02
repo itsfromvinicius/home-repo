@@ -70,6 +70,24 @@ class Vizinhos(Repo):
         self.assertNotIn("APROVADO", relatorio.texto(dados).splitlines())
 
 
+class TriagemDeJs(unittest.TestCase):
+    def test_vizinho_que_falha_demora_ou_nao_cabe_fica_de_fora(self):
+        fim_ruim = aqui.processos.Feito(1, 1.0, "")
+        cortado = aqui.processos.Feito(None, 8.0, "")
+        respostas = {"a.test.js": (1.0, fim_ruim), "b.test.js": (8.0, cortado), "c.test.js": (20.0, None)}
+        testes = ["m.test.js", *respostas, "d.test.js"]
+        fora = vizinhos.triar_js(testes, ["m.test.js"], 100, lambda teste, _: respostas[teste])
+        self.assertEqual(
+            fora,
+            {"a.test.js": vizinhos.FALHOU, "b.test.js": vizinhos.DEMOROU, "d.test.js": "não coube no prazo"},
+        )
+
+    def test_so_o_vizinho_nomeado_na_falha_e_culpado(self):
+        saida = "FAIL: test_a (p.test_x.T.test_a)\n"
+        self.assertEqual(vizinhos.culpados(saida, ["p/test_x.py", "p/test_y.py"]), ["p/test_x.py"])
+        self.assertEqual(vizinhos.culpados("nada", ["p/test_x.py", "p/test_y.py"]), ["p/test_x.py", "p/test_y.py"])
+
+
 class Obrigatorios(unittest.TestCase):
     def test_homonimo_exato_e_mudado_sao_obrigatorios_e_vem_primeiro(self):
         testes = ["p/test_a.py", "p/test_crew.py", "p/test_crew_pasta.py", "p/test_z.py"]
