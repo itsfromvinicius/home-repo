@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.freios.github_api import ErroDoGitHub
 
 REPO = "dono/repo"
@@ -160,6 +161,16 @@ class Api:
         ]
         return {"total_count": len(runs), "workflow_runs": runs}
 
+    def comparar(self, ponta):
+        indice = int(ponta[0], 16) - 1
+        while indice and self.mundo["puros"][indice]:
+            indice -= 1
+        arquivos = [{"filename": PERFIS[self.mundo["perfil"]], "patch": f"+{indice}"}]
+        robo = {"name": IDENTIDADE["GIT_AUTHOR_NAME"], "email": IDENTIDADE["GIT_AUTHOR_EMAIL"]}
+        commit = {"author": robo, "committer": robo, "message": "commit"}
+        commits = [{"sha": sha(i), "commit": commit} for i in range(int(ponta[0], 16))]
+        return {"status": "ahead", "total_commits": len(commits), "commits": commits, "files": arquivos}
+
     def pedir(self, metodo, caminho, dado=None):
         if metodo != "GET":
             return self.escrever(metodo, caminho, dado)
@@ -169,12 +180,16 @@ class Api:
             return [self.pr()]
         if caminho.startswith("commits/"):
             return {"check_runs": self.checks(caminho.split("/")[1])}
-        if caminho.startswith("git/trees/"):
-            return {"truncated": False, "tree": []}
+        if caminho.startswith("compare/"):
+            return self.comparar(caminho.rsplit("...", 1)[1])
         if caminho.startswith("actions/workflows/"):
             return self.execucoes(caminho)
-        if caminho.startswith("actions/runs/"):
-            return {"total_count": 0, "jobs": [], "path": "", "run_attempt": 1}
+        vazias = {
+            "git/trees/": {"truncated": False, "tree": []},
+            "actions/runs/": {"total_count": 0, "jobs": [], "path": "", "run_attempt": 1},
+        }
+        if lida := next((resposta for inicio, resposta in vazias.items() if caminho.startswith(inicio)), None):
+            return lida
         raise ErroDoGitHub(f"o GitHub respondeu 404 a {caminho}")
 
     def escrever(self, metodo, caminho, dado):

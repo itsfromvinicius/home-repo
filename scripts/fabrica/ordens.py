@@ -8,7 +8,7 @@ import sys
 from typing import NamedTuple
 from unittest import mock
 
-from scripts.fabrica import entrada, mundo_da_pr as m, paradas, passo
+from scripts.fabrica import depois_das_revisoes, entrada, mundo_da_pr as m, paradas, passo
 from scripts.freios import registro_da_pr, registro_texto
 
 TAMANHO = 3
@@ -166,8 +166,13 @@ def isolado():
         indice = junta(head)
         return m.sha(indice - 1) if indice and atual["mundo"]["puros"][indice] else None
 
+    def registrar_depois(_, dados, *__):
+        atual["mundo"]["registros"].append([junta(dados["head"]), "limpa"])
+        return True
+
     trocas = [
         mock.patch.dict(os.environ, {}, clear=True),
+        mock.patch.object(depois_das_revisoes, "publicar", registrar_depois),
         mock.patch.object(entrada, "permissao_por_id", return_value="write"),
         mock.patch("scripts.freios.sim_herdado.buscar"),
         mock.patch("scripts.freios.sim_herdado.antes_da_juncao", antes_da_juncao),

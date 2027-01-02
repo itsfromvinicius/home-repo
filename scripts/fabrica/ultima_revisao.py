@@ -8,6 +8,7 @@ from scripts.freios.registro_da_pr import PERIGO_QUE_SEMPRE_CONSERTA
 
 NOME = "prova-do-revisor.json"
 ARQUIVO = Path("/tmp") / NOME
+TESTES_DE_TELA = segunda.TESTES_DE_TELA
 de_teste = segunda.de_teste
 PEDE_SEGUNDA = segunda.PEDE_SEGUNDA
 SEM_TESTE = "- Sem teste na segunda revisão: "

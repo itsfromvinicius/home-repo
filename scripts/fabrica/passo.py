@@ -16,12 +16,13 @@ from scripts.fabrica import (
     paradas,
     porteiro,
     reserva_passo,
+    sem_terceira,
     sino,
     travas,
     vermelho,
 )
 from scripts.fabrica import repo_de_trabalho as rt
-from scripts.fabrica.escolha_do_passo import AVISAR, COMENTAR, PARAR, decidir, escolher, motivo_do_desarme
+from scripts.fabrica.escolha_do_passo import AVISAR, COMENTAR, PARAR, SEM_TERCEIRA, decidir, escolher, motivo_do_desarme
 from scripts.fabrica.puro import merge_puro
 from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
@@ -292,7 +293,10 @@ def concluir(cliente, pr, dados, acao):
 
 
 def encaminhar(cliente, pr, alvo, decisao):
-    executar(pr, alvo, decisao.dados, escolher(cliente, pr, decisao, reposta))
+    escolha = escolher(cliente, pr, decisao, reposta)
+    if escolha.tipo == SEM_TERCEIRA:
+        return sem_terceira.seguir(alvo, pr, decisao, (publicar, concluir))
+    executar(pr, alvo, decisao.dados, escolha)
 
 
 def executar(pr, alvo, dados, escolha):

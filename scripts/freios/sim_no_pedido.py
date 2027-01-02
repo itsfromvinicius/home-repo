@@ -29,6 +29,8 @@ DECIDEM_A_MESCLA = {
     "scripts/fabrica/ultima_revisao.py": "decide quando o conserto do revisor dispensa segunda revisão",
     "scripts/fabrica/conserto.py": "aprova o commit do conserto sem nova revisão",
     "scripts/fabrica/juncao.py": "aprova o commit novo depois da junção da main",
+    "scripts/fabrica/depois_das_revisoes.py": "registra o commit de pessoa sem nova revisão",
+    "scripts/fabrica/sem_terceira.py": "decide o que segue depois das duas revisões",
     "scripts/fabrica/atualiza_git.py": "diz se a junção teve ajuste que impede herdar a aprovação",
     "scripts/fabrica/atualiza_prova.py": "diz se o código novo da junção está provado e a aprovação se mantém",
     "scripts/fabrica/atualiza_escrita.py": "diz o que a junção pode escrever no ramo da PR",

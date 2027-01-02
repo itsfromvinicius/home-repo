@@ -14,6 +14,7 @@ from scripts.freios.registro_da_pr import (
 
 Escolha = collections.namedtuple("Escolha", "tipo valor gravado", defaults=(False,))
 AVISAR, PARAR, COMENTAR, PUBLICAR = "avisar", "parar", "comentar", "publicar"
+SEM_TERCEIRA = "sem terceira"
 
 
 def sem_prova(proposta, dados, motivo):
@@ -77,6 +78,8 @@ def escolher(cliente, pr, decisao, ja_reposta):
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):
         if motivo == entrada.REPETIDA:
             return Escolha(AVISAR, motivo)
+        if pedido == "agent:review" and motivo != entrada.segunda.SEM_MOTIVO:
+            return Escolha(SEM_TERCEIRA, motivo)
         return Escolha(PARAR, prova_pedida.desistencia(decisao.dados, motivo), True)
     if pedido == "agent:review" and ja_reposta(cliente, pr):
         return Escolha(AVISAR, "já houve tentativa de repor a revisão neste commit")

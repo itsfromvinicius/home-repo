@@ -59,6 +59,12 @@ class Mundo:
         r[PR]["head"]["sha"] = VELHO
         r[f"pulls?state=open&head=itsfromvinicius:{RAMO}&per_page=2"] = [r[PR]]
         r["pulls/12/files"] = [{"filename": "scripts/x.py"}]
+        robo = {"name": "agent-factory[bot]", "email": "48294278+itsfromvinicius@users.noreply.github.com"}
+        do_robo = {"sha": HEAD, "commit": {"author": robo, "committer": robo}}
+        for de, ate in itertools.permutations(COMMITS, 2):
+            r[f"compare/{de}...{ate}"] = {"status": "ahead", "total_commits": 1, "commits": [do_robo], "files": []}
+        for ate in COMMITS:
+            r[f"compare/main...{ate}"] = {"status": "ahead", "total_commits": 1, "commits": [do_robo], "files": []}
         r["issues/12/events"] = [{"event": "labeled", "label": {"name": "agent:review"}, "actor": DONO}]
         for fluxo in TRABALHO.values():
             r[rota_das_rodadas(fluxo)] = {"total_count": 0, "workflow_runs": []}
@@ -194,7 +200,7 @@ class Ciclo(Calado):
         self.conferir(Mundo(["achado", "limpo"]), True, set())
 
     def test_dois_pareceres_com_achado_param_no_teto_em_qualquer_ordem(self):
-        self.conferir(Mundo(["achado", "achado"], repeticoes=0), False, {"agent:blocked"})
+        self.conferir(Mundo(["achado", "achado"], repeticoes=0), False, set())
 
     def test_revisao_que_falha_para_sem_armar_em_qualquer_ordem(self):
         self.conferir(Mundo(["falha"], repeticoes=2), False, {"agent:blocked"})

@@ -262,8 +262,8 @@ class Parada(base.Caminho):
         api = base.Protegida(base.DA_FABRICA)
         api.revisoes = [base.oficial(1, head="c" * 40, achado=ACHADO), base.oficial(2, head=VELHO, achado=grave)]
         api.execucoes.update({"agent-review.yml": ["success"] * 2, "agent-implement-pr.yml": ["success"] * 2})
-        self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
-        self.assertIn("teto de rodadas", self.parada(api))
+        self.assertEqual([], self.etiquetas(self.rodar(api)))
+        self.assertIn("não há terceira", self.parada(api))
         self.assertIn("Quem resolve: chief", self.parada(api))
 
     def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):

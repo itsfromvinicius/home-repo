@@ -431,6 +431,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read
+      actions: read
     outputs:
       medidos: ${{ steps.medir.outputs.medidos }}
     env:
@@ -445,6 +447,9 @@ jobs:
         with:
           name: delivery
           path: /tmp/delivery
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.conserto base
       - id: medir
         run: bash scripts/fabrica/medir.sh
 

@@ -1,10 +1,11 @@
+import functools
 import os
 import subprocess
 import sys
 from pathlib import Path
 from time import sleep
 
-from scripts.fabrica import estado, rigor
+from scripts.fabrica import estado, rigor, segunda
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.atualiza_prova import PROVADA, codigo_novo, mudanca_perdida
 from scripts.freios.github_api import Cliente, ler_pr, ler_prova
@@ -19,7 +20,7 @@ from scripts.freios.registro_da_pr import (
     risco_do_revisor,
 )
 from scripts.freios.registro_texto import igual, valores_de
-from scripts.freios.sim_no_pedido import porta_herdada
+from scripts.freios.sim_no_pedido import nomes_de, porta_herdada
 
 
 def estava_aprovado(dados, antes):
@@ -87,11 +88,32 @@ PERGUNTA = (
 )
 
 
+def linhas_da_proposta(lida):
+    arquivos = lida["files"]
+    if len(arquivos) >= segunda.CHEIA:
+        return None
+    return {
+        nome: segunda.so_o_mudado(um["patch"]) if "patch" in um else um.get("sha")
+        for um in arquivos
+        for nome in nomes_de([um])
+    }
+
+
+def iguais_as_aprovadas(cliente, dados, lidos):
+    ler = functools.cache(
+        lambda sha: linhas_da_proposta(cliente.pedir("GET", f"compare/{dados.get('base') or 'main'}...{sha}"))
+    )
+    aprovados = (sha for _, sha, _ in reversed(lidos) if estava_aprovado(dados, sha))
+    return any(ler(sha) is not None and ler(sha) == ler(dados["head"]) for sha in aprovados)
+
+
 def sem_terceira_revisao(cliente, numero, dados):
     da_juncao = rigor.REVISOR_DA_JUNCAO.lower()
-    lidos = rigor.revisoes_independentes(dados["registros"], dados["autor"])
+    lidos = list(rigor.revisoes_independentes(dados["registros"], dados["autor"]))
     if len({(revisor, head) for revisor, head, _ in lidos if not revisor.startswith(da_juncao)}) < 2:
         return print("entrou código novo sem teste ou sumiu parte da mudança: segue para a revisão")
+    if iguais_as_aprovadas(cliente, dados, lidos):
+        return print("as linhas contra a principal são as aprovadas: o passo segue sem pergunta")
     pr = cliente.pedir("GET", f"pulls/{numero}")
     estado.na_pr(estado.gh, pr, estado.PESSOA, motivo="junção que precisa de leitura depois de duas revisões")
     estado.gh("pr", "comment", str(numero), "--body", PERGUNTA)

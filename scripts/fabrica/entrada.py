@@ -7,21 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import (
-    achado,
-    dependencia_de_pr,
-    divisao,
-    estado,
-    laco,
-    medidas_do_ticket,
-    pedido_da_pr,
-    porteiro,
-    recibo,
-    rigor,
-    rodadas,
-    segunda,
-    selecao,
-)
+from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, segunda
+from scripts.fabrica import dependencia_de_pr, depois_das_revisoes, selecao
+from scripts.fabrica import medidas_do_ticket
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
@@ -194,9 +182,10 @@ def teto_sem(cliente, pr, pedido, descontos):
     atual, perdoadas = descontos
     fora = {atual, *perdoadas}
     revisoes = execucoes(cliente, "agent-review.yml", pr, fora)
-    consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     if pedido == "agent:review":
         return segunda.recusa(cliente, pr, revisoes, manual=atual is None)
+    fora |= depois_das_revisoes.velhos(cliente, pr, revisoes)
+    consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     return "teto de rodadas da PR atingido; confira o último parecer" if laco.acabou(consertos) else None
 
 
@@ -333,6 +322,8 @@ def liberar(ambiente):
         motivo = teto_da_pr(
             Cliente(ambiente), evento["pull_request"], evento["label"]["name"], ambiente["GITHUB_RUN_ID"]
         )
+        if depois_das_revisoes.liberou(ambiente, evento, motivo):
+            return
     if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = porteiro.onde_vedado(evento["issue"].get("body"), ambiente)
     if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":

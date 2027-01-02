@@ -14,6 +14,7 @@ QUEM_REGISTRA = ("OWNER", "MEMBER", "COLLABORATOR")
 POR_PAGINA = 100
 LIMITE_DE_USO = ": limite de uso"
 SEM_PERMISSAO = ": sem permissão"
+SO_TEXTO = "- Só texto ou teste depois de: "
 
 
 class ErroDoGitHub(Exception):
@@ -144,6 +145,17 @@ def ler_sensiveis(cliente, base):
     return caminhos_do_repo.ler_resposta(dados)
 
 
+def so_texto_depois(registros, head):
+    antes = None
+    for _ in registros:
+        do_commit = [um for um in registros if getattr(um, "revisao_do_dono", None) == head]
+        linhas = [linha for um in do_commit for linha in um.splitlines() if linha.startswith(SO_TEXTO)]
+        if not linhas or linhas[-1].removeprefix(SO_TEXTO) == head:
+            return antes
+        antes = head = linhas[-1].removeprefix(SO_TEXTO)
+    return antes
+
+
 def ler_pr(cliente, numero, *, somente_api=False):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     registros = cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews")
@@ -166,6 +178,8 @@ def ler_pr(cliente, numero, *, somente_api=False):
             raise ErroDoGitHub("sim anterior: só o Actions pode conferir a junção com git")
     else:
         dados = sim_herdado.herdar(os.environ.get("GITHUB_WORKSPACE") or ".", numero, dados)
+    if antes := so_texto_depois(dados["registros"], dados["head"]):
+        dados = dict(dados, herdado=antes)
     prova = ler_prova(cliente, numero, dados)
     if not prova and "herdado" in dados:
         prova = ler_prova(cliente, numero, dict(dados, head=dados["herdado"]))

@@ -7,8 +7,18 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import prova_de_tela, prova_pedida, registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
+from scripts.fabrica import (
+    depois_das_revisoes,
+    prova_de_tela,
+    prova_pedida,
+    registro_do_revisor,
+    reserva_pr,
+    rigor,
+    travas,
+    ultima_revisao,
+)
 from scripts.fabrica import repo_de_trabalho as rt
+from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, mexidos_no_conserto
 from scripts.fabrica.observador import Alvo, executar
 from scripts.freios import sim_no_pedido
@@ -92,7 +102,7 @@ def medir_provas(resposta, ponta):
     citados = prova_pedida.citados(resposta)
     if not citados:
         return {}
-    base = git("merge-base", "refs/remotes/origin/main", ponta).strip()
+    base = os.environ.get("BASE_DA_PROVA") or git("merge-base", "refs/remotes/origin/main", ponta).strip()
     return {teste: medir_prova(teste, base, ponta) for teste in citados}
 
 
@@ -180,7 +190,7 @@ def de_teste_da_suite(ponta, nome):
 
 
 def recusar_fora_do_teste(ambiente):
-    cliente, numero, head = Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"]
+    cliente, numero, head = (Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"])
     mexidos = mexidos_no_conserto(head, ambiente["LEFT_SHA"])
     fora = [nome for nome in mexidos if not de_teste_da_suite(ambiente["LEFT_SHA"], nome)]
     if not fora:
@@ -209,15 +219,25 @@ def avisar(ambiente):
     Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
 
 
+def dizer_por_que_nao(ambiente, motivo, aberta):
+    texto = f"Este conserto não dispensa revisão: {motivo}. Se a segunda já foi usada, a PR vai ao chief."
+    if aberta:
+        marca = travas.SEGURANCA_ABERTA.format(ambiente["LEFT_SHA"])
+        texto = f"{marca}\nO conserto não fechou um achado de segurança. A PR para e vai ao chief, sem o detalhe aqui."
+    Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
+
+
 def decidir(ambiente):
-    cliente, inicial, ponta = Cliente(ambiente), ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
+    cliente, inicial, ponta = (Cliente(ambiente), ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
     dados = ler_pr(cliente, ambiente["PR_NUMBER"])
     if dados["head"] != ponta:
         return print("a PR recebeu outro commit: o conserto não libera nada")
     origem = prova_pedida.origem_do_conserto(cliente, ambiente["PR_NUMBER"], dados, inicial)
+    provas = json.loads(ambiente.get("MEDIDOS") or "{}").get("provas", {})
+    if origem and (feito := prova_pedida.da_pessoa(cliente, ambiente["PR_NUMBER"], dados, origem)):
+        return decidir_da_pessoa(cliente, ambiente, dados, (origem, feito, provas))
     registro = parecer_de(dados["registros"], origem or inicial)
     medidas = json.loads(ambiente.get("MEDIDOS") or "{}")
-    provas = medidas.get("provas", {})
     motivo, aberta = "não há parecer único do commit que o conserto recebeu", False
     sem_teste = ultima_revisao.sem_teste_na_segunda(registro or "")
     if registro:
@@ -236,21 +256,58 @@ def decidir(ambiente):
         corpo = {"commit_id": ponta, "event": "COMMENT", "body": prova_pedida.recusa(origem, motivo, provas)}
         return cliente.pedir("POST", f"pulls/{ambiente['PR_NUMBER']}/reviews", corpo)
     if motivo:
-        texto = f"Este conserto não dispensa revisão: {motivo}. Se a segunda já foi usada, a PR vai ao chief."
-        if aberta:
-            marca = travas.SEGURANCA_ABERTA.format(ponta)
-            texto = (
-                f"{marca}\nO conserto não fechou um achado de segurança. A PR para e vai ao chief, sem o detalhe aqui."
-            )
-        cliente.pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
+        dizer_por_que_nao(ambiente, motivo, aberta)
     if sem_teste:
         return registro_do_revisor.parar_sem_prova(ambiente, sem_teste)
     if motivo:
         return None
     registrar(dict(ambiente, HEAD_SHA=origem or inicial), registro, prova_pedida.linhas_da_prova(provas))
+    return liberar(ambiente)
+
+
+def liberar(ambiente):
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
-        print(f"liberado={ponta}", file=saida)
-    return None
+        print(f"liberado={ambiente['LEFT_SHA']}", file=saida)
+
+
+def decidir_da_pessoa(cliente, ambiente, dados, caso):
+    origem, feito, provas = caso
+    numero, ponta = ambiente["PR_NUMBER"], ambiente["LEFT_SHA"]
+    reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])
+    if depois_das_revisoes.seguranca_aberta(feito):
+        texto = f"{travas.SEGURANCA_ABERTA.format(ponta)}\nA PR para e vai ao chief, sem o detalhe aqui."
+        return cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+    if motivo := prova_pedida.reprovada(provas):
+        corpo = {"commit_id": ponta, "event": "COMMENT", "body": prova_pedida.recusa(origem, motivo, provas)}
+        return cliente.pedir("POST", f"pulls/{numero}/reviews", corpo)
+    extra = ("conserto conferido", prova_pedida.linhas_da_prova(provas))
+    depois_das_revisoes.dizer_o_que_muda(cliente, numero, feito)
+    if not depois_das_revisoes.publicar(ambiente, dados, feito, extra):
+        raise registro_do_revisor.Recusa("o registrador não confirmou a publicação")
+    return liberar(ambiente)
+
+
+def base_da_pessoa(ambiente):
+    cliente, numero, inicial = (Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"])
+    dados = ler_pr(cliente, numero)
+    tentativa = prova_pedida.anterior(dados["registros"], inicial)
+    if not (feito := prova_pedida.da_pessoa(cliente, numero, dados, tentativa.origem if tentativa else inicial)):
+        return
+    with open(ambiente["GITHUB_ENV"], "a", encoding="utf-8") as saida:
+        print(f"BASE_DA_PROVA={com_a_principal(feito.revisado, ambiente['LEFT_SHA'])}", file=saida)
+
+
+def com_a_principal(revisado, ponta):
+    principal = git("merge-base", "refs/remotes/origin/main", ponta).strip()
+    try:
+        if not git("rev-list", "--ignore-missing", "--max-count=1", revisado):
+            git("fetch", "--quiet", "--no-tags", "origin", revisado)
+        arvore = git("merge-tree", "--write-tree", "-X", "ours", revisado, principal).split()[0]
+    except subprocess.CalledProcessError:
+        return revisado
+    quem = ["-c", f"user.name={IDENTIDADE['GIT_COMMITTER_NAME']}"]
+    quem += ["-c", f"user.email={IDENTIDADE['GIT_COMMITTER_EMAIL']}"]
+    return git(*quem, "commit-tree", arvore, "-p", revisado, "-m", "base da prova").strip()
 
 
 def medir(ambiente):
@@ -263,4 +320,5 @@ def medir(ambiente):
 
 
 if __name__ == "__main__":
-    {"medir": medir, "avisar": avisar, "decidir": decidir}[sys.argv[1]](dict(rt.entrar(os.environ)))
+    acoes = {"base": base_da_pessoa, "medir": medir, "avisar": avisar, "decidir": decidir}
+    acoes[sys.argv[1]](dict(rt.entrar(os.environ)))

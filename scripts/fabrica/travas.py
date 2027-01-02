@@ -1,17 +1,21 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, prova_pedida, rigor, segunda
+from scripts.fabrica import (
+    depois_das_revisoes,
+    entrada,
+    espera_sim,
+    fluxos,
+    laco,
+    paradas,
+    porteiro,
+    prova_pedida,
+    rigor,
+    segunda,
+)
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios import sim_no_pedido
-from scripts.freios.registro_da_pr import (
-    SoFaltaOSim,
-    com_veredito,
-    decidir,
-    do_head_de,
-    pr_lida,
-    sim_registrado,
-)
+from scripts.freios.registro_da_pr import SoFaltaOSim, com_veredito, decidir, do_head_de, pr_lida, sim_registrado
 from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
 MARCA = re.compile(r"<!-- fabrica:sim-do-conserto(?: instrucao=\w+)? -->\nO que muda: (.+)")
@@ -43,6 +47,8 @@ def pede_sim(dados):
 
 
 def o_que_muda(dados):
+    if entrou := depois_das_revisoes.entrou_neste_commit(dados):
+        return entrou
     ditas = [achado[1] for achado in do_conserto(dados["registros"])]
     corpo = [linha.texto for linha in linhas_que_valem(dados.get("corpo") or "")]
     return (
@@ -187,6 +193,9 @@ def travar(cliente, pr, dados, pedido):
     if (not pessoa or pessoa.endswith(": sim")) and so_falta_adiar_a_prova(cliente, pr, dados, pedido):
         return pergunta_do_adiamento(dados, pessoa), False
     motivo = pessoa or (prova and pedido.motivo)
+    if so_falta_o_sim(pedido, pessoa) and depois_das_revisoes.registrado_depois(dados):
+        aviso = paradas.Aviso(pessoa, "chief", f"{mudanca_da_trava(dados)} {PEDIR_SIM}")
+        return a_espera(aviso, espera_sim.SO_O_SIM), False
     if motivo and (antes or exige_caminho_rigoroso(cliente, pr, dados)):
         if so_falta_o_sim(pedido, pessoa):
             aviso = paradas.Aviso(pessoa, "chief", paradas.acao_de(pessoa), decisao=decisao_do_parecer(dados))
