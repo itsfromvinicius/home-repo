@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from scripts.fabrica import atualiza_git as arvore
@@ -23,12 +23,23 @@ def e_codigo(nome):
     return nome.startswith(INSTRUCOES) or ultimo in REGRAS_DOS_AGENTES
 
 
-def linhas_mudadas(antes, depois):
+def linhas_cruas(antes, depois):
     opcoes = ("--text", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0")
     for nome, sinal, linha in linhas_do_diff(arvore.git("diff", *opcoes, antes, depois)):
         texto = linha.strip()
         if texto and not IMPORTACAO.match(texto) and e_codigo(nome):
-            yield nome, (sinal, texto)
+            yield nome, sinal, linha
+
+
+def linhas_mudadas(antes, depois):
+    return ((nome, (sinal, linha.strip())) for nome, sinal, linha in linhas_cruas(antes, depois))
+
+
+def reindentadas(antes, depois):
+    recuos = defaultdict(lambda: {"+": set(), "-": set()})
+    for nome, sinal, linha in linhas_cruas(antes, depois):
+        recuos[nome, linha.strip()][sinal].add(len(linha) - len(linha.lstrip()))
+    return {linha for linha, lados in recuos.items() if lados["+"] and lados["-"] and lados["+"] != lados["-"]}
 
 
 def antes_e_depois(head, base, novo):
@@ -41,7 +52,9 @@ def codigo_novo(head, base, novo):
     fora_do_lugar = depois - antes
     sumidas = Counter(linha for _, linha in (antes - depois).elements())
     novas = sem_deslocadas(linha for _, linha in fora_do_lugar.elements()) - sumidas
-    return sorted({nome for nome, linha in fora_do_lugar if linha in novas})
+    da_pr = {texto for _, texto in reindentadas(arvore.git("merge-base", head, base), head)}
+    recuadas = {nome for nome, texto in reindentadas(base, novo) if texto not in da_pr}
+    return sorted(recuadas | {nome for nome, linha in fora_do_lugar if linha in novas})
 
 
 def mudanca_perdida(head, base, novo):

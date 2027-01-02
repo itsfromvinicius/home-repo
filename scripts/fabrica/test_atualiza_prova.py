@@ -75,6 +75,18 @@ class Prova(unittest.TestCase):
         self.assertEqual(prova.codigo_novo(self.head, self.base, novo), ["c.py"])
         self.assertEqual(self.provar(novo), ([], prova.SEM_PROVA))
 
+    def test_linha_que_so_mudou_de_recuo_e_codigo_novo_salvo_se_a_pr_ja_a_recuava(self):
+        dentro = "def tres():\n    if x:\n        x()\n        return 9\n"
+        arvore.git("checkout", "-q", "main")
+        self.base = self.commit({"outro.py": dentro})
+        recuada = self.juntar({"outro.py": dentro.replace("        return", "    return")})
+        self.assertEqual(prova.codigo_novo(self.head, self.base, recuada), ["outro.py"])
+        self.assertEqual(prova.codigo_novo(recuada, self.base, recuada), [])
+
+    def test_recuo_que_muda_junto_com_o_arquivo_so_trocou_de_lugar(self):
+        novo = self.juntar({"a.py": None, "b.py": "    def um():\n        return 2\n"})
+        self.assertEqual(prova.codigo_novo(self.head, self.base, novo), [])
+
     def test_codigo_novo_no_arquivo_em_conflito_nao_se_prova_pelos_marcadores(self):
         arvore.git("checkout", "-q", "main")
         self.base = self.commit({"a.py": "def um():\n    return 5\n"})
