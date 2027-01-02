@@ -15,4 +15,5 @@ A [proteção comum](../scripts/test_prova.py) e [o bloqueio de rede](../scripts
 
 - Tela e recibos: scripts/decisoes/*, scripts/crew_recibo.py e docs/decisoes.md.
 - Estado, servidor e entrega: scripts/crew_decisoes.py, scripts/crew_decisoes_servidor.py e scripts/crew_conversa.py.
+- "Abrir versões": scripts/crew_prototipo.py; a prova em WebKit está em scripts/test_crew_prototipo.py (`NoCelular`).
 - Ambiente de teste: scripts/test_crew_decisoes.py, scripts/test_crew_decisoes_navegador.py e scripts/test_crew.py.

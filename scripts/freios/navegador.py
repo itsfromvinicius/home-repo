@@ -50,6 +50,7 @@ DOS_FREIOS = tuple(
         "package-lock.json",
         "package.json",
         "partes.py",
+        "nucleos.py",
         "requirements.txt",
         "saida_utf8.py",
         "tempos.json",

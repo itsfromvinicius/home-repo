@@ -13,6 +13,7 @@ from scripts.fabrica.apoio_atualiza_pr import AUTOMATICO, REPO, AtualizaLocal
 
 FLUXO = Path(__file__).parents[2] / ".github/workflows/agent-implement.yml"
 RAMO = "agent/issue-1-2"
+RELOGIO = Path(__file__).parent / "relogio"
 
 
 class AntesDeAbrir(AtualizaLocal):
@@ -112,6 +113,11 @@ class PrDeWorkerQueNasceEmConflito(AtualizaLocal):
         self.gh.reset_mock()
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
+
+    def test_o_relogio_da_vps_dispara_a_rodada_a_cada_dez_minutos(self):
+        servico = (RELOGIO / "fabrica-relogio.service").read_text(encoding="utf-8")
+        self.assertIn("workflow run agent-promote-behind.yml ", servico)
+        self.assertIn("OnCalendar=*:0/10\n", (RELOGIO / "fabrica-relogio.timer").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

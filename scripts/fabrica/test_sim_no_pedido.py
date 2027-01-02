@@ -1,0 +1,95 @@
+import re
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.fabrica import entrada, passo
+from scripts.fabrica.test_passo import PROVA_DEPOIS, RAMO, SEM_PROVA
+from scripts.fabrica.test_rigor import ARMA, Protegida
+from scripts.freios.sim_no_pedido import DECIDEM_A_MESCLA
+
+DONO = {"login": "dono", "id": 1}
+ISSUE = re.search(r"[0-9]+", RAMO)[0]
+TRAVA_QUE_SAI = "AGENTS.md"
+DECIDE = "scripts/fabrica/travas.py"
+GRAVE_QUE_SAI = "scripts/fabrica/tentativas.py"
+
+
+class Pedida(Protegida):
+    def __init__(self, *arquivos):
+        super().__init__(arquivos[0])
+        self.arquivos = [{"filename": nome, "patch": "+x", "changes": 1} for nome in arquivos]
+        self.pr["user"] = DONO
+        self.pr["body"] += "\n- **Desfazer:** reverter esta PR.\n"
+
+    def pedir(self, metodo, caminho, corpo=None):
+        if caminho.startswith("collaborators/"):
+            return {"user": DONO, "permission": "write"}
+        if metodo == "GET" and caminho == f"issues/{ISSUE}":
+            return {"body": "", "user": DONO}
+        return super().pedir(metodo, caminho, corpo)
+
+    def todas(self, caminho):
+        if caminho == f"issues/{ISSUE}/events":
+            return [{"event": "labeled", "label": {"name": "agent:implement"}, "actor": DONO}]
+        return super().todas(caminho)
+
+
+class NoRevisor(unittest.TestCase):
+    def test_o_revisor_le_na_regra_quando_a_prova_adiada_pede_o_dono(self):
+        pasta = Path(__file__).parents[2] / ".sandcastle/agent-workflows/review"
+        for nome in ("prompt.md", "review-schema.ts"):
+            with self.subTest(nome):
+                texto = " ".join((pasta / nome).read_text(encoding="utf-8").split())
+                self.assertRegex(texto, r"after the merge; docs/agents/revisao|merge; `docs/agents/revisao")
+
+
+class NoLaco(unittest.TestCase):
+    def setUp(self):
+        self.gh = self.enterContext(mock.patch.object(passo, "exigir"))
+        self.enterContext(mock.patch.object(entrada, "permissao_por_id", return_value="write"))
+
+    def mescla(self, api):
+        passo.continuar(api, RAMO, "agent-review.yml")
+        return ARMA in [chamada.args for chamada in self.gh.call_args_list]
+
+    def test_instrucao_do_pedido_autorizado_mescla_sem_o_sim(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        self.assertTrue(self.mescla(api))
+        self.assertEqual([], api.comentarios)
+
+    def test_o_que_decide_a_mescla_espera_o_dono_mesmo_misturado(self):
+        for arquivos in ((DECIDE,), (TRAVA_QUE_SAI, DECIDE)):
+            with self.subTest(arquivos):
+                api = Pedida(*arquivos)
+                self.assertFalse(self.mescla(api))
+                self.assertIn("falta o sim do dono", api.comentarios[0]["body"])
+
+    def test_cada_arquivo_da_lista_curta_espera_o_dono_no_laco(self):
+        for nome in DECIDEM_A_MESCLA:
+            with self.subTest(nome):
+                self.gh.reset_mock()
+                api = Pedida(nome)
+                self.assertFalse(self.mescla(api))
+                self.assertIn("falta o sim do dono", "".join(um["body"] for um in api.comentarios))
+
+    def test_link_simbolico_continua_com_o_chief(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        api.arvore = [{"mode": "120000", "path": TRAVA_QUE_SAI}]
+        self.assertFalse(self.mescla(api))
+        self.assertIn("link simbólico", api.comentarios[0]["body"])
+
+    def test_caso_grave_do_pedido_adia_a_prova_sem_o_sim(self):
+        api = Pedida(GRAVE_QUE_SAI)
+        api.pr["body"] = SEM_PROVA + PROVA_DEPOIS
+        self.assertTrue(self.mescla(api))
+
+    def test_caso_grave_de_fora_do_pedido_nao_adia_a_prova(self):
+        api = Pedida(GRAVE_QUE_SAI)
+        api.pr["body"] = SEM_PROVA + PROVA_DEPOIS
+        api.todas = lambda caminho: [] if caminho == f"issues/{ISSUE}/events" else Pedida.todas(api, caminho)
+        self.assertFalse(self.mescla(api))
+
+
+if __name__ == "__main__":
+    unittest.main()
