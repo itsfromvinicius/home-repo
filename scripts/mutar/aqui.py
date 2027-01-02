@@ -159,6 +159,8 @@ def _registrar(dados, arquivo, fora):
     item = next(i for i in dados["arquivos"] if i["arquivo"] == arquivo)
     if not fora:
         return
+    if vizinhos.FALHOU in fora.values():
+        juntos.falhou_acompanhado(dados)
     item.setdefault("fora", {}).update(fora)
     for lista in (item, item.get("repeticao", {})):
         if "testes" in lista:
@@ -166,10 +168,12 @@ def _registrar(dados, arquivo, fora):
 
 
 def _falha_sem_mutante(arquivo, ruim, dados):
+    juntos.falhou_acompanhado(dados)
     dados["problemas"].append(f"os testes de {arquivo} falham sem mutante:\n{_fim_da_falha(ruim)}")
 
 
 def _sem_teste_que_passe(alvo, fora, dados):
+    juntos.falhou_acompanhado(dados)
     if alvo.so is None:
         dados["problemas"].append(f"nenhum teste de {alvo.arquivo} passou sem mutante: {', '.join(sorted(fora))}")
 
@@ -253,8 +257,9 @@ def _medir_com_a_carga_dos_mutantes(rodada, alvo, triados, dados):
     copias = rodada.copias if Path(alvo.arquivo).suffix in diff.PYTHON else rodada.copias[:1]
     rodada.avisar(f"andamento: {alvo.arquivo}: testes sem mutante em {len(copias)} cópias juntas")
 
-    def avisar(juntos):
-        dados["avisos"].append(f"{alvo.arquivo} rodou com 1 processo: os testes falham quando juntos:\n{juntos}")
+    def avisar(saida):
+        juntos.falhou_acompanhado(dados)
+        dados["avisos"].append(f"{alvo.arquivo} rodou com 1 processo: os testes falham quando juntos:\n{saida}")
 
     while True:
         vizinhanca = [t for t in testes if t not in alvo.obrigatorios]

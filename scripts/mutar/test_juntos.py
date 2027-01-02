@@ -4,7 +4,7 @@ import time
 import unittest
 from pathlib import Path
 
-from scripts.mutar import aqui
+from scripts.mutar import aqui, juntos
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 CASO = "import unittest\nimport {0}\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        {0}.x\n"
@@ -54,8 +54,8 @@ class Juntos(Repo):
         self.assertEqual([len(u) for u in usadas], [2, 2])
         self.assertEqual(usadas[0] & usadas[1], set())
 
-    def test_um_arquivo_ou_um_nucleo_mede_no_proprio_processo(self):
-        for nomes, processos in ((("m",), 4), (("n", "o"), 1)):
+    def test_um_arquivo_ou_menos_de_quatro_nucleos_mede_no_proprio_processo(self):
+        for nomes, processos in ((("m",), 4), (("n", "o"), 3)):
             with self.subTest(nomes=nomes, processos=processos):
                 self.preparar(*nomes)
                 dados = self.rodar(lambda pedido: self.morto(pedido, processo=os.getpid()), processos)
@@ -65,16 +65,43 @@ class Juntos(Repo):
         self.preparar("m", "n", "o")
 
         def motor(pedido):
-            ativo = self.marcas / str(os.getpid())
-            ativo.touch()
+            ativos = [self.marcas / f"{os.getpid()}-{c.name}" for c in pedido.copias]
+            for ativo in ativos:
+                ativo.touch()
             time.sleep(0.5)
             quantos = len(list(self.marcas.iterdir()))
-            ativo.unlink()
+            for ativo in ativos:
+                ativo.unlink()
             return self.morto(pedido, ativos=quantos)
 
-        dados = self.rodar(motor, 2)
+        dados = self.rodar(motor, 4)
         self.assertEqual([m["arquivo"] for m in dados["mutantes"]], ["m.py", "n.py", "o.py"])
-        self.assertLessEqual(max(m["ativos"] for m in dados["mutantes"]), 2)
+        self.assertLessEqual(max(m["ativos"] for m in dados["mutantes"]), 4)
+
+    def test_arquivo_com_quase_todas_as_linhas_usa_todos_os_nucleos(self):
+        self.preparar("m", "n")
+        self.escrever("n.py", "x = 2\n" * 14)
+        dados = self.rodar(lambda pedido: self.morto(pedido, copias=len(pedido.copias)), 4)
+        self.assertEqual([(m["arquivo"], m["copias"]) for m in dados["mutantes"]], [("m.py", 4), ("n.py", 4)])
+
+    def test_cota_segue_as_linhas_e_nunca_deixa_um_nucleo_solto(self):
+        casos = {(4, 1, 2): 2, (4, 5, 8): 4, (8, 5, 8): 5, (8, 1, 8): 2, (3, 1, 9): 3, (2, 1, 9): 2, (8, 7, 8): 8}
+        for (livres, peso, resto), cota in casos.items():
+            with self.subTest(livres=livres, peso=peso, resto=resto):
+                self.assertEqual(juntos.cota(livres, peso, resto), cota)
+
+    def test_teste_que_nao_roda_duas_vezes_ao_mesmo_tempo_mede_cada_arquivo_sozinho(self):
+        self.preparar("m", "n")
+        uso = self.pasta / "em-uso"
+        for nome in ("m", "n"):
+            corpo = f"os.mkdir({str(uso)!r})\n        time.sleep(0.5)\n        os.rmdir({str(uso)!r})\n"
+            self.escrever(f"test_{nome}.py", CASO.format(nome).replace("import unittest", "import os, time, unittest"))
+            with (self.raiz / f"test_{nome}.py").open("a") as teste:
+                teste.write(f"        {corpo}")
+        dados = self.rodar(lambda pedido: self.morto(pedido, processo=os.getpid(), copias=len(pedido.copias)), 4)
+        self.assertEqual(dados["problemas"], [])
+        medidos = [(m["arquivo"], m["processo"], m["copias"]) for m in dados["mutantes"]]
+        self.assertEqual(medidos, [("m.py", os.getpid(), 1), ("n.py", os.getpid(), 1)])
 
     def test_processo_que_morre_reprova_e_nao_perde_o_outro_arquivo(self):
         self.preparar("m", "n")
@@ -84,7 +111,7 @@ class Juntos(Repo):
                 os._exit(3)
             return self.morto(pedido)
 
-        dados = self.rodar(motor, 2)
+        dados = self.rodar(motor, 4)
         self.assertEqual([m["arquivo"] for m in dados["mutantes"]], ["n.py"])
         self.assertIn("m.py morreu sem devolver", dados["problemas"][0])
 
@@ -99,7 +126,7 @@ class Juntos(Repo):
                 time.sleep(1)
             return self.morto(pedido)
 
-        dados = self.rodar(motor, 2)
+        dados = self.rodar(motor, 4)
         self.assertEqual([m["arquivo"] for m in dados["mutantes"]], ["n.py"])
         self.assertIn("medição interrompida em m.py", dados["problemas"][0])
         self.assertFalse((self.marcas / "o.py").exists())
