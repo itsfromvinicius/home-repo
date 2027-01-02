@@ -20,7 +20,11 @@ A origem muda quando se olha, não o que o sim cobre. Tarefa de spec ou mapa con
 
 **Quem declara:** o autor, no cartão (`Door`; `Blast Radius` começa por `pequeno` ou `grande`), e o revisor independente, no registro (`Door`, `Blast Radius` e a prova). Discordância ou falta de declaração conta como a opção mais grave. Porta com volta pede também `Desfazer` escrito.
 
-**Marca do script,** que o modelo não derruba: sem volta e grande quando o diff acrescenta `secrets` ou permissão de escrita em `.github/`, acrescenta comando que apaga dado, ou mexe em arquivo que decide a mescla e apaga ou renomeia um teste de `PROVAM_AS_TRAVAS`.
+**Marca do script,** que o modelo não derruba: sem volta e grande quando o diff acrescenta `secrets` ou permissão de escrita em `.github/`, acrescenta comando que apaga dado (ou o GitHub não mostra o diff de um arquivo que cresceu), ou mexe em arquivo que decide a mescla e apaga ou renomeia um teste de `PROVAM_AS_TRAVAS`.
+
+**Medição** das 54 PRs da #1683 (`agent/issue-*`, da #1467 à #1647), em 02/01, com os corpos e os diffs reais: 2 chamariam o dono (#1542 e #1599, escrita nova em `.github/`); nenhum autor declarou `one-way`. A lista de arquivos chamava em 20. O revisor ainda não respondia a porta nessas PRs.
+
+**Achado antes do sim:** FINDINGS vai ao conserto; a pergunta ao dono sai uma vez, no commit com CLEAN.
 
 **Reduzir antes de perguntar:** quem implementa porta sem volta tenta uma vez (cópia antes de apagar, duas etapas, interruptor desligado, ensaio sem efeito, alcance menor) e a PR diz o que tentou. Não abre revisão extra.
 
@@ -55,7 +59,7 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 
 As travas desta tabela e as abaixo que pedem o sim valem fora do pedido autorizado; nele manda "Quem dá o sim".
 
-`Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
+`Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Fora do pedido autorizado, vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
 
 Registro ilegível leva o parecer inteiro ao chief; achado em fluxo também, enquanto os fluxos estiverem fechados aos robôs.
 
@@ -89,7 +93,7 @@ Quando o conserto pede o sim, antes do push `conserto.avisar` comenta na PR que 
 
 O dono disse sim? O chief roda `python3 scripts/crew.py sim <PR> "<fala do dono>"`. O comando copia risco, produto e achados do parecer CLEAN da ponta e grava `Sim do dono` nela. Recusa PR fechada, parecer ausente ou achado aberto. A Fábrica faz o resto, sem `crew.py mesclar`. O comando não retira `agent:blocked`.
 
-Na junção, cada commit juntado precisa já estar na `main`, e o resultado ser o que o git produz sozinho ou ter o CLEAN da junção da Fábrica, que só reconcilia os dois lados. Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
+Na junção, cada commit juntado precisa já estar na `main`, e o resultado ser o que o git produz sozinho ou ter o CLEAN da junção da Fábrica sem mudança fora dos arquivos em conflito. Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
 
 ### Liberação do conserto
 
