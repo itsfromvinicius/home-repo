@@ -335,7 +335,7 @@ class Resolucao(unittest.TestCase):
         self.conflito()
         self.pede_agente()
         self.concluir()
-        self.recusado("marcadores")
+        self.recusado(f"`{ALVO}` barrado pela regra", "marcadores")
 
     def test_link_no_lugar_do_arquivo_para_fora_e_recusado(self):
         def trocar():

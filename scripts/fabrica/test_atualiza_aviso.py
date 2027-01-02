@@ -136,7 +136,6 @@ class Marca(unittest.TestCase):
             "git merge-tree falhou sem produzir conflito",
             "git merge falhou sem informar conflito",
             "o resultado não é um único merge do head com a principal",
-            "o merge deixou marcadores de conflito nas linhas da PR",
             "o merge ainda está em andamento",
             "o agente deixou mudanças fora do commit",
             "arquivo `zzz` barrado pela regra: dentro de `.git/`",

@@ -21,7 +21,7 @@ class RamoAndou(Recusa):
 
 
 PARADA = "A atualização automática parou: "
-MARCAS = re.compile(r"^\+(?:<{7,}|>{7,}|\|{7,})(?: |$)|^\+={7,}$", re.MULTILINE)
+MARCA = re.compile(r"^(?:<{7,}|>{7,}|\|{7,})(?: |$)|^={7,}$")
 IDENTIDADE = {
     "GIT_AUTHOR_NAME": "agent-factory[bot]",
     "GIT_AUTHOR_EMAIL": "48294278+itsfromvinicius@users.noreply.github.com",
@@ -98,8 +98,9 @@ def conferir(head, base, novo):
     if git("show", "-s", "--format=%P", novo) != f"{head} {base}":
         raise Recusa("o resultado não é um único merge do head com a principal")
     diff = git("diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, novo)
-    if MARCAS.search(diff):
-        raise Recusa("o merge deixou marcadores de conflito nas linhas da PR")
+    for nome, sinal, linha in escrita.linhas_do_diff(diff):
+        if sinal == "+" and MARCA.search(linha):
+            escrita.recusar(nome, "sobraram marcadores de conflito")
 
 
 def conferir_pasta(head, base):

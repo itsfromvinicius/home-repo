@@ -23,7 +23,6 @@ RECUSAS = (
     (r"git merge-tree falhou sem produzir conflito", "A prévia da mescla falhou"),
     (r"git merge falhou sem informar conflito", "A mescla falhou sem indicar conflito"),
     (r"o resultado não é um único merge do head com a principal", "O resultado não é a mescla esperada"),
-    (r"o merge deixou marcadores de conflito nas linhas da PR", "Ficaram marcadores de conflito"),
     (r"o merge ainda está em andamento", "A mescla não terminou"),
     (r"o agente deixou mudanças fora do commit", "O agente deixou mudanças fora do commit"),
     (rf"({BARRADO})", r"Barrado: \1"),
