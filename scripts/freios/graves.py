@@ -62,6 +62,7 @@ GRAVES = (
     "scripts/fabrica/puro.py",
     "scripts/fabrica/recibo.py",
     "scripts/fabrica/registro_do_revisor.py",
+    "scripts/fabrica/repo_de_trabalho.py",
     "scripts/fabrica/resolvido.py",
     "scripts/fabrica/rigor.py",
     "scripts/fabrica/selar.py",

@@ -4,6 +4,7 @@ import sys
 from datetime import datetime
 
 from scripts.fabrica import atualiza_aviso, atualiza_pr, estado, fila, pedido_da_pr, porteiro
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente
 
 
@@ -22,7 +23,7 @@ def pedido_nosso(cliente, env, numero):
         for evento in cliente.todas(f"issues/{numero}/events")
         if evento["event"] == "labeled" and evento["label"]["name"] == env["PEDIDO"]
     ]
-    inicio = cliente.pedir("GET", f"actions/runs/{env['GITHUB_RUN_ID']}")["created_at"]
+    inicio = rt.cliente_da_fabrica(cliente).pedir("GET", f"actions/runs/{env['GITHUB_RUN_ID']}")["created_at"]
     return bool(marcados) and datetime.fromisoformat(marcados[-1]["created_at"]) <= datetime.fromisoformat(inicio)
 
 
@@ -108,4 +109,4 @@ def main(env):
 
 
 if __name__ == "__main__":
-    main(dict(os.environ))
+    main(dict(rt.entrar(os.environ)))

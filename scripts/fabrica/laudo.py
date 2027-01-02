@@ -25,6 +25,7 @@ from scripts.fabrica import (
     tentativas,
 )
 from scripts.fabrica import diagnostico as d
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.achado import arquivos_do_onde
 from scripts.fabrica.entrega import Recusa
 from scripts.freios.github_api import Cliente
@@ -310,7 +311,9 @@ def retomar(contexto, alvo, laudo, contado):
     parada, tentativa = alvo
     texto = f"{contado}\n\n{INSTRUCAO}{laudo['proximo']}"
     destravar.gravar(contexto, tentativa, texto, contexto.agora)
-    execucao = contexto.cliente.pedir("GET", f"actions/runs/{tentativa.execucao.partition(':')[0]}")
+    execucao = rt.cliente_da_fabrica(contexto.cliente).pedir(
+        "GET", f"actions/runs/{tentativa.execucao.partition(':')[0]}"
+    )
     destravar.retomar(contexto, parada, tentativa, execucao)
 
 
@@ -465,4 +468,4 @@ def main(comando, ambiente):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], dict(os.environ))
+    main(sys.argv[1], dict(rt.entrar(os.environ)))

@@ -2,6 +2,7 @@ import re
 from typing import NamedTuple
 
 from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, rigor
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.registro_da_pr import (
     SoFaltaOSim,
     com_veredito,
@@ -55,7 +56,9 @@ def mudanca_da_trava(dados):
 
 def dos_arquivos(cliente, pr, nomes):
     def origem():
-        return porteiro.da_implementacao(pr, cliente.repositorio, lambda rota: cliente.pedir("GET", rota))
+        return porteiro.da_implementacao(
+            pr, cliente.repositorio, lambda rota: rt.cliente_da_fabrica(cliente).pedir("GET", rota)
+        )
 
     return porteiro.dos_arquivos([{"filename": nome} for nome in nomes], origem, ramo_do_repo=True)
 

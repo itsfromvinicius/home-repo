@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.entrada import gh
 from scripts.fabrica.entrega import git
 from scripts.fabrica.retorno import pendentes, registros_de_revisao
@@ -122,4 +123,4 @@ def main(acao, env):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], os.environ)
+    main(sys.argv[1], rt.entrar(os.environ))

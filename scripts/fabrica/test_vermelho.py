@@ -136,6 +136,24 @@ class CheckVermelho(unittest.TestCase):
                 self.assertEqual(decidido, vermelho.pedido(self.api, self.api.pr, {}, decidido))
 
 
+class RepoDoCheck(unittest.TestCase):
+    def test_check_de_codigo_se_le_no_repo_de_trabalho_e_a_fabrica_volta_depois(self):
+        vistos = []
+
+        def gh(*args):
+            vistos.append(args)
+            raise subprocess.CalledProcessError(1, "gh")
+
+        with (
+            mock.patch.dict(os.environ, FABRICA_REPO="dono/fabrica"),
+            mock.patch.object(d.ler, "__defaults__", (None, gh, None)),
+            self.assertLogs(level="WARNING"),
+        ):
+            self.assertIsNone(vermelho.achado_da_execucao(77))
+            self.assertEqual("dono/fabrica", os.environ["FABRICA_REPO"])
+            self.assertEqual(("run", "view", "77", "--json"), vistos[0][:4])
+
+
 class Rodadas(unittest.TestCase):
     def setUp(self):
         self.api = PR()

@@ -103,6 +103,18 @@ class Linha(unittest.TestCase):
             with self.subTest(env=env), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(reexecutar_registro.main(env), 2)
 
+    def test_reexecuta_no_repo_de_trabalho_e_sem_ele_no_proprio(self):
+        for pedido, esperado in (({"REPO_DE_TRABALHO": "a/b"}, "a/b"), ({"REPO_DE_TRABALHO": ""}, REPO), ({}, REPO)):
+            for alvo in ({"PR": "7"}, {"VERDE": "3", "HEAD": HEAD}):
+                with (
+                    self.subTest(pedido=pedido, alvo=alvo),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    unittest.mock.patch.object(reexecutar_registro, "Cliente") as cliente,
+                ):
+                    cliente.return_value = ClienteFalso(execucoes=[None])
+                    self.assertEqual(reexecutar_registro.main({"GITHUB_REPOSITORY": REPO, **pedido, **alvo}), 0)
+                    self.assertEqual(cliente.call_args.args[0]["GITHUB_REPOSITORY"], esperado)
+
     def test_erro_do_github_sai_com_2(self):
         class Quebrado:
             repositorio = REPO
